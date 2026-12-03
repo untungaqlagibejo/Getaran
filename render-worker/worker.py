@@ -376,7 +376,7 @@ def make_karaoke_sequence(text, duration, folder):
                 frame_number += 1
 
         last_path = folder / f"karaoke_{frame_number - 1:04d}.png"
-        listing.write(f"file '{last_path.as_posix()}'\\n")
+        listing.write(f"file '{last_path.as_posix()}'\n")
     return listing_path
 
 
