@@ -676,18 +676,32 @@ function VideoResults({ userId }) {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError("");
     const { data, error: queryError } = await supabase.from("gv_video_projects")
-      .select("id,title,quote_text,category,aspect_ratio,output_bucket,output_path,output_duration_seconds,created_at,updated_at,status,render_error")
+      .select("id,title,quote_text,category,aspect_ratio,output_bucket,output_path,output_duration_seconds,created_at,updated_at,status,render_error,thumbnail_asset_id")
       .eq("user_id", userId).eq("status", "completed").not("output_path", "is", null)
       .order("updated_at", { ascending: false });
     if (queryError) {
       setError("Gagal memuat hasil video: " + queryError.message);
       setVideos([]);
     } else {
-      const rows = await Promise.all((data || []).map(async project => {
+      const projects = data || [];
+      const thumbnailIds = [...new Set(projects.map(project => project.thumbnail_asset_id).filter(Boolean))];
+      let thumbnailMap = {};
+      if (thumbnailIds.length) {
+        const { data: assets } = await supabase.from("gv_media_assets")
+          .select("id,storage_path").in("id", thumbnailIds).eq("user_id", userId);
+        const signedThumbnails = await Promise.all((assets || []).map(async asset => {
+          const { data: signed } = await supabase.storage.from("gv-thumbnails")
+            .createSignedUrl(asset.storage_path, 60 * 60);
+          return [asset.id, signed?.signedUrl || ""];
+        }));
+        thumbnailMap = Object.fromEntries(signedThumbnails);
+      }
+      const rows = await Promise.all(projects.map(async project => {
         const { data: signed, error: signedError } = await supabase.storage
           .from(project.output_bucket || "gv-rendered-videos")
           .createSignedUrl(project.output_path, 60 * 60);
-        return { ...project, videoUrl: signedError ? "" : signed?.signedUrl || "" };
+        return { ...project, videoUrl: signedError ? "" : signed?.signedUrl || "",
+          thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "" };
       }));
       setVideos(rows);
     }
@@ -728,9 +742,11 @@ function VideoResults({ userId }) {
       <div className="video-results-grid">{visibleVideos.map((video, index) => <article className="video-result-card" key={video.id}>
         <a className="video-result-cover" href={video.videoUrl || undefined} target={video.videoUrl ? "_blank" : undefined}
           rel="noreferrer" aria-label="Tonton video">
-          {video.videoUrl
-            ? <video src={video.videoUrl} muted playsInline preload="metadata" />
-            : <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span></div>}
+          {video.thumbnailUrl
+            ? <img src={video.thumbnailUrl} alt="Thumbnail video" />
+            : video.videoUrl
+              ? <video src={video.videoUrl} muted playsInline preload="metadata" />
+              : <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span></div>}
           <span className="video-result-status is-completed">SELESAI</span>
           {video.videoUrl && <span className="video-result-play">▶</span>}
         </a>
