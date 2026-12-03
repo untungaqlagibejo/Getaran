@@ -270,173 +270,114 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
 
 
 
-def analyze_music_beats(music_path, duration):
-    """Use librosa onset strength + beat tracking to locate musical beats."""
-    try:
-        import librosa
-        import numpy as np
-
-        audio, sample_rate = librosa.load(str(music_path), sr=22050, mono=True)
-        if audio.size == 0:
-            return [0.0]
-        hop_length = 256
-        onset_envelope = librosa.onset.onset_strength(
-            y=audio, sr=sample_rate, hop_length=hop_length, aggregate=np.median
-        )
-        tempo, beat_frames = librosa.beat.beat_track(
-            onset_envelope=onset_envelope,
-            sr=sample_rate,
-            hop_length=hop_length,
-            units="frames",
-            trim=False,
-        )
-        beat_times = librosa.frames_to_time(
-            beat_frames, sr=sample_rate, hop_length=hop_length
-        ).tolist()
-        beat_times = [
-            float(t) for t in beat_times
-            if math.isfinite(float(t)) and 0 <= float(t) < duration
-        ]
-        # A beat grid is more useful than isolated loud peaks. Add a zero-time
-        # anchor so the first subtitle is visible from the beginning.
-        if not beat_times or beat_times[0] > 0.10:
-            beat_times.insert(0, 0.0)
+def split_into_two_line_pages(text, font, max_width, draw):
+    """Split the quote into readable pages containing exactly two subtitle lines."""
+    words = text.split()
+    lines, current = [], []
+    for word in words:
+        candidate = " ".join(current + [word])
+        if current and draw.textbbox((0, 0), candidate, font=font)[2] > max_width:
+            lines.append(current)
+            current = [word]
         else:
-            beat_times[0] = 0.0
-        # Remove near-duplicates and implausibly fast detections.
-        cleaned = []
-        for timestamp in sorted(beat_times):
-            if not cleaned or timestamp - cleaned[-1] >= 0.24:
-                cleaned.append(timestamp)
-        if len(cleaned) < 2:
-            cleaned = [0.0, duration]
-        print(
-            f"[AUDIO] beat tracker tempo={tempo} detected_beats={len(cleaned)}",
-            flush=True,
-        )
-        return [round(t, 4) for t in cleaned]
-    except Exception as error:
-        # Keep rendering available if an unusual audio file defeats beat tracking.
-        print(f"[AUDIO] librosa beat tracking fallback: {error}", flush=True)
-        return [round(t, 4) for t in _fallback_energy_beats(music_path, duration)]
+            current.append(word)
+    if current:
+        lines.append(current)
+    if len(lines) % 2:
+        lines.append([])
+    return [(lines[i], lines[i + 1]) for i in range(0, len(lines), 2)]
 
 
-def _fallback_energy_beats(music_path, duration):
-    """Fallback transient detector for unsupported or unusually encoded audio."""
-    command = [
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(music_path),
-        "-vn", "-ac", "1", "-ar", "11025", "-f", "s16le", "-"
-    ]
-    decoded = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-    from array import array
-    samples = array("h")
-    samples.frombytes(decoded.stdout)
-    if not samples:
-        return [0.0, duration]
-    sample_rate, frame_size = 11025, 551
-    envelope = []
-    for start in range(0, len(samples), frame_size):
-        chunk = samples[start:start + frame_size]
-        if chunk:
-            envelope.append(math.sqrt(sum(value * value for value in chunk) / len(chunk)))
-    if len(envelope) < 4:
-        return [0.0, duration]
-    rises = [0.0] + [max(0.0, envelope[i] - envelope[i - 1]) for i in range(1, len(envelope))]
-    ordered = sorted(rises)
-    threshold = max(ordered[len(ordered) // 2] * 1.8, max(rises) * 0.10, 1.0)
-    candidates = [
-        (rises[i], i * frame_size / sample_rate)
-        for i in range(1, len(rises) - 1)
-        if rises[i] >= threshold and rises[i] >= rises[i - 1] and rises[i] > rises[i + 1]
-    ]
-    selected = []
-    for strength, timestamp in sorted(candidates, key=lambda item: item[0], reverse=True):
-        if timestamp < duration and all(abs(timestamp - kept) >= 0.28 for kept in selected):
-            selected.append(timestamp)
-    beats = sorted(selected)
-    if not beats or beats[0] > 0.1:
-        beats.insert(0, 0.0)
-    return beats if len(beats) > 1 else [0.0, duration]
-
-
-def make_beat_subtitle_sequence(text, music_path, duration, folder):
-    """Show one changing word at each detected musical beat."""
-    beat_times = analyze_music_beats(music_path, duration)
-    words = text.split() or [""]
-
-    # Place each word on a detected beat. If the quote has more words than
-    # beats, interpolate between real beat positions without losing the rhythm.
-    if len(words) == 1:
-        reveal_times = [0.0]
-    elif len(words) <= len(beat_times):
-        indexes = [
-            round(i * (len(beat_times) - 1) / (len(words) - 1))
-            for i in range(len(words))
-        ]
-        reveal_times = [beat_times[index] for index in indexes]
-    else:
-        reveal_times = []
-        for i in range(len(words)):
-            position = i * (len(beat_times) - 1) / max(1, len(words) - 1)
-            left = int(position)
-            right = min(left + 1, len(beat_times) - 1)
-            fraction = position - left
-            reveal_times.append(
-                beat_times[left] + (beat_times[right] - beat_times[left]) * fraction
-            )
-    reveal_times[0] = 0.0
-
-    font_size = max(38, min(68, int(HEIGHT * 0.036)))
+def make_karaoke_sequence(text, duration, folder):
+    """Render two white subtitle lines with a yellow word highlight moving in reading order."""
+    font_size = max(38, min(68, int(HEIGHT * 0.035)))
+    probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(probe)
+    max_width = int(WIDTH * 0.86)
     font = ImageFont.truetype(FONT_PATH, font_size)
-    panel_width = int(WIDTH * 0.78)
-    panel_height = int(font_size * 2.15)
+
+    # Reduce font size only when a single long word cannot fit the safe text width.
+    while font_size > 30:
+        font = ImageFont.truetype(FONT_PATH, font_size)
+        if max((draw.textbbox((0, 0), word, font=font)[2] for word in text.split()), default=0) <= max_width:
+            break
+        font_size -= 2
+
+    pages = split_into_two_line_pages(text, font, max_width, draw)
+    pages = pages or [([], [])]
+    total_weight = sum(
+        max(1, len(word)) for first, second in pages for word in first + second
+    ) or 1
+
+    line_height = int(font_size * 1.45)
+    panel_width = int(WIDTH * 0.92)
+    panel_height = int(line_height * 2 + font_size * 0.85)
     panel_x = (WIDTH - panel_width) // 2
-    panel_y = int(HEIGHT * 0.80) - panel_height // 2
-    panel_y = max(12, min(HEIGHT - panel_height - 130, panel_y))
+    panel_y = int(HEIGHT * 0.72) - panel_height // 2
+    panel_y = max(12, min(HEIGHT - panel_height - 125, panel_y))
+    line_ys = [
+        panel_y + int(font_size * 0.35),
+        panel_y + int(font_size * 0.35) + line_height,
+    ]
 
-    # One frame per word: the previous word disappears as the next one lands.
-    events = []
-    for index, timestamp in enumerate(reveal_times):
-        if events and timestamp - events[-1][0] < 0.035:
-            events[-1] = (timestamp, index)
-        else:
-            events.append((timestamp, index))
-
-    listing_path = folder / "beat_subtitles.txt"
+    listing_path = folder / "karaoke_two_lines.txt"
+    frame_number = 0
     with open(listing_path, "w", encoding="utf-8") as listing:
-        for frame_index, (beat_time, word_index) in enumerate(events):
-            image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-            painter = ImageDraw.Draw(image)
-            painter.rounded_rectangle(
-                (panel_x, panel_y, panel_x + panel_width, panel_y + panel_height),
-                radius=24, fill=(0, 0, 0, 188),
-                outline=(255, 255, 255, 70), width=2
-            )
-            word = words[word_index]
-            bounds = painter.textbbox((0, 0), word, font=font, stroke_width=1)
-            word_width = bounds[2] - bounds[0]
-            word_height = bounds[3] - bounds[1]
-            x = (WIDTH - word_width) // 2
-            y = panel_y + (panel_height - word_height) // 2 - bounds[1]
-            painter.text(
-                (x + 2, y + 3), word, font=font, fill=(0, 0, 0, 230),
-                stroke_width=4, stroke_fill=(0, 0, 0, 230)
-            )
-            painter.text(
-                (x, y), word, font=font, fill=(255, 205, 64, 255),
-                stroke_width=1, stroke_fill=(20, 20, 20, 255)
-            )
+        for first, second in pages:
+            lines = [first, second]
+            page_words = first + second
+            page_weight = sum(max(1, len(word)) for word in page_words) or 1
+            page_duration = duration * page_weight / total_weight
 
-            image_path = folder / f"beat_subtitle_{frame_index:04d}.png"
-            image.save(image_path, format="PNG", optimize=False, compress_level=1)
-            listing.write(f"file '{image_path.as_posix()}'\n")
-            next_time = events[frame_index + 1][0] if frame_index + 1 < len(events) else duration
-            frame_duration = max(0.04, min(duration - beat_time, next_time - beat_time))
-            listing.write(f"duration {frame_duration:.6f}\n")
-        last_path = folder / f"beat_subtitle_{len(events)-1:04d}.png"
-        listing.write(f"file '{last_path.as_posix()}'\n")
+            # Highlight advances word by word: first line, then second line.
+            # The two lines remain visible until the second line finishes.
+            for active_index, active_word in enumerate(page_words):
+                image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+                painter = ImageDraw.Draw(image)
+                painter.rounded_rectangle(
+                    (panel_x, panel_y, panel_x + panel_width, panel_y + panel_height),
+                    radius=22, fill=(0, 0, 0, 178),
+                    outline=(255, 255, 255, 55), width=2
+                )
+
+                word_offset = 0
+                for line_index, line_words in enumerate(lines):
+                    if not line_words:
+                        continue
+                    widths = [
+                        painter.textbbox((0, 0), word, font=font)[2]
+                        for word in line_words
+                    ]
+                    space_width = painter.textbbox((0, 0), " ", font=font)[2]
+                    line_width = sum(widths) + space_width * (len(line_words) - 1)
+                    x = (WIDTH - line_width) // 2
+                    y = line_ys[line_index]
+                    for word_index, word in enumerate(line_words):
+                        is_active = word_offset == active_index
+                        fill = (255, 210, 55, 255) if is_active else (255, 255, 255, 255)
+                        painter.text(
+                            (x + 2, y + 3), word, font=font,
+                            fill=(0, 0, 0, 220), stroke_width=3,
+                            stroke_fill=(0, 0, 0, 210)
+                        )
+                        painter.text(
+                            (x, y), word, font=font, fill=fill,
+                            stroke_width=1, stroke_fill=(18, 18, 18, 255)
+                        )
+                        x += widths[word_index] + space_width
+                        word_offset += 1
+
+                image_path = folder / f"karaoke_{frame_number:04d}.png"
+                image.save(image_path, format="PNG", optimize=False, compress_level=1)
+                listing.write(f"file '{image_path.as_posix()}'\\n")
+                word_weight = max(1, len(active_word))
+                frame_duration = page_duration * word_weight / page_weight
+                listing.write(f"duration {frame_duration:.6f}\\n")
+                frame_number += 1
+
+        last_path = folder / f"karaoke_{frame_number - 1:04d}.png"
+        listing.write(f"file '{last_path.as_posix()}'\\n")
     return listing_path
-
 
 
 def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id):
@@ -458,17 +399,14 @@ def render_video(project, music_asset, background_asset, music_path, background_
     crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
     step = clip_duration - crossfade
     segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
-    overlay_list = make_typewriter_sequence(quote, speed, duration, workdir, project)
-    subtitle_list = make_beat_subtitle_sequence(quote, music_path, duration, workdir)
+    karaoke_list = make_karaoke_sequence(quote, duration, workdir)
 
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     for _ in range(segments):
         command += ["-i", background_path]
     music_index = segments
     overlay_index = segments + 1
-    subtitle_index = segments + 2
-    command += ["-i", music_path, "-f", "concat", "-safe", "0", "-i", str(overlay_list),
-                "-f", "concat", "-safe", "0", "-i", str(subtitle_list)]
+    command += ["-i", music_path, "-f", "concat", "-safe", "0", "-i", str(karaoke_list)]
 
     filters = []
     for index in range(segments):
@@ -488,14 +426,9 @@ def render_video(project, music_asset, background_asset, music_path, background_
     filters.append(f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]")
     filters.append(
         f"[{overlay_index}:v]fps={FPS},format=rgba,"
-        f"tpad=stop_mode=clone:stop_duration={duration:.3f}[typing]"
+        f"tpad=stop_mode=clone:stop_duration={duration:.3f}[karaoke]"
     )
-    filters.append(
-        f"[{subtitle_index}:v]fps={FPS},format=rgba,"
-        f"tpad=stop_mode=clone:stop_duration={duration:.3f}[subtitles]"
-    )
-    filters.append("[background][typing]overlay=shortest=0:format=auto[with_text]")
-    filters.append("[with_text][subtitles]overlay=shortest=0:format=auto,format=yuv420p[vout]")
+    filters.append("[background][karaoke]overlay=shortest=0:format=auto,format=yuv420p[vout]")
 
     command += [
         "-filter_complex", ";".join(filters),
