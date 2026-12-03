@@ -236,6 +236,105 @@ function BackgroundLibrary({ userId }) {
   </section>;
 }
 
+
+function ThumbnailLibrary({ userId }) {
+  const [images, setImages] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [deleting, setDeleting] = useState("");
+
+  async function loadImages() {
+    setLoading(true); setError("");
+    const { data, error: queryError } = await supabase.from("gv_media_assets")
+      .select("id,name,storage_path,mime_type,size_bytes,created_at")
+      .eq("user_id", userId).eq("asset_type", "thumbnail").order("created_at", { ascending: false });
+    if (queryError) {
+      setError("Gagal memuat thumbnail: " + queryError.message);
+      setImages([]);
+    } else {
+      const rows = await Promise.all((data || []).map(async image => {
+        const { data: signed, error: signedError } = await supabase.storage.from("gv-thumbnails")
+          .createSignedUrl(image.storage_path, 60 * 60);
+        return { ...image, previewUrl: signedError ? "" : signed?.signedUrl || "" };
+      }));
+      setImages(rows);
+    }
+    setLoading(false);
+  }
+  useEffect(() => { loadImages(); }, [userId]);
+
+  async function uploadFiles(event) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (!files.length) return;
+    setMessage(""); setError("");
+    const allowed = files.filter(file => ["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+      /\.(jpe?g|png|webp)$/i.test(file.name));
+    if (allowed.length !== files.length) { setError("Pilih gambar JPG, JPEG, PNG, atau WEBP saja."); return; }
+    const tooLarge = allowed.find(file => file.size > 10 * 1024 * 1024);
+    if (tooLarge) { setError("Ukuran setiap thumbnail maksimal 10 MB: " + tooLarge.name); return; }
+    setUploading(true);
+    let success = 0, failed = 0;
+    for (const file of allowed) {
+      const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "thumbnail";
+      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const { error: storageError } = await supabase.storage.from("gv-thumbnails").upload(path, file, {
+        contentType: file.type || "image/jpeg", upsert: false
+      });
+      if (storageError) { failed++; setError("Gagal mengunggah " + file.name + ": " + storageError.message); continue; }
+      const { error: insertError } = await supabase.from("gv_media_assets").insert({
+        user_id: userId, asset_type: "thumbnail", name: file.name, storage_path: path,
+        mime_type: file.type || null, size_bytes: file.size, metadata: { original_name: file.name }
+      });
+      if (insertError) {
+        await supabase.storage.from("gv-thumbnails").remove([path]);
+        failed++; setError("File " + file.name + " gagal dicatat: " + insertError.message);
+      } else success++;
+    }
+    if (success) setMessage(success + " thumbnail berhasil ditambahkan." + (failed ? " " + failed + " file gagal." : ""));
+    setUploading(false);
+    await loadImages();
+  }
+
+  async function deleteImage(image) {
+    if (!window.confirm('Hapus thumbnail "' + image.name + '" dari koleksi?')) return;
+    setDeleting(image.id); setError(""); setMessage("");
+    const { error: storageError } = await supabase.storage.from("gv-thumbnails").remove([image.storage_path]);
+    if (storageError) { setError("Gagal menghapus file: " + storageError.message); setDeleting(""); return; }
+    const { error: rowError } = await supabase.from("gv_media_assets").delete().eq("id", image.id).eq("user_id", userId);
+    if (rowError) setError("File terhapus dari penyimpanan, tetapi catatan gagal dihapus: " + rowError.message);
+    else setMessage("Thumbnail berhasil dihapus.");
+    setDeleting("");
+    await loadImages();
+  }
+
+  const filtered = images.filter(image => image.name.toLowerCase().includes(search.toLowerCase()));
+  const totalBytes = images.reduce((sum, image) => sum + (image.size_bytes || 0), 0);
+  const formatSize = bytes => bytes < 1024*1024 ? (bytes/1024).toFixed(0)+" KB" : (bytes/1024/1024).toFixed(1)+" MB";
+  return <section className="content music-content">
+    <div className="music-heading"><div><div className="eyebrow">PERPUSTAKAAN ASET</div><h1>Koleksi <em>Thumbnail.</em></h1><p>Unggah dan kelola gambar thumbnail buatanmu sendiri.</p></div>
+      <label className={uploading ? "upload-button disabled" : "upload-button"}>＋ {uploading ? "Mengunggah..." : "Unggah Thumbnail"}
+        <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple disabled={uploading} onChange={uploadFiles} />
+      </label>
+    </div>
+    <div className="music-stats"><div><span>JUMLAH THUMBNAIL</span><strong>{images.length}</strong></div><div><span>TOTAL UKURAN</span><strong>{formatSize(totalBytes)}</strong></div><div><span>BATAS PER FILE</span><strong>10 MB</strong></div></div>
+    <div className="music-toolbar"><div><strong>Semua thumbnail</strong><span>{images.length} gambar tersimpan</span></div><input aria-label="Cari thumbnail" placeholder="Cari nama thumbnail..." value={search} onChange={e=>setSearch(e.target.value)} /></div>
+    {message && <div className="music-message success">{message}</div>}
+    {error && <div className="music-message error">{error}</div>}
+    {loading ? <div className="music-empty">Memuat koleksi thumbnail...</div> :
+      filtered.length === 0 ? <div className="music-empty"><div className="empty-note">▤</div><strong>{images.length ? "Thumbnail tidak ditemukan" : "Koleksi thumbnail masih kosong"}</strong><p>{images.length ? "Coba kata pencarian lain." : "Unggah thumbnail pertamamu untuk mulai membangun koleksi."}</p></div> :
+      <div className="thumbnail-grid">{filtered.map((image,index)=><article className="thumbnail-card" key={image.id}>
+        <div className="thumbnail-image">{image.previewUrl ? <img src={image.previewUrl} alt={image.name} loading="lazy" /> : <span>Pratinjau tidak tersedia</span>}<span className="thumbnail-index">{String(index+1).padStart(2,"0")}</span></div>
+        <div className="thumbnail-details"><strong title={image.name}>{image.name}</strong><span>{formatSize(image.size_bytes || 0)} · {new Date(image.created_at).toLocaleDateString("id-ID")}</span>
+          <button className="delete-button" type="button" disabled={deleting===image.id} onClick={()=>deleteImage(image)}>{deleting===image.id ? "Menghapus..." : "Hapus thumbnail"}</button></div>
+      </article>)}</div>}
+    <div className="music-hint">Format gambar: JPG, JPEG, PNG, WEBP · Maksimal 10 MB per file. Thumbnail diunggah manual dan disimpan secara privat.</div>
+  </section>;
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -272,13 +371,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={activePage===item.label ? "nav-item active" : "nav-item"} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Koleksi Musik" && item.label!=="Video Latar" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Koleksi Musik" && item.label!=="Video Latar" && item.label!=="Thumbnail" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Koleksi Musik" ? <MusicLibrary userId={user.id}/> : activePage==="Video Latar" ? <BackgroundLibrary userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Koleksi Musik" ? <MusicLibrary userId={user.id}/> : activePage==="Video Latar" ? <BackgroundLibrary userId={user.id}/> : activePage==="Thumbnail" ? <ThumbnailLibrary userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
