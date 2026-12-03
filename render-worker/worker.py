@@ -183,15 +183,21 @@ def wrap_text(text, font, max_width, draw):
 
 @lru_cache(maxsize=1)
 def load_channel_logo():
-    """Create a small GETARAN VIRTUAL wordmark without external/AI assets."""
-    font = ImageFont.truetype(FONT_PATH, 38)
-    logo = Image.new("RGBA", (500, 76), (0, 0, 0, 0))
-    painter = ImageDraw.Draw(logo)
-    label = "GETARAN VIRTUAL"
-    bounds = painter.textbbox((0, 0), label, font=font, stroke_width=2)
-    x = (logo.width - (bounds[2] - bounds[0])) // 2
-    painter.text((x, 8), label, font=font, fill=(255,255,255,255),
-                 stroke_width=2, stroke_fill=(0,0,0,220))
+    """Load the manually supplied GETARAN VIRTUAL logo from the worker assets folder."""
+    logo_path = Path(__file__).resolve().parent / "assets" / "logo24.png"
+    if not logo_path.is_file():
+        raise RuntimeError(f"Logo watermark tidak ditemukan: {logo_path}")
+    with Image.open(logo_path) as source:
+        logo = source.convert("RGBA")
+    # Remove only fully transparent outer margins and preserve the original artwork.
+    alpha = logo.getchannel("A")
+    bounds = alpha.getbbox()
+    if bounds:
+        logo = logo.crop(bounds)
+    max_width = int(WIDTH * 0.24)
+    if logo.width > max_width:
+        new_height = max(1, round(logo.height * max_width / logo.width))
+        logo = logo.resize((max_width, new_height), Image.Resampling.LANCZOS)
     return logo
 
 
