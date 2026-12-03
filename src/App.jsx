@@ -1,7 +1,32 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 
-const categoryLabels = { Motivasi: "BANGKIT!", Kehidupan: "REALITA", Renungan: "BICARA DENGAN HATI" };
+const categoryLabels = {
+  "REALITA KEHIDUPAN": "REALITA KEHIDUPAN",
+  "CINTA DAN LUKA": "CINTA DAN LUKA",
+  "MOTIVASI DAN PERJUANGAN": "MOTIVASI DAN PERJUANGAN",
+  "KATA BIJAK KEHIDUPAN": "KATA BIJAK KEHIDUPAN",
+  Motivasi: "MOTIVASI DAN PERJUANGAN",
+  Kehidupan: "REALITA KEHIDUPAN",
+  Renungan: "KATA BIJAK KEHIDUPAN"
+};
+
+function classifyCategory(text) {
+  const value = (text || "").toLocaleLowerCase("id-ID");
+  const rules = [
+    ["CINTA DAN LUKA", ["cinta", "sayang", "rindu", "mantan", "patah hati", "luka", "kecewa", "selingkuh", "setia", "hubungan", "pasangan", "ditinggalkan", "perasaan", "jatuh hati"]],
+    ["MOTIVASI DAN PERJUANGAN", ["semangat", "menyerah", "bangkit", "gagal", "sukses", "mimpi", "usaha", "kerja keras", "berjuang", "perjuangan", "mencoba", "berani", "malas", "kesempatan", "target", "masa depan", "berhasil"]],
+    ["REALITA KEHIDUPAN", ["gaji", "tagihan", "dompet", "belanja", "istri", "suami", "rumah tangga", "uang", "tanggal tua", "diskon", "rekening", "pekerjaan", "kantor", "tetangga", "hp", "ponsel", "cicilan", "liburan", "warung", "makan"]],
+    ["KATA BIJAK KEHIDUPAN", ["syukur", "bersyukur", "sabar", "ikhlas", "waktu", "menghargai", "kehidupan", "pelajaran", "nasihat", "renungan", "hati", "tenang", "kesabaran", "masa lalu", "penyesalan", "kebaikan"]]
+  ];
+  let winner = "KATA BIJAK KEHIDUPAN";
+  let highest = 0;
+  for (const [category, keywords] of rules) {
+    const score = keywords.reduce((total, keyword) => total + (value.includes(keyword) ? (keyword.includes(" ") ? 2 : 1) : 0), 0);
+    if (score > highest) { winner = category; highest = score; }
+  }
+  return winner;
+}
 
 const navigation = [
   { label: "Ringkasan", icon: "⌂" },
@@ -339,7 +364,6 @@ function ThumbnailLibrary({ userId }) {
 function VideoStudio({ userId }) {
   const [title, setTitle] = useState("");
   const [quote, setQuote] = useState("");
-  const [category, setCategory] = useState("Kehidupan");
   const [typingSpeed, setTypingSpeed] = useState(55);
   const [textSize, setTextSize] = useState(72);
   const [textColor, setTextColor] = useState("cyan");
@@ -407,7 +431,6 @@ function VideoStudio({ userId }) {
     setEditingId(project.id);
     setTitle(project.title || "");
     setQuote(project.quote_text || "");
-    setCategory(project.category || "Kehidupan");
     setTypingSpeed(Number(project.typing_speed_ms || 55));
     setTextSize(Number(project.text_size || 72));
     setTextColor(project.text_color || "cyan");
@@ -421,7 +444,7 @@ function VideoStudio({ userId }) {
   }
 
   function resetEditor() {
-    setEditingId(""); setTitle(""); setQuote(""); setCategory("Kehidupan"); setTypingSpeed(55); setTextSize(72); setTextColor("cyan"); setTextPosition("center"); setRatio("9:16");
+    setEditingId(""); setTitle(""); setQuote(""); setTypingSpeed(55); setTextSize(72); setTextColor("cyan"); setTextPosition("center"); setRatio("9:16");
     setMusicId(""); setBackgroundId(""); setThumbnailId("");
     setError(""); setMessage("Form siap untuk proyek baru.");
   }
@@ -456,6 +479,8 @@ function VideoStudio({ userId }) {
     }
     setUploadingAsset("");
   }
+
+  const category = classifyCategory(title + " " + quote);
 
   async function createProject(event) {
     event.preventDefault();
@@ -584,7 +609,7 @@ function VideoStudio({ userId }) {
     <div className="studio-layout">
       <form className="studio-form" onSubmit={createProject}>
         <div className="studio-section-title"><span>01 / PENGATURAN VIDEO</span><strong>Siapkan video baru</strong></div>
-        <label className="studio-label">Kategori<select value={category} onChange={e=>setCategory(e.target.value)}><option value="Motivasi">BANGKIT!</option><option value="Kehidupan">REALITA</option><option value="Renungan">BICARA DENGAN HATI</option></select></label>
+        <div className="studio-category-hint">Playlist ditentukan otomatis: <strong>{category}</strong></div>
         <label className="studio-label">Nama proyek<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Contoh: Semangat menjalani hari" maxLength={120} required /></label>
         <label className="studio-label">Teks / kata-kata<textarea value={quote} onChange={e=>setQuote(e.target.value)} placeholder="Tuliskan kata-kata yang akan ditampilkan dalam video..." rows={5} maxLength={3000} /></label>
         <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Pilih rasio layar</strong></div>
