@@ -349,6 +349,7 @@ function VideoStudio({ userId }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [editingId, setEditingId] = useState("");
 
   async function loadStudio() {
     setLoading(true); setError("");
@@ -371,22 +372,44 @@ function VideoStudio({ userId }) {
   }
   useEffect(() => { loadStudio(); }, [userId]);
 
+  function openProject(project) {
+    setEditingId(project.id);
+    setTitle(project.title || "");
+    setQuote(project.quote_text || "");
+    setRatio(project.aspect_ratio || "9:16");
+    setMusicId(project.music_asset_id || "");
+    setBackgroundId(project.background_asset_id || "");
+    setThumbnailId(project.thumbnail_asset_id || "");
+    setError(""); setMessage("Draft dibuka. Silakan ubah pengaturan lalu simpan perubahan.");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function resetEditor() {
+    setEditingId(""); setTitle(""); setQuote(""); setRatio("9:16");
+    setMusicId(""); setBackgroundId(""); setThumbnailId("");
+    setError(""); setMessage("Form siap untuk proyek baru.");
+  }
+
   async function createProject(event) {
     event.preventDefault();
     setError(""); setMessage("");
     if (!title.trim()) { setError("Masukkan nama proyek terlebih dahulu."); return; }
     setSaving(true);
-    const { data, error: insertError } = await supabase.from("gv_video_projects").insert({
-      user_id: userId, title: title.trim(), quote_text: quote.trim(), aspect_ratio: ratio,
-      status: "draft", music_asset_id: musicId || null, background_asset_id: backgroundId || null,
+    const values = {
+      title: title.trim(), quote_text: quote.trim(), aspect_ratio: ratio,
+      music_asset_id: musicId || null, background_asset_id: backgroundId || null,
       thumbnail_asset_id: thumbnailId || null,
       project_settings: { editor_version: 1, canvas_ratio: ratio }
-    }).select("id,title,quote_text,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,created_at").single();
+    };
+    const query = editingId
+      ? supabase.from("gv_video_projects").update({ ...values, updated_at: new Date().toISOString() }).eq("id", editingId).eq("user_id", userId)
+      : supabase.from("gv_video_projects").insert({ ...values, user_id: userId, status: "draft" });
+    const { data, error: insertError } = await query.select("id,title,quote_text,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,created_at").single();
     if (insertError) setError("Proyek gagal disimpan: " + insertError.message);
     else {
-      setProjects(current => [data, ...current]);
-      setTitle(""); setQuote(""); setRatio("9:16"); setMusicId(""); setBackgroundId(""); setThumbnailId("");
-      setMessage("Draft proyek berhasil dibuat. Pilihan aset dan format sudah tersimpan.");
+      setProjects(current => editingId ? current.map(item => item.id === data.id ? data : item) : [data, ...current]);
+      setEditingId(""); setTitle(""); setQuote(""); setRatio("9:16"); setMusicId(""); setBackgroundId(""); setThumbnailId("");
+      setMessage(editingId ? "Perubahan draft berhasil disimpan." : "Draft proyek berhasil dibuat. Pilihan aset dan format sudah tersimpan.");
     }
     setSaving(false);
   }
@@ -396,7 +419,7 @@ function VideoStudio({ userId }) {
     <div className="music-heading"><div><div className="eyebrow">RUANG PRODUKSI</div><h1>Studio <em>Video.</em></h1><p>Buat draft video dan tentukan format serta aset yang akan digunakan.</p></div></div>
     <div className="studio-layout">
       <form className="studio-form" onSubmit={createProject}>
-        <div className="studio-section-title"><span>01 / PENGATURAN PROYEK</span><strong>Buat proyek baru</strong></div>
+        <div className="studio-section-title"><span>01 / PENGATURAN PROYEK</span><strong>{editingId ? "Edit draft proyek" : "Buat proyek baru"}</strong></div>
         <label className="studio-label">Nama proyek<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Contoh: Semangat menjalani hari" maxLength={120} required /></label>
         <label className="studio-label">Teks / kata-kata<textarea value={quote} onChange={e=>setQuote(e.target.value)} placeholder="Tuliskan kata-kata yang akan ditampilkan dalam video..." rows={5} maxLength={3000} /></label>
         <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Pilih rasio layar</strong></div>
@@ -410,7 +433,7 @@ function VideoStudio({ userId }) {
         <label className="studio-label">Thumbnail<select value={thumbnailId} onChange={e=>setThumbnailId(e.target.value)}><option value="">Belum memilih thumbnail</option>{assets.thumbnail.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         {error && <div className="music-message error">{error}</div>}
         {message && <div className="music-message success">{message}</div>}
-        <button className="studio-save" type="submit" disabled={saving}>{saving ? "Menyimpan draft..." : "＋ Simpan Draft Proyek"}</button>
+        <button className="studio-save" type="submit" disabled={saving}>{saving ? "Menyimpan..." : editingId ? "Simpan Perubahan" : "＋ Simpan Draft Proyek"}</button>{editingId && <button className="studio-cancel" type="button" onClick={resetEditor} disabled={saving}>Batal edit</button>}
         <p className="studio-footnote">Draft disimpan di Supabase. Pembuatan dan ekspor file video akan menjadi tahap editor berikutnya.</p>
       </form>
       <aside className="studio-summary">
@@ -422,7 +445,7 @@ function VideoStudio({ userId }) {
     <div className="studio-projects">
       <div className="studio-section-title"><span>WORKSPACE</span><strong>Proyek tersimpan <small>{projects.length}</small></strong></div>
       {loading ? <div className="music-empty">Memuat proyek...</div> : projects.length === 0 ? <div className="music-empty"><strong>Belum ada proyek video</strong><p>Buat draft pertama dari formulir di atas.</p></div> :
-        <div className="project-list">{projects.map(project=><article className="project-row" key={project.id}><div className="project-ratio">{project.aspect_ratio}</div><div className="project-info"><strong>{project.title}</strong><span>{project.quote_text || "Belum ada teks"} · {new Date(project.created_at).toLocaleDateString("id-ID")}</span></div><span className="project-status">DRAFT</span></article>)}</div>}
+        <div className="project-list">{projects.map(project=><article className="project-row" key={project.id}><div className="project-ratio">{project.aspect_ratio}</div><div className="project-info"><strong>{project.title}</strong><span>{project.quote_text || "Belum ada teks"} · {new Date(project.created_at).toLocaleDateString("id-ID")}</span></div><span className="project-status">{project.status.toUpperCase()}</span><button className="project-edit" type="button" onClick={()=>openProject(project)}>Buka & Edit</button></article>)}</div>}
     </div>
   </section>;
 }
