@@ -17,7 +17,7 @@ SERVICE_KEY = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_RO
 if not SERVICE_KEY:
     raise RuntimeError("Set SUPABASE_SECRET_KEY (preferred) or SUPABASE_SERVICE_ROLE_KEY.")
 POLL_SECONDS = int(os.getenv("POLL_SECONDS", "5"))
-CROSSFADE_SECONDS = float(os.getenv("CROSSFADE_SECONDS", "0.45"))
+CROSSFADE_SECONDS = float(os.getenv("CROSSFADE_SECONDS", "0.6"))
 FONT_PATH = os.getenv("FONT_PATH", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
 WIDTH, HEIGHT, FPS = 1080, 1920, 30
 HEADERS = {"apikey": SERVICE_KEY, "Content-Type": "application/json"}
@@ -257,8 +257,8 @@ def render_video(project, music_asset, background_asset, music_path, background_
     clip_duration = probe_duration(background_path)
     if not 40 <= duration <= 60:
         raise RuntimeError(f"Durasi musik {duration:.1f} detik di luar rentang 40–60 detik.")
-    if not 6.5 <= clip_duration <= 9.0:
-        raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 6,5–9 detik.")
+    if not 7.0 <= clip_duration <= 10.0:
+        raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 7–10 detik.")
 
     speed = int(project.get("typing_speed_ms") or 55)
     quote = project["quote_text"].strip()
@@ -267,6 +267,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
     # Ensure the complete quote is revealed before the music ends.
     speed = min(speed, max(18, int(duration * 1000 / len(quote))))
 
+    # Blend each repeated background clip with the next one to hide the loop seam.
     crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
     step = clip_duration - crossfade
     segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
