@@ -649,7 +649,7 @@ function VideoStudio({ userId, initialProject }) {
         {uploadingAsset && <div className="music-message success">Mengunggah {uploadingAsset}...</div>}
         {error && <div className="music-message error">{error}</div>}
         {message && <div className="music-message success">{message}</div>}
-        <button className="studio-render-button" type="submit" disabled={saving || rendering || !!uploadingAsset}>{saving ? "Menyiapkan..." : rendering ? "Membuat video MP4... " + renderProgress + "%" : "▶ BUAT VIDEO MP4"}</button>
+        <button className="studio-render-button" type="submit" disabled={saving || rendering || !!uploadingAsset}>▶ BUAT VIDEO MP4</button>
         <div className="studio-render-panel">
           {rendering && <div className="studio-render-track"><span style={{width:renderProgress+"%"}} /></div>}
           {renderedUrl && <div className="studio-render-result"><strong>Video MP4 selesai</strong><video src={renderedUrl} controls playsInline /><button className="studio-render-button" type="button" onClick={() => downloadMp4Direct(renderedUrl, projects.find(project => project.id === editingId)?.output_path?.split("/").pop() || (title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g,"-")+".mp4").catch(error => window.alert(error.message))}>Unduh MP4</button></div>}
