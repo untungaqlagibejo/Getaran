@@ -172,3 +172,10 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .project-status{font-size:8px;letter-spacing:1px;color:#b6a7ff;border:1px solid #574a7d;border-radius:5px;padding:5px 7px}
 @media(max-width:900px){.studio-layout{grid-template-columns:1fr}.studio-summary{order:2}}
 @media(max-width:560px){.studio-form,.studio-summary{padding:16px}.ratio-option{min-height:108px}.studio-canvas-wrap{min-height:270px}}
+
+
+.studio-cancel{width:100%;margin-top:8px;padding:10px;border:1px solid #424b5e;border-radius:8px;background:transparent;color:#bfc6d5;font-size:10px;cursor:pointer}
+.studio-cancel:hover{border-color:#9b83ff;color:#d5ccff}
+.project-edit{border:1px solid #574a7d;background:#29233e;color:#d2c8ff;border-radius:7px;padding:8px 10px;font-size:9px;white-space:nowrap;cursor:pointer}
+.project-edit:hover{border-color:#a895ff;background:#352c50}
+@media(max-width:560px){.project-row{flex-wrap:wrap}.project-info{min-width:calc(100% - 60px)}.project-edit{margin-left:auto}}
