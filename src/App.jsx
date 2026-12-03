@@ -66,7 +66,7 @@ function LoginScreen() {
     setBusy(false);
   }
   return <main className="login-page"><section className="login-card">
-    <div className="login-brand"><img className="brand-logo" src="https://raw.githubusercontent.com/untungaqlagibejo/Getaran/main/render-worker/assets/logo24.png" alt="Getaran Virtual" /></div>
+    <div className="login-brand"><img className="brand-logo" src="https://raw.githubusercontent.com/untungaqlagibejo/Getaran/main/render-worker/assets/Logo02.png" alt="Getaran Virtual" /></div>
     <div className="login-eyebrow">RUANG KERJA PRIBADI</div><h1>Selamat datang kembali.</h1>
     <p className="login-intro">Masuk untuk melanjutkan workspace Getaran Virtual.</p>
     <form onSubmit={handleSubmit} className="login-form"><label htmlFor="login-email">Email</label>
@@ -859,13 +859,13 @@ function App() {
   if (!session) return <LoginScreen />;
   const user = session.user;
   if (user?.app_metadata?.app_role !== "admin") return <main className="login-page"><section className="login-card">
-    <div className="login-brand"><img className="brand-logo" src="https://raw.githubusercontent.com/untungaqlagibejo/Getaran/main/render-worker/assets/logo24.png" alt="Getaran Virtual" /></div>
+    <div className="login-brand"><img className="brand-logo" src="https://raw.githubusercontent.com/untungaqlagibejo/Getaran/main/render-worker/assets/Logo02.png" alt="Getaran Virtual" /></div>
     <h1>Akses belum diizinkan.</h1><p className="login-intro">Akun ini belum memiliki hak akses admin Getaran Virtual.</p>
     <button className="login-submit" onClick={handleSignOut}>Keluar</button></section></main>;
   const displayName = user.user_metadata?.display_name || "Mabfuri";
   const connectionLabel = { checking:"Memeriksa koneksi...",connected:"Supabase terhubung",error:"Koneksi Supabase bermasalah","missing-config":"Konfigurasi Supabase belum terbaca" }[databaseStatus];
   return <div className="app-shell">
-    <aside className="sidebar"><div className="brand"><img className="brand-logo" src="https://raw.githubusercontent.com/untungaqlagibejo/Getaran/main/render-worker/assets/logo24.png" alt="Getaran Virtual" /></div>
+    <aside className="sidebar"><div className="brand"><img className="brand-logo" src="https://raw.githubusercontent.com/untungaqlagibejo/Getaran/main/render-worker/assets/Logo02.png" alt="Getaran Virtual" /></div>
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={activePage===item.label ? "nav-item active" : "nav-item"} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
