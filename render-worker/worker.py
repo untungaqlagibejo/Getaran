@@ -356,7 +356,12 @@ def make_beat_subtitle_sequence(text, music_path, duration, folder):
                 radius=24, fill=(0, 0, 0, 178),
                 outline=(255, 255, 255, 48), width=2
             )
-            active_index = min(len(words) - 1, int((beat_time / max(duration, 0.001)) * len(words)))
+            # Distribute the quote across detected beat events, not elapsed song time.
+            # Each beat reveals the next word; the current word is highlighted.
+            active_index = min(
+                len(words) - 1,
+                int(frame_index * len(words) / max(1, len(beat_times)))
+            )
             y = panel_y + (panel_height - len(lines) * line_height) // 2
             word_cursor = 0
             for line in lines:
@@ -364,12 +369,13 @@ def make_beat_subtitle_sequence(text, music_path, duration, folder):
                 total_width = sum(widths) + space_width * max(0, len(line) - 1)
                 x = (WIDTH - total_width) // 2
                 for word, word_width in zip(line, widths):
-                    active = word_cursor == active_index
-                    fill = (255, 205, 64, 255) if active else (255, 255, 255, 238)
-                    painter.text((x + 2, y + 3), word, font=font, fill=(0, 0, 0, 220),
-                                 stroke_width=3, stroke_fill=(0, 0, 0, 220))
-                    painter.text((x, y), word, font=font, fill=fill,
-                                 stroke_width=1, stroke_fill=(20, 20, 20, 255))
+                    if word_cursor <= active_index:
+                        active = word_cursor == active_index
+                        fill = (255, 205, 64, 255) if active else (255, 255, 255, 238)
+                        painter.text((x + 2, y + 3), word, font=font, fill=(0, 0, 0, 220),
+                                     stroke_width=3, stroke_fill=(0, 0, 0, 220))
+                        painter.text((x, y), word, font=font, fill=fill,
+                                     stroke_width=1, stroke_fill=(20, 20, 20, 255))
                     x += word_width + space_width
                     word_cursor += 1
                 y += line_height
