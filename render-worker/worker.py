@@ -370,6 +370,7 @@ def make_karaoke_sequence(text, duration, folder):
                         )
                         x += widths[word_index] + space_width
 
+                draw_channel_logo(image)
                 image_path = folder / f"karaoke_{frame_number:04d}.png"
                 image.save(image_path, format="PNG", optimize=False, compress_level=1)
                 listing.write(f"file '{image_path.as_posix()}'\n")
