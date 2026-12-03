@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 
+const categoryLabels = { Motivasi: "BANGKIT!", Kehidupan: "REALITA", Renungan: "BICARA DENGAN HATI" };
+
 const navigation = [
   { label: "Ringkasan", icon: "⌂" },
   { label: "Studio Video", icon: "▣" },
@@ -582,7 +584,7 @@ function VideoStudio({ userId }) {
     <div className="studio-layout">
       <form className="studio-form" onSubmit={createProject}>
         <div className="studio-section-title"><span>01 / PENGATURAN VIDEO</span><strong>Siapkan video baru</strong></div>
-        <label className="studio-label">Kategori<select value={category} onChange={e=>setCategory(e.target.value)}><option>Kehidupan</option><option>Renungan</option><option>Motivasi</option></select></label>
+        <label className="studio-label">Kategori<select value={category} onChange={e=>setCategory(e.target.value)}><option value="Motivasi">BANGKIT!</option><option value="Kehidupan">REALITA</option><option value="Renungan">BICARA DENGAN HATI</option></select></label>
         <label className="studio-label">Nama proyek<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Contoh: Semangat menjalani hari" maxLength={120} required /></label>
         <label className="studio-label">Teks / kata-kata<textarea value={quote} onChange={e=>setQuote(e.target.value)} placeholder="Tuliskan kata-kata yang akan ditampilkan dalam video..." rows={5} maxLength={3000} /></label>
         <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Pilih rasio layar</strong></div>
@@ -692,7 +694,7 @@ function VideoResults({ userId }) {
         </div>
         <div className="video-result-details">
           <div className="video-result-topline"><span>VIDEO {String(index + 1).padStart(2, "0")}</span><span>{video.aspect_ratio}</span></div>
-          <div className="video-result-category">{video.category || "Tanpa kategori"}</div>
+          <div className="video-result-category">{categoryLabels[video.category] || video.category || "Tanpa kategori"}</div>
           <strong title={video.title}>{video.title || "Video tanpa judul"}</strong>
           <p>{(video.quote_text || "").slice(0, 150)}{(video.quote_text || "").length > 150 ? "…" : ""}</p>
           <div className="video-result-meta">{formatDuration(video.output_duration_seconds)} · {new Date(video.updated_at || video.created_at).toLocaleString("id-ID")}</div>
