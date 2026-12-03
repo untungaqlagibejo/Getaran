@@ -361,7 +361,7 @@ function ThumbnailLibrary({ userId }) {
 }
 
 
-function VideoStudio({ userId }) {
+function VideoStudio({ userId, initialProject }) {
   const [title, setTitle] = useState("");
   const [quote, setQuote] = useState("");
   const [typingSpeed, setTypingSpeed] = useState(55);
@@ -405,6 +405,7 @@ function VideoStudio({ userId }) {
     setLoading(false);
   }
   useEffect(() => { loadStudio(); }, [userId]);
+  useEffect(() => { if (initialProject?.id) openProject(initialProject); }, [initialProject?.id]);
 
   useEffect(() => {
     let active = true;
@@ -484,6 +485,7 @@ function VideoStudio({ userId }) {
 
   async function createProject(event) {
     event.preventDefault();
+    if (editingId) { await renderVideo(); return; }
     setError(""); setMessage(""); setRenderedUrl(""); setRenderProgress(0);
     if (!title.trim()) { setError("Masukkan nama proyek terlebih dahulu."); return; }
     if (!quote.trim()) { setError("Tuliskan kata-kata untuk video terlebih dahulu."); return; }
@@ -656,12 +658,14 @@ function VideoStudio({ userId }) {
 }
 
 
-function VideoResults({ userId }) {
+function VideoResults({ userId, onEdit }) {
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [activeCategory, setActiveCategory] = useState("Semua");
+  const [openMenuId, setOpenMenuId] = useState("");
+  const [deletingId, setDeletingId] = useState("");
 
   const categories = [
     "REALITA KEHIDUPAN",
@@ -720,6 +724,29 @@ function VideoResults({ userId }) {
     ? videos
     : videos.filter(video => displayCategory(video.category) === activeCategory);
 
+  async function deleteVideo(video) {
+    if (!window.confirm("Hapus video ini secara permanen?")) return;
+    setDeletingId(video.id);
+    setError("");
+    try {
+      const { error: jobsError } = await supabase.from("gv_render_jobs").delete().eq("project_id", video.id).eq("user_id", userId);
+      if (jobsError) throw jobsError;
+      if (video.output_path) {
+        const { error: storageError } = await supabase.storage.from(video.output_bucket || "gv-rendered-videos").remove([video.output_path]);
+        if (storageError) throw storageError;
+      }
+      const { error: projectError } = await supabase.from("gv_video_projects").delete().eq("id", video.id).eq("user_id", userId);
+      if (projectError) throw projectError;
+      setVideos(current => current.filter(item => item.id !== video.id));
+      setOpenMenuId("");
+      setMessage("");
+    } catch (deleteError) {
+      setError("Gagal menghapus video: " + (deleteError?.message || "Kesalahan tidak diketahui"));
+    } finally {
+      setDeletingId("");
+    }
+  }
+
   return <section className="content video-results-content">
     <div className="music-heading">
       <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>Hasil <em>Video.</em></h1>
@@ -751,7 +778,19 @@ function VideoResults({ userId }) {
           {video.videoUrl && <span className="video-result-play">▶</span>}
         </a>
         <div className="video-result-info">
-          <strong title={video.quote_text || video.title || "Video tanpa judul"}>{video.quote_text || video.title || "Video tanpa judul"}</strong>
+          <div className="video-result-actions">
+            <strong title={video.quote_text || video.title || "Video tanpa judul"}>{video.quote_text || video.title || "Video tanpa judul"}</strong>
+            <div className="video-result-menu-wrap">
+              <button className="video-result-menu-trigger" type="button" aria-label="Menu video"
+                aria-expanded={openMenuId === video.id} onClick={() => setOpenMenuId(current => current === video.id ? "" : video.id)}>⋮</button>
+              {openMenuId === video.id && <div className="video-result-menu">
+                <button type="button" onClick={() => { onEdit(video); setOpenMenuId(""); }}>✎ Edit video</button>
+                <button type="button" className="danger" disabled={deletingId === video.id} onClick={() => deleteVideo(video)}>
+                  {deletingId === video.id ? "Menghapus..." : "⌫ Hapus video"}
+                </button>
+              </div>}
+            </div>
+          </div>
           <span className="video-result-category">{displayCategory(video.category)}</span>
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
@@ -768,6 +807,7 @@ function App() {
   const [databaseStatus, setDatabaseStatus] = useState("checking");
   const [signingOut, setSigningOut] = useState(false);
   const [activePage, setActivePage] = useState("Ringkasan");
+  const [projectToEdit, setProjectToEdit] = useState(null);
   useEffect(() => {
     if (!supabase) { setDatabaseStatus("missing-config"); setAuthReady(true); return; }
     let active = true;
@@ -804,7 +844,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Studio Video" ? <VideoStudio userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Studio Video" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Studio Video"); }}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
