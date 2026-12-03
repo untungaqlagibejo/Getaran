@@ -195,7 +195,7 @@ def wrap_text(text, font, max_width, draw):
 @lru_cache(maxsize=1)
 def load_channel_logo():
     """Load the manually supplied GETARAN VIRTUAL logo from the worker assets folder."""
-    logo_path = Path(__file__).resolve().parent / "assets" / "Logo01.png"
+    logo_path = Path(__file__).resolve().parent / "assets" / "Logo02.png"
     if not logo_path.is_file():
         raise RuntimeError(f"Logo watermark tidak ditemukan: {logo_path}")
     with Image.open(logo_path) as source:
