@@ -354,6 +354,7 @@ function VideoStudio({ userId }) {
   const [renderDuration, setRenderDuration] = useState(15);
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState(0);
+  const [renderedUrl, setRenderedUrl] = useState("");
 
   async function loadStudio() {
     setLoading(true); setError("");
@@ -444,7 +445,7 @@ function VideoStudio({ userId }) {
     if (!backgroundId || !previewUrls.background) { setError("Pilih video latar dan tunggu sampai pratinjaunya siap."); return; }
     if (!Number.isFinite(Number(renderDuration)) || renderDuration < 5 || renderDuration > 180) { setError("Durasi render harus 5 sampai 180 detik."); return; }
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { setError("Browser ini belum mendukung render video. Gunakan Chrome atau Edge versi terbaru."); return; }
-    setRendering(true); setRenderProgress(0); setError(""); setMessage("");
+    setRendering(true); setRenderProgress(0); setRenderedUrl(""); setError(""); setMessage("");
     let recorder, canvasStream, audioStream, animationFrame;
     try {
       const background = document.createElement("video");
@@ -543,6 +544,8 @@ function VideoStudio({ userId }) {
         video_asset_id:asset.id,status:"ready",updated_at:new Date().toISOString()
       }).eq("id",editingId).eq("user_id",userId);
       if (projectError) throw new Error("Video tersimpan, tetapi status proyek gagal diperbarui: "+projectError.message);
+      const { data: renderedLink } = await supabase.storage.from("gv-videos").createSignedUrl(path,60*60);
+      if (renderedLink?.signedUrl) setRenderedUrl(renderedLink.signedUrl);
       setProjects(current=>current.map(project=>project.id===editingId?{...project,status:"ready"}:project));
       setMessage("Render selesai! Video WebM tersimpan di koleksi video dan terhubung ke proyek ini.");
     } catch (renderError) {
@@ -580,7 +583,8 @@ function VideoStudio({ userId }) {
           <label className="studio-label">Durasi video (detik)<input type="number" min="5" max="180" value={renderDuration} onChange={e=>setRenderDuration(e.target.value)} disabled={rendering} /></label>
           <button className="studio-render-button" type="button" onClick={renderVideo} disabled={rendering || saving}>{rendering ? "Merender video... "+renderProgress+"%" : "▶ Render & Simpan Video"}</button>
           {rendering && <div className="studio-render-track"><span style={{width:renderProgress+"%"}} /></div>}
-          <small>Hasil MP4? Browser menghasilkan WebM. Durasi 5–180 detik; proses berlangsung di browser ini.</small>
+          {renderedUrl && <div className="studio-render-result"><strong>Hasil render siap diputar</strong><video src={renderedUrl} controls playsInline /></div>}
+          <small>Hasil render WebM. Durasi 5–180 detik; proses berlangsung di browser ini.</small>
         </div>}
         <p className="studio-footnote">Draft disimpan di Supabase. Pembuatan dan ekspor file video akan menjadi tahap editor berikutnya.</p>
       </form>
