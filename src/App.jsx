@@ -340,6 +340,10 @@ function VideoStudio({ userId }) {
   const [title, setTitle] = useState("");
   const [quote, setQuote] = useState("");
   const [category, setCategory] = useState("Kehidupan");
+  const [typingSpeed, setTypingSpeed] = useState(55);
+  const [textSize, setTextSize] = useState(72);
+  const [textColor, setTextColor] = useState("cyan");
+  const [textPosition, setTextPosition] = useState("center");
   const [ratio, setRatio] = useState("9:16");
   const [musicId, setMusicId] = useState("");
   const [backgroundId, setBackgroundId] = useState("");
@@ -360,7 +364,7 @@ function VideoStudio({ userId }) {
     setLoading(true); setError("");
     const [assetResult, projectResult] = await Promise.all([
       supabase.from("gv_media_assets").select("id,name,asset_type,storage_path").eq("user_id", userId).in("asset_type", ["music","background","thumbnail"]).order("created_at", { ascending: false }),
-      supabase.from("gv_video_projects").select("id,title,quote_text,category,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,output_bucket,output_path,output_duration_seconds,render_error,created_at").eq("user_id", userId).order("updated_at", { ascending: false })
+      supabase.from("gv_video_projects").select("id,title,quote_text,category,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,typing_speed_ms,text_size,text_color,text_position,output_bucket,output_path,output_duration_seconds,render_error,created_at").eq("user_id", userId).order("updated_at", { ascending: false })
     ]);
     if (assetResult.error) setError("Gagal memuat aset: " + assetResult.error.message);
     else {
@@ -403,6 +407,10 @@ function VideoStudio({ userId }) {
     setTitle(project.title || "");
     setQuote(project.quote_text || "");
     setCategory(project.category || "Kehidupan");
+    setTypingSpeed(Number(project.typing_speed_ms || 55));
+    setTextSize(Number(project.text_size || 72));
+    setTextColor(project.text_color || "cyan");
+    setTextPosition(project.text_position || "center");
     setRatio(project.aspect_ratio || "9:16");
     setMusicId(project.music_asset_id || "");
     setBackgroundId(project.background_asset_id || "");
@@ -412,7 +420,7 @@ function VideoStudio({ userId }) {
   }
 
   function resetEditor() {
-    setEditingId(""); setTitle(""); setQuote(""); setCategory("Kehidupan"); setRatio("9:16");
+    setEditingId(""); setTitle(""); setQuote(""); setCategory("Kehidupan"); setTypingSpeed(55); setTextSize(72); setTextColor("cyan"); setTextPosition("center"); setRatio("9:16");
     setMusicId(""); setBackgroundId(""); setThumbnailId("");
     setError(""); setMessage("Form siap untuk proyek baru.");
   }
@@ -424,6 +432,7 @@ function VideoStudio({ userId }) {
     setSaving(true);
     const values = {
       title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
+      typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
       music_asset_id: musicId || null, background_asset_id: backgroundId || null,
       thumbnail_asset_id: thumbnailId || null,
       project_settings: { editor_version: 1, canvas_ratio: ratio }
@@ -431,7 +440,7 @@ function VideoStudio({ userId }) {
     const query = editingId
       ? supabase.from("gv_video_projects").update({ ...values, updated_at: new Date().toISOString() }).eq("id", editingId).eq("user_id", userId)
       : supabase.from("gv_video_projects").insert({ ...values, user_id: userId, status: "draft" });
-    const { data, error: insertError } = await query.select("id,title,quote_text,category,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,output_bucket,output_path,output_duration_seconds,render_error,created_at").single();
+    const { data, error: insertError } = await query.select("id,title,quote_text,category,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,typing_speed_ms,text_size,text_color,text_position,output_bucket,output_path,output_duration_seconds,render_error,created_at").single();
     if (insertError) setError("Proyek gagal disimpan: " + insertError.message);
     else {
       setProjects(current => editingId ? current.map(item => item.id === data.id ? data : item) : [data, ...current]);
@@ -450,6 +459,7 @@ function VideoStudio({ userId }) {
     try {
       const { error: projectError } = await supabase.from("gv_video_projects").update({
         title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
+        typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
         music_asset_id: musicId, background_asset_id: backgroundId, thumbnail_asset_id: thumbnailId || null,
         status: "queued", output_path: null, render_error: null, updated_at: new Date().toISOString()
       }).eq("id", editingId).eq("user_id", userId);
@@ -532,7 +542,14 @@ function VideoStudio({ userId }) {
           <button type="button" className={ratio==="9:16" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("9:16")}><span className="ratio-shape vertical-shape" /><strong>9:16</strong><small>Vertikal · Shorts</small></button>
           <button type="button" className={ratio==="16:9" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("16:9")}><span className="ratio-shape horizontal-shape" /><strong>16:9</strong><small>Horizontal · Landscape</small></button>
         </div>
-        <div className="studio-section-title"><span>03 / PILIH ASET</span><strong>Tambahkan koleksi milikmu</strong></div>
+        <div className="studio-section-title"><span>03 / TAMPILAN TEKS</span><strong>Atur gaya kata-kata</strong></div>
+        <label className="studio-label">Kecepatan efek ketik: {typingSpeed} ms per huruf<input type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e=>setTypingSpeed(Number(e.target.value))}/></label>
+        <label className="studio-label">Ukuran teks: {textSize}px<input type="range" min="42" max="96" step="2" value={textSize} onChange={e=>setTextSize(Number(e.target.value))}/></label>
+        <div className="style-control-grid">
+          <label>Warna teks<select value={textColor} onChange={e=>setTextColor(e.target.value)}><option value="cyan">Biru toska</option><option value="white">Putih</option><option value="gold">Emas</option></select></label>
+          <label>Posisi teks<select value={textPosition} onChange={e=>setTextPosition(e.target.value)}><option value="upper">Atas</option><option value="center">Tengah</option><option value="lower">Bawah</option></select></label>
+        </div>
+        <div className="studio-section-title"><span>04 / PILIH ASET</span><strong>Tambahkan koleksi milikmu</strong></div>
         <label className="studio-label">Musik latar<select value={musicId} onChange={e=>setMusicId(e.target.value)}><option value="">Tanpa musik / pilih nanti</option>{assets.music.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label className="studio-label">Video latar<select value={backgroundId} onChange={e=>setBackgroundId(e.target.value)}><option value="">Tanpa video latar / pilih nanti</option>{assets.background.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label className="studio-label">Thumbnail<select value={thumbnailId} onChange={e=>setThumbnailId(e.target.value)}><option value="">Belum memilih thumbnail</option>{assets.thumbnail.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
