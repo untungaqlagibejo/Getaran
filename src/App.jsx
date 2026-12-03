@@ -100,7 +100,7 @@ function MusicLibrary({ userId }) {
   }
 
   async function togglePreview(track) {
-    if (playing === track.id) { setPlaying(""); return; }
+    if (playing === track.id) { const currentAudio = document.getElementById("gv-audio-preview"); if (currentAudio) currentAudio.pause(); setPlaying(""); return; }
     const { data, error: urlError } = await supabase.storage.from("gv-music").createSignedUrl(track.storage_path, 60 * 60);
     if (urlError) { setError("Tidak dapat memutar musik: " + urlError.message); return; }
     setPlaying(track.id);
@@ -129,7 +129,7 @@ function MusicLibrary({ userId }) {
         <button className="preview-button" type="button" onClick={()=>togglePreview(track)}>{playing===track.id ? "Ⅱ" : "▶"} <span>{playing===track.id ? "Putar" : "Dengar"}</span></button>
         <button className="delete-button" type="button" disabled={deleting===track.id} onClick={()=>deleteTrack(track)}>{deleting===track.id ? "..." : "Hapus"}</button>
       </article>)}</div>}
-    <audio id="gv-audio-preview" controls className="audio-preview" onEnded={()=>setPlaying("")} onPause={()=>setPlaying("")} />
+    <audio id="gv-audio-preview" controls className="audio-preview" onEnded={()=>setPlaying("")} />
     <div className="music-hint">Format audio: MP3, WAV, M4A, AAC, OGG, FLAC · Maksimal 50 MB per file. File disimpan secara privat.</div>
   </section>;
 }
