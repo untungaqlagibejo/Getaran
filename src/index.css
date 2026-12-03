@@ -260,3 +260,8 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .video-result-menu button:hover{background:#ffffff10}
 .video-result-menu button.danger{color:#ff9b9b}
 .video-result-menu button:disabled{opacity:.55;cursor:wait}
+
+
+/* Logo GETARAN VIRTUAL pada area identitas aplikasi */
+.brand-logo { display:block; width: clamp(112px, 14vw, 168px); max-height: 64px; object-fit: contain; object-position: left center; }
+.login-brand .brand-logo { width: 190px; max-height: 82px; object-position: center; }
