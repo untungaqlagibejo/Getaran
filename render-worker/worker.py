@@ -535,7 +535,7 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project):
                 draw_channel_logo(image)
                 image_path = folder / f"karaoke_{frame_number:04d}.png"
                 image.save(image_path, format="PNG", optimize=False, compress_level=1)
-                listing.write(f"file '{image_path.as_posix()}'\\n")
+                listing.write(f"file '{image_path.as_posix()}'\n")
 
                 word_position = global_word_offset + active_word_index
                 current_start = words[word_position]["start"]
@@ -544,12 +544,12 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project):
                     frame_duration = max(0.06, next_start - current_start)
                 else:
                     frame_duration = max(0.06, duration - current_start)
-                listing.write(f"duration {frame_duration:.6f}\\n")
+                listing.write(f"duration {frame_duration:.6f}\n")
                 frame_number += 1
             global_word_offset += line_word_counts[active_line_index]
 
         last_path = folder / f"karaoke_{frame_number - 1:04d}.png"
-        listing.write(f"file '{last_path.as_posix()}'\\n")
+        listing.write(f"file '{last_path.as_posix()}'\n")
     print(
         f"[KARAOKE] Two-line lyric captions generated from MP3: {len(words)} words",
         flush=True,
