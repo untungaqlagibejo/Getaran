@@ -246,6 +246,58 @@ function BackgroundLibrary({ userId }) {
     await loadVideos();
   }
 
+  async function uploadVideoThumbnail(video, event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    setThumbnailMessage("");
+    const validType = ["image/jpeg", "image/png", "image/webp"].includes(file.type)
+      || /\\.(jpe?g|png|webp)$/i.test(file.name);
+    if (!validType) { setError("Thumbnail harus berupa JPG, PNG, atau WEBP."); return; }
+    if (file.size > 10 * 1024 * 1024) { setError("Ukuran thumbnail maksimal 10 MB."); return; }
+
+    setUploadingThumbnailId(video.id);
+    try {
+      const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "thumbnail";
+      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const { error: storageError } = await supabase.storage.from("gv-thumbnails").upload(path, file, {
+        contentType: file.type || "image/jpeg", upsert: false
+      });
+      if (storageError) throw storageError;
+
+      const { data: asset, error: insertError } = await supabase.from("gv_media_assets").insert({
+        user_id: userId, asset_type: "thumbnail", name: file.name, storage_path: path,
+        mime_type: file.type || null, size_bytes: file.size, metadata: { original_name: file.name }
+      }).select("id").single();
+      if (insertError) {
+        await supabase.storage.from("gv-thumbnails").remove([path]);
+        throw insertError;
+      }
+
+      const { error: projectError } = await supabase.from("gv_video_projects")
+        .update({ thumbnail_asset_id: asset.id }).eq("id", video.id).eq("user_id", userId);
+      if (projectError) {
+        await supabase.from("gv_media_assets").delete().eq("id", asset.id).eq("user_id", userId);
+        await supabase.storage.from("gv-thumbnails").remove([path]);
+        throw projectError;
+      }
+
+      const { data: signed, error: signedError } = await supabase.storage.from("gv-thumbnails")
+        .createSignedUrl(path, 60 * 60);
+      if (signedError) throw signedError;
+      setVideos(current => current.map(item => item.id === video.id
+        ? { ...item, thumbnail_asset_id: asset.id, thumbnailUrl: signed.signedUrl }
+        : item));
+      setThumbnailMessage("Thumbnail berhasil dipasang pada video.");
+      setOpenMenuId("");
+    } catch (uploadError) {
+      setError("Gagal mengunggah thumbnail: " + (uploadError?.message || "Silakan coba lagi."));
+    } finally {
+      setUploadingThumbnailId("");
+    }
+  }
+
   async function deleteVideo(video) {
     if (!window.confirm('Hapus video latar "' + video.name + '" dari koleksi?')) return;
     setDeleting(video.id); setError(""); setMessage("");
@@ -698,6 +750,8 @@ function VideoResults({ userId, onEdit }) {
   const [activeCategory, setActiveCategory] = useState("Semua");
   const [openMenuId, setOpenMenuId] = useState("");
   const [deletingId, setDeletingId] = useState("");
+  const [uploadingThumbnailId, setUploadingThumbnailId] = useState("");
+  const [thumbnailMessage, setThumbnailMessage] = useState("");
 
   const categories = [
     "REALITA KEHIDUPAN",
@@ -815,6 +869,13 @@ function VideoResults({ userId, onEdit }) {
               <button className="video-result-menu-trigger" type="button" aria-label="Menu video"
                 aria-expanded={openMenuId === video.id} onClick={() => setOpenMenuId(current => current === video.id ? "" : video.id)}>⋮</button>
               {openMenuId === video.id && <div className="video-result-menu">
+                <label className="video-result-menu-item" htmlFor={"thumbnail-upload-" + video.id}>
+                  {uploadingThumbnailId === video.id ? "Mengunggah..." : "▧ Upload Thumbnail"}
+                </label>
+                <input id={"thumbnail-upload-" + video.id} className="video-result-file-input" type="file"
+                  accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                  disabled={uploadingThumbnailId === video.id}
+                  onChange={event => uploadVideoThumbnail(video, event)} />
                 <button type="button" onClick={() => { onEdit(video); setOpenMenuId(""); }}>✎ Edit video</button>
                 <button type="button" className="danger" disabled={deletingId === video.id} onClick={() => deleteVideo(video)}>
                   {deletingId === video.id ? "Menghapus..." : "⌫ Hapus video"}
