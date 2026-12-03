@@ -351,6 +351,9 @@ function VideoStudio({ userId }) {
   const [message, setMessage] = useState("");
   const [editingId, setEditingId] = useState("");
   const [previewUrls, setPreviewUrls] = useState({ music: "", background: "", thumbnail: "" });
+  const [renderDuration, setRenderDuration] = useState(15);
+  const [rendering, setRendering] = useState(false);
+  const [renderProgress, setRenderProgress] = useState(0);
 
   async function loadStudio() {
     setLoading(true); setError("");
@@ -436,6 +439,123 @@ function VideoStudio({ userId }) {
     setSaving(false);
   }
 
+  async function renderVideo() {
+    if (!editingId) { setError("Simpan draft terlebih dahulu, lalu buka kembali dengan tombol Buka & Edit sebelum render."); return; }
+    if (!backgroundId || !previewUrls.background) { setError("Pilih video latar dan tunggu sampai pratinjaunya siap."); return; }
+    if (!Number.isFinite(Number(renderDuration)) || renderDuration < 5 || renderDuration > 180) { setError("Durasi render harus 5 sampai 180 detik."); return; }
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { setError("Browser ini belum mendukung render video. Gunakan Chrome atau Edge versi terbaru."); return; }
+    setRendering(true); setRenderProgress(0); setError(""); setMessage("");
+    let recorder, canvasStream, audioStream, animationFrame;
+    try {
+      const background = document.createElement("video");
+      background.crossOrigin = "anonymous"; background.src = previewUrls.background;
+      background.loop = true; background.muted = true; background.playsInline = true;
+      const audio = document.createElement("audio");
+      if (previewUrls.music) { audio.crossOrigin = "anonymous"; audio.src = previewUrls.music; audio.loop = true; }
+      await new Promise((resolve,reject) => {
+        background.onloadeddata = resolve;
+        background.onerror = () => reject(new Error("Video latar gagal dimuat untuk render."));
+        background.load();
+      });
+      const width = ratio === "9:16" ? 1080 : 1920;
+      const height = ratio === "9:16" ? 1920 : 1080;
+      const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas tidak dapat dibuat oleh browser.");
+      canvasStream = canvas.captureStream(30);
+      if (previewUrls.music) {
+        const captureAudio = audio.captureStream || audio.mozCaptureStream;
+        if (!captureAudio) throw new Error("Browser tidak mendukung pengambilan audio. Coba Chrome atau Edge terbaru.");
+        audioStream = captureAudio.call(audio);
+        audioStream.getAudioTracks().forEach(track => canvasStream.addTrack(track));
+      }
+      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus") ? "video/webm;codecs=vp9,opus" :
+        MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus") ? "video/webm;codecs=vp8,opus" : "video/webm";
+      recorder = new MediaRecorder(canvasStream,{mimeType,videoBitsPerSecond:5000000});
+      const chunks = [];
+      recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+      const finished = new Promise((resolve,reject) => {
+        recorder.onstop = () => resolve(new Blob(chunks,{type:"video/webm"}));
+        recorder.onerror = () => reject(new Error("Proses perekaman video gagal."));
+      });
+      const durationMs = Number(renderDuration) * 1000;
+      let startedAt = 0;
+      function drawFrame(now) {
+        if (!startedAt) startedAt = now;
+        const elapsed = now - startedAt;
+        ctx.fillStyle = "#080a12"; ctx.fillRect(0,0,width,height);
+        if (background.readyState >= 2) {
+          const scale = Math.max(width/background.videoWidth,height/background.videoHeight);
+          const sw = width/scale, sh = height/scale;
+          ctx.drawImage(background,(background.videoWidth-sw)/2,(background.videoHeight-sh)/2,sw,sh,0,0,width,height);
+        }
+        ctx.fillStyle = "rgba(4,6,14,.48)"; ctx.fillRect(0,0,width,height);
+        const lines = [];
+        const words = (quote || title || "Getaran Virtual").split(/\s+/);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        const fontSize = ratio === "9:16" ? 66 : 78;
+        ctx.font = "700 "+fontSize+"px Arial, sans-serif";
+        let line = "";
+        const maxLineWidth = width * .78;
+        for (const word of words) {
+          const test = line ? line+" "+word : word;
+          if (ctx.measureText(test).width > maxLineWidth && line) { lines.push(line); line = word; }
+          else line = test;
+        }
+        if (line) lines.push(line);
+        const lineHeight = fontSize*1.38;
+        const totalHeight = lines.length*lineHeight;
+        const startY = (height-totalHeight)/2;
+        ctx.shadowColor = "rgba(0,0,0,.8)"; ctx.shadowBlur = 18;
+        ctx.fillStyle = "#ffffff";
+        lines.forEach((item,index)=>ctx.fillText(item,width/2,startY+index*lineHeight+lineHeight/2,width*.84));
+        ctx.shadowBlur = 0;
+        if (title && quote) {
+          ctx.font = "500 "+(ratio === "9:16" ? 30 : 34)+"px Arial, sans-serif";
+          ctx.fillStyle = "rgba(255,255,255,.86)";
+          ctx.fillText(title,width/2,height*.82,width*.82);
+        }
+        ctx.font = "600 22px Arial, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.72)";
+        ctx.fillText("GETARAN VIRTUAL",width/2,height*.94);
+        setRenderProgress(Math.min(99,Math.floor(elapsed/durationMs*100)));
+        if (elapsed < durationMs) animationFrame = requestAnimationFrame(drawFrame);
+        else recorder.stop();
+      }
+      await background.play();
+      if (previewUrls.music) await audio.play();
+      recorder.start(250);
+      animationFrame = requestAnimationFrame(drawFrame);
+      const blob = await finished;
+      cancelAnimationFrame(animationFrame);
+      background.pause(); audio.pause();
+      if (!blob.size) throw new Error("Hasil render kosong. Coba ulangi proses.");
+      setRenderProgress(100);
+      const fileName = "getaran-" + Date.now() + ".webm";
+      const path = userId + "/" + crypto.randomUUID() + "-" + fileName;
+      const { error: uploadError } = await supabase.storage.from("gv-videos").upload(path,blob,{contentType:"video/webm",upsert:false});
+      if (uploadError) throw new Error("Video berhasil dirender tetapi gagal diunggah: "+uploadError.message);
+      const { data: asset, error: assetError } = await supabase.from("gv_media_assets").insert({
+        user_id:userId,asset_type:"video",name:fileName,storage_path:path,mime_type:"video/webm",
+        size_bytes:blob.size,metadata:{project_id:editingId,aspect_ratio:ratio,duration_seconds:Number(renderDuration)}
+      }).select("id").single();
+      if (assetError) { await supabase.storage.from("gv-videos").remove([path]); throw new Error("Catatan video gagal disimpan: "+assetError.message); }
+      const { error: projectError } = await supabase.from("gv_video_projects").update({
+        video_asset_id:asset.id,status:"ready",updated_at:new Date().toISOString()
+      }).eq("id",editingId).eq("user_id",userId);
+      if (projectError) throw new Error("Video tersimpan, tetapi status proyek gagal diperbarui: "+projectError.message);
+      setProjects(current=>current.map(project=>project.id===editingId?{...project,status:"ready"}:project));
+      setMessage("Render selesai! Video WebM tersimpan di koleksi video dan terhubung ke proyek ini.");
+    } catch (renderError) {
+      setError(renderError?.message || "Render gagal. Periksa aset dan coba lagi.");
+    } finally {
+      if (animationFrame) cancelAnimationFrame(animationFrame);
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      canvasStream?.getTracks().forEach(track=>track.stop());
+      audioStream?.getTracks().forEach(track=>track.stop());
+      setRendering(false);
+    }
+  }
+
   const assetName = (list,id) => list.find(item => item.id === id)?.name || "Belum dipilih";
   return <section className="content music-content studio-content">
     <div className="music-heading"><div><div className="eyebrow">RUANG PRODUKSI</div><h1>Studio <em>Video.</em></h1><p>Buat draft video dan tentukan format serta aset yang akan digunakan.</p></div></div>
@@ -456,14 +576,20 @@ function VideoStudio({ userId }) {
         {error && <div className="music-message error">{error}</div>}
         {message && <div className="music-message success">{message}</div>}
         <button className="studio-save" type="submit" disabled={saving}>{saving ? "Menyimpan..." : editingId ? "Simpan Perubahan" : "＋ Simpan Draft Proyek"}</button>{editingId && <button className="studio-cancel" type="button" onClick={resetEditor} disabled={saving}>Batal edit</button>}
+        {editingId && <div className="studio-render-panel">
+          <label className="studio-label">Durasi video (detik)<input type="number" min="5" max="180" value={renderDuration} onChange={e=>setRenderDuration(e.target.value)} disabled={rendering} /></label>
+          <button className="studio-render-button" type="button" onClick={renderVideo} disabled={rendering || saving}>{rendering ? "Merender video... "+renderProgress+"%" : "▶ Render & Simpan Video"}</button>
+          {rendering && <div className="studio-render-track"><span style={{width:renderProgress+"%"}} /></div>}
+          <small>Hasil MP4? Browser menghasilkan WebM. Durasi 5–180 detik; proses berlangsung di browser ini.</small>
+        </div>}
         <p className="studio-footnote">Draft disimpan di Supabase. Pembuatan dan ekspor file video akan menjadi tahap editor berikutnya.</p>
       </form>
       <aside className="studio-summary">
         <div className="studio-section-title"><span>PRATINJAU PENGATURAN</span><strong>Ringkasan proyek</strong></div>
         <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}><span>{ratio}</span><strong>{title.trim() || "Judul proyek"}</strong><p>{quote.trim() || "Teks kata-kata akan tampil di sini."}</p><small>PRATINJAU KONSEP</small></div></div>
         <div className="studio-live-previews">
-          {backgroundId && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span>{previewUrls.background ? <video src={previewUrls.background} controls playsInline /> : <small>Memuat pratinjau video...</small>}</div>}
-          {musicId && <div className="studio-live-preview"><span>PRATINJAU MUSIK</span>{previewUrls.music ? <audio src={previewUrls.music} controls /> : <small>Memuat pratinjau musik...</small>}</div>}
+          {backgroundId && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span>{previewUrls.background ? <video src={previewUrls.background} controls playsInline crossOrigin="anonymous" /> : <small>Memuat pratinjau video...</small>}</div>}
+          {musicId && <div className="studio-live-preview"><span>PRATINJAU MUSIK</span>{previewUrls.music ? <audio src={previewUrls.music} controls crossOrigin="anonymous" /> : <small>Memuat pratinjau musik...</small>}</div>}
           {thumbnailId && <div className="studio-live-preview"><span>THUMBNAIL TERPILIH</span>{previewUrls.thumbnail ? <img src={previewUrls.thumbnail} alt="Thumbnail terpilih" /> : <small>Memuat thumbnail...</small>}</div>}
           {!musicId && !backgroundId && !thumbnailId && <div className="studio-preview-empty">Pilih musik, video latar, atau thumbnail untuk melihat pratinjau aset di sini.</div>}
         </div>
