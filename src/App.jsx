@@ -1,3 +1,5 @@
+import React from "react";
+
 const navigation = [
   { label: "Ringkasan", icon: "⌂", active: true },
   { label: "Studio Video", icon: "▣" },
