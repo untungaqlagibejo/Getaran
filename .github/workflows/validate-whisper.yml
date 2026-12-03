@@ -1,0 +1,53 @@
+name: Validate GETARAN Whisper dependencies
+
+on:
+  push:
+    paths:
+      - "render-worker/requirements.txt"
+      - ".github/workflows/validate-whisper.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: render-worker/requirements.txt
+      - name: Install worker dependencies
+        working-directory: render-worker
+        run: pip install -r requirements.txt
+      - name: Verify PyAV and Faster-Whisper audio decoding
+        working-directory: render-worker
+        run: |
+          python - <<'PY'
+          import tempfile
+          import wave
+          from pathlib import Path
+          import av
+          from faster_whisper import WhisperModel
+
+          with tempfile.TemporaryDirectory() as directory:
+              audio_path = Path(directory) / "compatibility-test.wav"
+              with wave.open(str(audio_path), "wb") as audio:
+                  audio.setnchannels(1)
+                  audio.setsampwidth(2)
+                  audio.setframerate(16000)
+                  audio.writeframes(b"\\x00\\x00" * 16000)
+
+              with av.open(str(audio_path), mode="r", metadata_errors="ignore") as container:
+                  assert len(container.streams.audio) == 1
+                  print(f"PyAV {av.__version__}: audio open OK")
+
+              model = WhisperModel("tiny", device="cpu", compute_type="int8")
+              segments, info = model.transcribe(str(audio_path), word_timestamps=True)
+              list(segments)
+              print(f"Faster-Whisper decode OK; detected language={info.language}")
+          PY
