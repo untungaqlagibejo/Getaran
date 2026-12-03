@@ -271,7 +271,58 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
 
 
 def analyze_music_beats(music_path, duration):
-    """Detect rhythmic transients from decoded audio energy without external ML services."""
+    """Use librosa onset strength + beat tracking to locate musical beats."""
+    try:
+        import librosa
+        import numpy as np
+
+        audio, sample_rate = librosa.load(str(music_path), sr=22050, mono=True)
+        if audio.size == 0:
+            return [0.0]
+        hop_length = 256
+        onset_envelope = librosa.onset.onset_strength(
+            y=audio, sr=sample_rate, hop_length=hop_length, aggregate=np.median
+        )
+        tempo, beat_frames = librosa.beat.beat_track(
+            onset_envelope=onset_envelope,
+            sr=sample_rate,
+            hop_length=hop_length,
+            units="frames",
+            trim=False,
+        )
+        beat_times = librosa.frames_to_time(
+            beat_frames, sr=sample_rate, hop_length=hop_length
+        ).tolist()
+        beat_times = [
+            float(t) for t in beat_times
+            if math.isfinite(float(t)) and 0 <= float(t) < duration
+        ]
+        # A beat grid is more useful than isolated loud peaks. Add a zero-time
+        # anchor so the first subtitle is visible from the beginning.
+        if not beat_times or beat_times[0] > 0.10:
+            beat_times.insert(0, 0.0)
+        else:
+            beat_times[0] = 0.0
+        # Remove near-duplicates and implausibly fast detections.
+        cleaned = []
+        for timestamp in sorted(beat_times):
+            if not cleaned or timestamp - cleaned[-1] >= 0.24:
+                cleaned.append(timestamp)
+        if len(cleaned) < 2:
+            cleaned = [0.0, duration]
+        print(
+            f"[AUDIO] beat tracker tempo={tempo} detected_beats={len(cleaned)}",
+            flush=True,
+        )
+        return [round(t, 4) for t in cleaned]
+    except Exception as error:
+        # Keep rendering available if an unusual audio file defeats beat tracking.
+        print(f"[AUDIO] librosa beat tracking fallback: {error}", flush=True)
+        return [round(t, 4) for t in _fallback_energy_beats(music_path, duration)]
+
+
+def _fallback_energy_beats(music_path, duration):
+    """Fallback transient detector for unsupported or unusually encoded audio."""
     command = [
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(music_path),
         "-vn", "-ac", "1", "-ar", "11025", "-f", "s16le", "-"
@@ -281,53 +332,61 @@ def analyze_music_beats(music_path, duration):
     samples = array("h")
     samples.frombytes(decoded.stdout)
     if not samples:
-        return [0.0]
-
-    sample_rate = 11025
-    frame_size = 551  # approximately 50 ms
+        return [0.0, duration]
+    sample_rate, frame_size = 11025, 551
     envelope = []
     for start in range(0, len(samples), frame_size):
         chunk = samples[start:start + frame_size]
-        if not chunk:
-            continue
-        energy = math.sqrt(sum(value * value for value in chunk) / len(chunk))
-        envelope.append(energy)
-
+        if chunk:
+            envelope.append(math.sqrt(sum(value * value for value in chunk) / len(chunk)))
     if len(envelope) < 4:
-        return [0.0]
-
-    # Positive energy changes emphasize drum hits and other rhythmic attacks.
+        return [0.0, duration]
     rises = [0.0] + [max(0.0, envelope[i] - envelope[i - 1]) for i in range(1, len(envelope))]
     ordered = sorted(rises)
-    median_rise = ordered[len(ordered) // 2]
-    max_rise = max(rises)
-    threshold = max(median_rise * 1.8, max_rise * 0.10, 1.0)
-    candidates = []
-    for i in range(1, len(rises) - 1):
-        if rises[i] >= threshold and rises[i] >= rises[i - 1] and rises[i] > rises[i + 1]:
-            candidates.append((rises[i], i * frame_size / sample_rate))
-
-    # Keep the strongest transient in each short interval to avoid rapid flicker.
+    threshold = max(ordered[len(ordered) // 2] * 1.8, max(rises) * 0.10, 1.0)
+    candidates = [
+        (rises[i], i * frame_size / sample_rate)
+        for i in range(1, len(rises) - 1)
+        if rises[i] >= threshold and rises[i] >= rises[i - 1] and rises[i] > rises[i + 1]
+    ]
     selected = []
     for strength, timestamp in sorted(candidates, key=lambda item: item[0], reverse=True):
         if timestamp < duration and all(abs(timestamp - kept) >= 0.28 for kept in selected):
             selected.append(timestamp)
-    beat_times = sorted(selected)
-    if not beat_times or beat_times[0] > 0.12:
-        beat_times.insert(0, 0.0)
-    else:
-        beat_times[0] = 0.0
-    if len(beat_times) == 1:
-        beat_times = [0.0, duration]
-    return [round(value, 4) for value in beat_times if value < duration] or [0.0]
+    beats = sorted(selected)
+    if not beats or beats[0] > 0.1:
+        beats.insert(0, 0.0)
+    return beats if len(beats) > 1 else [0.0, duration]
 
 
 def make_beat_subtitle_sequence(text, music_path, duration, folder):
-    """Render a karaoke-like lower subtitle whose active word advances on detected beats."""
+    """Reveal words cumulatively on the detected musical beat grid."""
     beat_times = analyze_music_beats(music_path, duration)
     words = text.split()
     if not words:
         words = [""]
+
+    # Assign each word to a real detected beat. If there are more words than
+    # beats, subdivide beat intervals evenly; if fewer, use evenly spaced beats.
+    if len(words) == 1:
+        reveal_times = [0.0]
+    elif len(words) <= len(beat_times):
+        indexes = [
+            round(i * (len(beat_times) - 1) / (len(words) - 1))
+            for i in range(len(words))
+        ]
+        reveal_times = [beat_times[index] for index in indexes]
+    else:
+        reveal_times = []
+        for i in range(len(words)):
+            position = i * (len(beat_times) - 1) / max(1, len(words) - 1)
+            left = int(position)
+            right = min(left + 1, len(beat_times) - 1)
+            fraction = position - left
+            reveal_times.append(
+                beat_times[left] + (beat_times[right] - beat_times[left]) * fraction
+            )
+    reveal_times[0] = 0.0
 
     font_size = max(30, min(58, int(HEIGHT * 0.030)))
     probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
@@ -335,7 +394,6 @@ def make_beat_subtitle_sequence(text, music_path, duration, folder):
     max_width = int(WIDTH * 0.88)
     font = ImageFont.truetype(FONT_PATH, font_size)
 
-    # Wrap the complete quote into centered lines, preserving each word for highlighting.
     lines, current, current_width = [], [], 0
     space_width = measure.textbbox((0, 0), " ", font=font)[2]
     for word in words:
@@ -357,21 +415,24 @@ def make_beat_subtitle_sequence(text, music_path, duration, folder):
     panel_y = int(HEIGHT * 0.79) - panel_height // 2
     panel_y = max(12, min(HEIGHT - panel_height - 150, panel_y))
 
+    # Collapse words that land on the same frame and render one image per
+    # actual reveal change. Concat durations then preserve the beat timing.
+    events = []
+    for index, timestamp in enumerate(reveal_times):
+        if events and timestamp - events[-1][0] < 0.035:
+            events[-1] = (timestamp, index)
+        else:
+            events.append((timestamp, index))
+
     listing_path = folder / "beat_subtitles.txt"
     with open(listing_path, "w", encoding="utf-8") as listing:
-        for frame_index, beat_time in enumerate(beat_times):
+        for frame_index, (beat_time, active_index) in enumerate(events):
             image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
             painter = ImageDraw.Draw(image)
             painter.rounded_rectangle(
                 (panel_x, panel_y, panel_x + panel_width, panel_y + panel_height),
                 radius=24, fill=(0, 0, 0, 178),
                 outline=(255, 255, 255, 48), width=2
-            )
-            # Distribute the quote across detected beat events, not elapsed song time.
-            # Each beat reveals the next word; the current word is highlighted.
-            active_index = min(
-                len(words) - 1,
-                int(frame_index * len(words) / max(1, len(beat_times)))
             )
             y = panel_y + (panel_height - len(lines) * line_height) // 2
             word_cursor = 0
@@ -393,13 +454,14 @@ def make_beat_subtitle_sequence(text, music_path, duration, folder):
 
             image_path = folder / f"beat_subtitle_{frame_index:04d}.png"
             image.save(image_path, format="PNG", optimize=False, compress_level=1)
-            listing.write(f"file '{image_path.as_posix()}'\n")
-            next_time = beat_times[frame_index + 1] if frame_index + 1 < len(beat_times) else duration
+            listing.write(f"file '{image_path.as_posix()}'\\n")
+            next_time = events[frame_index + 1][0] if frame_index + 1 < len(events) else duration
             frame_duration = max(0.04, min(duration - beat_time, next_time - beat_time))
-            listing.write(f"duration {frame_duration:.6f}\n")
-        last_path = folder / f"beat_subtitle_{len(beat_times)-1:04d}.png"
-        listing.write(f"file '{last_path.as_posix()}'\n")
+            listing.write(f"duration {frame_duration:.6f}\\n")
+        last_path = folder / f"beat_subtitle_{len(events)-1:04d}.png"
+        listing.write(f"file '{last_path.as_posix()}'\\n")
     return listing_path
+
 
 def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id):
     duration = probe_duration(music_path)
