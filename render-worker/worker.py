@@ -286,8 +286,70 @@ def split_into_lines(text, font, max_width, draw):
     return lines
 
 
-def make_karaoke_sequence(text, duration, folder):
-    """Render a rolling two-line karaoke window with a moving yellow word highlight."""
+def analyze_music_beat_boundaries(music_path, duration, word_count):
+    """Detect musical beats with librosa and map each displayed word to a beat interval."""
+    import numpy as np
+    import librosa
+
+    try:
+        audio, sample_rate = librosa.load(music_path, sr=22050, mono=True, duration=duration)
+        hop_length = 512
+        onset_envelope = librosa.onset.onset_strength(
+            y=audio, sr=sample_rate, hop_length=hop_length
+        )
+        tempo, beat_frames = librosa.beat.beat_track(
+            onset_envelope=onset_envelope,
+            sr=sample_rate,
+            hop_length=hop_length,
+            units="frames",
+            trim=False,
+        )
+        beat_times = librosa.frames_to_time(
+            beat_frames, sr=sample_rate, hop_length=hop_length
+        )
+        beat_times = np.asarray(
+            [float(value) for value in beat_times if 0 < float(value) < duration],
+            dtype=float,
+        )
+        beat_times = np.unique(beat_times)
+        # Add exact song boundaries, then resample the detected beat grid to
+        # the number of words. This keeps every word change attached to the
+        # musical pulse even when the quote has more/fewer words than beats.
+        beat_grid = np.concatenate(([0.0], beat_times, [float(duration)]))
+        if len(beat_grid) < 2 or not np.all(np.isfinite(beat_grid)):
+            raise ValueError("Beat grid kosong atau tidak valid.")
+        positions = np.linspace(0, len(beat_grid) - 1, word_count + 1)
+        boundaries = np.interp(positions, np.arange(len(beat_grid)), beat_grid)
+        boundaries[0] = 0.0
+        boundaries[-1] = float(duration)
+        # Protect against duplicate timestamps on unusually dense text.
+        minimum_gap = min(0.08, duration / max(1, word_count) / 2)
+        for index in range(1, len(boundaries)):
+            boundaries[index] = max(boundaries[index], boundaries[index - 1] + minimum_gap)
+        boundaries[-1] = float(duration)
+        if np.any(np.diff(boundaries) <= 0):
+            raise ValueError("Jarak ketukan terlalu rapat untuk jumlah kata.")
+        print(
+            f"[KARAOKE] Beat analysis OK: tempo={tempo} detected_beats={len(beat_times)} words={word_count}",
+            flush=True,
+        )
+        return boundaries.tolist()
+    except Exception as error:
+        # A safe fallback keeps rendering available if a track has unusual audio.
+        print(f"[KARAOKE] Beat analysis fallback: {error}", flush=True)
+        weights = [max(1, len(word)) for word in _KARAOKE_WORDS]
+        total = sum(weights) or 1
+        boundaries = [0.0]
+        elapsed = 0.0
+        for weight in weights:
+            elapsed += duration * weight / total
+            boundaries.append(elapsed)
+        boundaries[-1] = float(duration)
+        return boundaries
+
+
+def make_karaoke_sequence(text, duration, folder, music_path):
+    """Render two-line karaoke with word changes timed to detected music beats."""
     font_size = max(38, min(68, int(HEIGHT * 0.035)))
     probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(probe)
@@ -302,6 +364,9 @@ def make_karaoke_sequence(text, duration, folder):
 
     lines = split_into_lines(text, font, max_width, draw) or [[]]
     total_weight = sum(max(1, len(word)) for line in lines for word in line) or 1
+    global _KARAOKE_WORDS
+    _KARAOKE_WORDS = [word for line in lines for word in line]
+    beat_boundaries = analyze_music_beat_boundaries(music_path, duration, len(_KARAOKE_WORDS))
 
     line_height = int(font_size * 1.45)
     panel_width = int(WIDTH * 0.92)
@@ -333,8 +398,7 @@ def make_karaoke_sequence(text, duration, folder):
                 ]
                 active_row = 1
 
-            line_weight = sum(max(1, len(word)) for word in active_words) or 1
-            line_duration = duration * line_weight / total_weight
+            global_word_offset = sum(len(line) for line in lines[:active_line_index])
 
             for active_word_index, active_word in enumerate(active_words):
                 image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
@@ -374,8 +438,8 @@ def make_karaoke_sequence(text, duration, folder):
                 image_path = folder / f"karaoke_{frame_number:04d}.png"
                 image.save(image_path, format="PNG", optimize=False, compress_level=1)
                 listing.write(f"file '{image_path.as_posix()}'\n")
-                word_weight = max(1, len(active_word))
-                frame_duration = line_duration * word_weight / line_weight
+                word_position = global_word_offset + active_word_index
+                frame_duration = beat_boundaries[word_position + 1] - beat_boundaries[word_position]
                 listing.write(f"duration {frame_duration:.6f}\n")
                 frame_number += 1
 
@@ -400,7 +464,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
     crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
     step = clip_duration - crossfade
     segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
-    karaoke_list = make_karaoke_sequence(quote, duration, workdir)
+    karaoke_list = make_karaoke_sequence(quote, duration, workdir, music_path)
 
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     for _ in range(segments):
