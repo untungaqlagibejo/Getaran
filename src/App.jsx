@@ -4,6 +4,7 @@ import { supabase } from "./supabaseClient";
 const navigation = [
   { label: "Ringkasan", icon: "⌂" },
   { label: "Studio Video", icon: "▣" },
+  { label: "Hasil Video", icon: "▶" },
   { label: "Publikasi", icon: "↗" },
   { label: "Pengaturan", icon: "⚙" },
 ];
@@ -614,6 +615,80 @@ function VideoStudio({ userId }) {
   </section>;
 }
 
+
+function VideoResults({ userId }) {
+  const [videos, setVideos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  async function loadVideos(isRefresh = false) {
+    if (isRefresh) setRefreshing(true); else setLoading(true);
+    setError("");
+    const { data, error: queryError } = await supabase.from("gv_video_projects")
+      .select("id,title,quote_text,aspect_ratio,output_bucket,output_path,output_duration_seconds,created_at,updated_at")
+      .eq("user_id", userId).eq("status", "completed").not("output_path", "is", null)
+      .order("updated_at", { ascending: false });
+    if (queryError) {
+      setError("Gagal memuat hasil video: " + queryError.message);
+      setVideos([]);
+    } else {
+      const rows = await Promise.all((data || []).map(async project => {
+        const { data: signed, error: signedError } = await supabase.storage
+          .from(project.output_bucket || "gv-rendered-videos")
+          .createSignedUrl(project.output_path, 60 * 60);
+        return { ...project, videoUrl: signedError ? "" : signed?.signedUrl || "" };
+      }));
+      setVideos(rows);
+    }
+    setLoading(false);
+    setRefreshing(false);
+  }
+
+  useEffect(() => { loadVideos(); }, [userId]);
+
+  const formatDuration = value => {
+    if (value == null) return "Durasi tidak tersedia";
+    const seconds = Math.round(Number(value));
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  };
+
+  return <section className="content video-results-content">
+    <div className="music-heading">
+      <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>Hasil <em>Video.</em></h1>
+        <p>Semua video MP4 yang berhasil dibuat tersimpan di sini.</p></div>
+      <button className="upload-button" type="button" onClick={() => loadVideos(true)} disabled={refreshing}>
+        {refreshing ? "Memuat..." : "↻ Muat Ulang"}
+      </button>
+    </div>
+    <div className="music-stats">
+      <div><span>VIDEO BERHASIL</span><strong>{videos.length}</strong></div>
+      <div><span>FORMAT</span><strong>MP4</strong></div>
+      <div><span>PENYIMPANAN</span><strong>Supabase</strong></div>
+    </div>
+    {error && <div className="music-message error">{error}</div>}
+    {loading ? <div className="music-empty">Memuat hasil video...</div> :
+      videos.length === 0 ? <div className="music-empty">
+        <div className="empty-note">▶</div><strong>Belum ada video selesai</strong>
+        <p>Video yang berhasil dibuat dari Studio Video akan otomatis muncul di halaman ini.</p>
+      </div> :
+      <div className="video-results-grid">{videos.map((video, index) => <article className="video-result-card" key={video.id}>
+        <div className="video-result-player">
+          {video.videoUrl ? <video src={video.videoUrl} controls playsInline preload="metadata" /> :
+            <div className="video-result-unavailable">Pratinjau tidak tersedia. Muat ulang halaman.</div>}
+        </div>
+        <div className="video-result-details">
+          <div className="video-result-topline"><span>VIDEO {String(index + 1).padStart(2, "0")}</span><span>{video.aspect_ratio}</span></div>
+          <strong title={video.title}>{video.title || "Video tanpa judul"}</strong>
+          <p>{(video.quote_text || "").slice(0, 150)}{(video.quote_text || "").length > 150 ? "…" : ""}</p>
+          <div className="video-result-meta">{formatDuration(video.output_duration_seconds)} · {new Date(video.updated_at || video.created_at).toLocaleString("id-ID")}</div>
+          {video.videoUrl && <a className="video-result-download" href={video.videoUrl}
+            download={(video.title || "getaran-video").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4"}>↓ Unduh MP4</a>}
+        </div>
+      </article>)}</div>}
+  </section>;
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -650,13 +725,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={activePage===item.label ? "nav-item active" : "nav-item"} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Studio Video" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Studio Video" && item.label!=="Hasil Video" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Studio Video" ? <VideoStudio userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Studio Video" ? <VideoStudio userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
