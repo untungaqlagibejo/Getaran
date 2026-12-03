@@ -468,6 +468,29 @@ def render_video(project, music_asset, background_asset, music_path, background_
     return duration
 
 
+
+def project_video_filename(project, existing_paths):
+    """Use exactly two title words; add 01, 02, ... when the name is already used."""
+    import re
+    raw_title = (project.get("title") or "").strip()
+    normalized = raw_title
+    try:
+        import unicodedata
+        normalized = unicodedata.normalize("NFKD", raw_title).encode("ascii", "ignore").decode("ascii")
+    except Exception:
+        pass
+    words = re.findall(r"[A-Za-z0-9]+", normalized)[:2]
+    if len(words) < 2:
+        words = (words + ["Video", "Getaran"])[:2]
+    base = "-".join(word.lower() for word in words)
+    used = set(existing_paths)
+    candidate = f"{base}.mp4"
+    suffix = 1
+    while candidate in used:
+        candidate = f"{base}{suffix:02d}.mp4"
+        suffix += 1
+    return candidate
+
 def process_job(job):
     global WIDTH, HEIGHT
     job_id, project_id = job["job_id"], job["project_id"]
@@ -495,7 +518,19 @@ def process_job(job):
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 15})
         duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder, job_id)
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 90})
-        output_object = f"{job['user_id']}/{project_id}.mp4"
+        existing_projects = db_rows(
+            "gv_video_projects",
+            user_id=f"eq.{job['user_id']}",
+            select="id,output_path",
+            output_path="not.is.null",
+        )
+        existing_names = [
+            row["output_path"].rsplit("/", 1)[-1]
+            for row in existing_projects
+            if row.get("id") != project_id and row.get("output_path")
+        ]
+        output_filename = project_video_filename(project, existing_names)
+        output_object = f"{job['user_id']}/{output_filename}"
         storage_upload("gv-rendered-videos", output_object, output_path)
         db_patch("gv_video_projects", {"id": project_id}, {
             "status": "completed",
