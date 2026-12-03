@@ -270,8 +270,8 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
 
 
 
-def split_into_two_line_pages(text, font, max_width, draw):
-    """Split the quote into readable pages containing exactly two subtitle lines."""
+def split_into_lines(text, font, max_width, draw):
+    """Wrap a quote into display lines that fit the video width."""
     words = text.split()
     lines, current = [], []
     for word in words:
@@ -283,31 +283,25 @@ def split_into_two_line_pages(text, font, max_width, draw):
             current.append(word)
     if current:
         lines.append(current)
-    if len(lines) % 2:
-        lines.append([])
-    return [(lines[i], lines[i + 1]) for i in range(0, len(lines), 2)]
+    return lines
 
 
 def make_karaoke_sequence(text, duration, folder):
-    """Render two white subtitle lines with a yellow word highlight moving in reading order."""
+    """Render a rolling two-line karaoke window with a moving yellow word highlight."""
     font_size = max(38, min(68, int(HEIGHT * 0.035)))
     probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(probe)
     max_width = int(WIDTH * 0.86)
-    font = ImageFont.truetype(FONT_PATH, font_size)
 
-    # Reduce font size only when a single long word cannot fit the safe text width.
     while font_size > 30:
         font = ImageFont.truetype(FONT_PATH, font_size)
         if max((draw.textbbox((0, 0), word, font=font)[2] for word in text.split()), default=0) <= max_width:
             break
         font_size -= 2
+    font = ImageFont.truetype(FONT_PATH, font_size)
 
-    pages = split_into_two_line_pages(text, font, max_width, draw)
-    pages = pages or [([], [])]
-    total_weight = sum(
-        max(1, len(word)) for first, second in pages for word in first + second
-    ) or 1
+    lines = split_into_lines(text, font, max_width, draw) or [[]]
+    total_weight = sum(max(1, len(word)) for line in lines for word in line) or 1
 
     line_height = int(font_size * 1.45)
     panel_width = int(WIDTH * 0.92)
@@ -323,15 +317,26 @@ def make_karaoke_sequence(text, duration, folder):
     listing_path = folder / "karaoke_two_lines.txt"
     frame_number = 0
     with open(listing_path, "w", encoding="utf-8") as listing:
-        for first, second in pages:
-            lines = [first, second]
-            page_words = first + second
-            page_weight = sum(max(1, len(word)) for word in page_words) or 1
-            page_duration = duration * page_weight / total_weight
+        # The active line alternates between row 1 and row 2. As it moves down,
+        # the row above is replaced by the next upcoming line; then the reverse.
+        for active_line_index, active_words in enumerate(lines):
+            if active_line_index % 2 == 0:
+                visible_lines = [
+                    lines[active_line_index],
+                    lines[active_line_index + 1] if active_line_index + 1 < len(lines) else [],
+                ]
+                active_row = 0
+            else:
+                visible_lines = [
+                    lines[active_line_index + 1] if active_line_index + 1 < len(lines) else [],
+                    lines[active_line_index],
+                ]
+                active_row = 1
 
-            # Highlight advances word by word: first line, then second line.
-            # The two lines remain visible until the second line finishes.
-            for active_index, active_word in enumerate(page_words):
+            line_weight = sum(max(1, len(word)) for word in active_words) or 1
+            line_duration = duration * line_weight / total_weight
+
+            for active_word_index, active_word in enumerate(active_words):
                 image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
                 painter = ImageDraw.Draw(image)
                 painter.rounded_rectangle(
@@ -340,20 +345,19 @@ def make_karaoke_sequence(text, duration, folder):
                     outline=(255, 255, 255, 55), width=2
                 )
 
-                word_offset = 0
-                for line_index, line_words in enumerate(lines):
-                    if not line_words:
+                for row_index, row_words in enumerate(visible_lines):
+                    if not row_words:
                         continue
                     widths = [
                         painter.textbbox((0, 0), word, font=font)[2]
-                        for word in line_words
+                        for word in row_words
                     ]
                     space_width = painter.textbbox((0, 0), " ", font=font)[2]
-                    line_width = sum(widths) + space_width * (len(line_words) - 1)
+                    line_width = sum(widths) + space_width * (len(widths) - 1)
                     x = (WIDTH - line_width) // 2
-                    y = line_ys[line_index]
-                    for word_index, word in enumerate(line_words):
-                        is_active = word_offset == active_index
+                    y = line_ys[row_index]
+                    for word_index, word in enumerate(row_words):
+                        is_active = row_index == active_row and word_index == active_word_index
                         fill = (255, 210, 55, 255) if is_active else (255, 255, 255, 255)
                         painter.text(
                             (x + 2, y + 3), word, font=font,
@@ -365,18 +369,17 @@ def make_karaoke_sequence(text, duration, folder):
                             stroke_width=1, stroke_fill=(18, 18, 18, 255)
                         )
                         x += widths[word_index] + space_width
-                        word_offset += 1
 
                 image_path = folder / f"karaoke_{frame_number:04d}.png"
                 image.save(image_path, format="PNG", optimize=False, compress_level=1)
-                listing.write(f"file '{image_path.as_posix()}'\n")
+                listing.write(f"file '{image_path.as_posix()}'\\n")
                 word_weight = max(1, len(active_word))
-                frame_duration = page_duration * word_weight / page_weight
-                listing.write(f"duration {frame_duration:.6f}\n")
+                frame_duration = line_duration * word_weight / line_weight
+                listing.write(f"duration {frame_duration:.6f}\\n")
                 frame_number += 1
 
         last_path = folder / f"karaoke_{frame_number - 1:04d}.png"
-        listing.write(f"file '{last_path.as_posix()}'\n")
+        listing.write(f"file '{last_path.as_posix()}'\\n")
     return listing_path
 
 
