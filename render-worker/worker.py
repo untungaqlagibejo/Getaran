@@ -286,7 +286,7 @@ def split_into_lines(text, font, max_width, draw):
     return lines
 
 
-def analyze_music_beat_boundaries(music_path, duration, word_count):
+def analyze_music_beat_boundaries(music_path, duration, words):
     """Detect musical beats with librosa and map each displayed word to a beat interval."""
     import numpy as np
     import librosa
@@ -318,26 +318,26 @@ def analyze_music_beat_boundaries(music_path, duration, word_count):
         beat_grid = np.concatenate(([0.0], beat_times, [float(duration)]))
         if len(beat_grid) < 2 or not np.all(np.isfinite(beat_grid)):
             raise ValueError("Beat grid kosong atau tidak valid.")
-        positions = np.linspace(0, len(beat_grid) - 1, word_count + 1)
+        positions = np.linspace(0, len(beat_grid) - 1, len(words) + 1)
         boundaries = np.interp(positions, np.arange(len(beat_grid)), beat_grid)
         boundaries[0] = 0.0
         boundaries[-1] = float(duration)
         # Protect against duplicate timestamps on unusually dense text.
-        minimum_gap = min(0.08, duration / max(1, word_count) / 2)
+        minimum_gap = min(0.08, duration / max(1, len(words)) / 2)
         for index in range(1, len(boundaries)):
             boundaries[index] = max(boundaries[index], boundaries[index - 1] + minimum_gap)
         boundaries[-1] = float(duration)
         if np.any(np.diff(boundaries) <= 0):
             raise ValueError("Jarak ketukan terlalu rapat untuk jumlah kata.")
         print(
-            f"[KARAOKE] Beat analysis OK: tempo={tempo} detected_beats={len(beat_times)} words={word_count}",
+            f"[KARAOKE] Beat analysis OK: tempo={tempo} detected_beats={len(beat_times)} words={len(words)}",
             flush=True,
         )
         return boundaries.tolist()
     except Exception as error:
         # A safe fallback keeps rendering available if a track has unusual audio.
         print(f"[KARAOKE] Beat analysis fallback: {error}", flush=True)
-        weights = [max(1, len(word)) for word in _KARAOKE_WORDS]
+        weights = [max(1, len(word)) for word in words]
         total = sum(weights) or 1
         boundaries = [0.0]
         elapsed = 0.0
@@ -364,9 +364,8 @@ def make_karaoke_sequence(text, duration, folder, music_path):
 
     lines = split_into_lines(text, font, max_width, draw) or [[]]
     total_weight = sum(max(1, len(word)) for line in lines for word in line) or 1
-    global _KARAOKE_WORDS
-    _KARAOKE_WORDS = [word for line in lines for word in line]
-    beat_boundaries = analyze_music_beat_boundaries(music_path, duration, len(_KARAOKE_WORDS))
+    all_words = [word for line in lines for word in line]
+    beat_boundaries = analyze_music_beat_boundaries(music_path, duration, all_words)
 
     line_height = int(font_size * 1.45)
     panel_width = int(WIDTH * 0.92)
