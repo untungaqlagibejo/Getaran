@@ -661,12 +661,22 @@ function VideoResults({ userId }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [activeCategory, setActiveCategory] = useState("Semua");
+
+  const categories = [
+    "REALITA KEHIDUPAN",
+    "CINTA DAN LUKA",
+    "MOTIVASI DAN PERJUANGAN",
+    "KATA BIJAK KEHIDUPAN"
+  ];
+
+  const displayCategory = value => categoryLabels[value] || value || "KATA BIJAK KEHIDUPAN";
 
   async function loadVideos(isRefresh = false) {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError("");
     const { data, error: queryError } = await supabase.from("gv_video_projects")
-      .select("id,title,quote_text,category,aspect_ratio,output_bucket,output_path,output_duration_seconds,created_at,updated_at")
+      .select("id,title,quote_text,category,aspect_ratio,output_bucket,output_path,output_duration_seconds,created_at,updated_at,status,render_error")
       .eq("user_id", userId).eq("status", "completed").not("output_path", "is", null)
       .order("updated_at", { ascending: false });
     if (queryError) {
@@ -688,10 +698,13 @@ function VideoResults({ userId }) {
   useEffect(() => { loadVideos(); }, [userId]);
 
   const formatDuration = value => {
-    if (value == null) return "Durasi tidak tersedia";
+    if (value == null) return "—";
     const seconds = Math.round(Number(value));
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   };
+  const visibleVideos = activeCategory === "Semua"
+    ? videos
+    : videos.filter(video => displayCategory(video.category) === activeCategory);
 
   return <section className="content video-results-content">
     <div className="music-heading">
@@ -701,30 +714,33 @@ function VideoResults({ userId }) {
         {refreshing ? "Memuat..." : "↻ Muat Ulang"}
       </button>
     </div>
-    <div className="music-stats">
-      <div><span>VIDEO BERHASIL</span><strong>{videos.length}</strong></div>
-      <div><span>FORMAT</span><strong>MP4</strong></div>
-      <div><span>PENYIMPANAN</span><strong>Supabase</strong></div>
+    <div className="video-results-category-tabs" role="tablist" aria-label="Filter kategori video">
+      {["Semua", ...categories].map(category => <button key={category} type="button" role="tab"
+        aria-selected={activeCategory === category} className={activeCategory === category ? "active" : ""}
+        onClick={() => setActiveCategory(category)}>{category}</button>)}
     </div>
     {error && <div className="music-message error">{error}</div>}
     {loading ? <div className="music-empty">Memuat hasil video...</div> :
-      videos.length === 0 ? <div className="music-empty">
-        <div className="empty-note">▶</div><strong>Belum ada video selesai</strong>
-        <p>Video yang berhasil dibuat dari Studio Video akan otomatis muncul di halaman ini.</p>
+      visibleVideos.length === 0 ? <div className="music-empty">
+        <div className="empty-note">▶</div><strong>{videos.length ? "Belum ada video dalam kategori ini" : "Belum ada video selesai"}</strong>
+        <p>{videos.length ? "Pilih kategori lain untuk melihat video yang tersimpan." : "Video yang berhasil dibuat dari Studio Video akan otomatis muncul di halaman ini."}</p>
       </div> :
-      <div className="video-results-grid">{videos.map((video, index) => <article className="video-result-card" key={video.id}>
-        <div className="video-result-player">
-          {video.videoUrl ? <video src={video.videoUrl} controls playsInline preload="metadata" /> :
-            <div className="video-result-unavailable">Pratinjau tidak tersedia. Muat ulang halaman.</div>}
-        </div>
-        <div className="video-result-details">
-          <div className="video-result-topline"><span>VIDEO {String(index + 1).padStart(2, "0")}</span><span>{video.aspect_ratio}</span></div>
-          <div className="video-result-category">{categoryLabels[video.category] || video.category || "Tanpa kategori"}</div>
-          <strong title={video.title}>{video.title || "Video tanpa judul"}</strong>
-          <p>{(video.quote_text || "").slice(0, 150)}{(video.quote_text || "").length > 150 ? "…" : ""}</p>
-          <div className="video-result-meta">{formatDuration(video.output_duration_seconds)} · {new Date(video.updated_at || video.created_at).toLocaleString("id-ID")}</div>
+      <div className="video-results-grid">{visibleVideos.map((video, index) => <article className="video-result-card" key={video.id}>
+        <a className="video-result-cover" href={video.videoUrl || undefined} target={video.videoUrl ? "_blank" : undefined}
+          rel="noreferrer" aria-label="Tonton video">
+          {video.videoUrl
+            ? <video src={video.videoUrl} muted playsInline preload="metadata" />
+            : <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span></div>}
+          <span className="video-result-status is-completed">SELESAI</span>
+          {video.videoUrl && <span className="video-result-play">▶</span>}
+        </a>
+        <div className="video-result-info">
+          <strong title={video.quote_text || video.title || "Video tanpa judul"}>{video.quote_text || video.title || "Video tanpa judul"}</strong>
+          <span className="video-result-category">{displayCategory(video.category)}</span>
+          <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
+          {video.render_error && <span className="video-result-error">{video.render_error}</span>}
           {video.videoUrl && <a className="video-result-download" href={video.videoUrl}
-            download={(video.title || "getaran-video").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4"}>↓ Unduh MP4</a>}
+            download={(video.title || "getaran-video").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4"}>↓ Download MP4</a>}
         </div>
       </article>)}</div>}
   </section>;
