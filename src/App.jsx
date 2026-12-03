@@ -335,6 +335,98 @@ function ThumbnailLibrary({ userId }) {
   </section>;
 }
 
+
+function VideoStudio({ userId }) {
+  const [title, setTitle] = useState("");
+  const [quote, setQuote] = useState("");
+  const [ratio, setRatio] = useState("9:16");
+  const [musicId, setMusicId] = useState("");
+  const [backgroundId, setBackgroundId] = useState("");
+  const [thumbnailId, setThumbnailId] = useState("");
+  const [assets, setAssets] = useState({ music: [], background: [], thumbnail: [] });
+  const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function loadStudio() {
+    setLoading(true); setError("");
+    const [assetResult, projectResult] = await Promise.all([
+      supabase.from("gv_media_assets").select("id,name,asset_type").eq("user_id", userId).in("asset_type", ["music","background","thumbnail"]).order("created_at", { ascending: false }),
+      supabase.from("gv_video_projects").select("id,title,quote_text,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,created_at").eq("user_id", userId).order("updated_at", { ascending: false })
+    ]);
+    if (assetResult.error) setError("Gagal memuat aset: " + assetResult.error.message);
+    else {
+      const rows = assetResult.data || [];
+      setAssets({
+        music: rows.filter(row => row.asset_type === "music"),
+        background: rows.filter(row => row.asset_type === "background"),
+        thumbnail: rows.filter(row => row.asset_type === "thumbnail")
+      });
+    }
+    if (projectResult.error) setError("Gagal memuat proyek: " + projectResult.error.message);
+    else setProjects(projectResult.data || []);
+    setLoading(false);
+  }
+  useEffect(() => { loadStudio(); }, [userId]);
+
+  async function createProject(event) {
+    event.preventDefault();
+    setError(""); setMessage("");
+    if (!title.trim()) { setError("Masukkan nama proyek terlebih dahulu."); return; }
+    setSaving(true);
+    const { data, error: insertError } = await supabase.from("gv_video_projects").insert({
+      user_id: userId, title: title.trim(), quote_text: quote.trim(), aspect_ratio: ratio,
+      status: "draft", music_asset_id: musicId || null, background_asset_id: backgroundId || null,
+      thumbnail_asset_id: thumbnailId || null,
+      project_settings: { editor_version: 1, canvas_ratio: ratio }
+    }).select("id,title,quote_text,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,created_at").single();
+    if (insertError) setError("Proyek gagal disimpan: " + insertError.message);
+    else {
+      setProjects(current => [data, ...current]);
+      setTitle(""); setQuote(""); setRatio("9:16"); setMusicId(""); setBackgroundId(""); setThumbnailId("");
+      setMessage("Draft proyek berhasil dibuat. Pilihan aset dan format sudah tersimpan.");
+    }
+    setSaving(false);
+  }
+
+  const assetName = (list,id) => list.find(item => item.id === id)?.name || "Belum dipilih";
+  return <section className="content music-content studio-content">
+    <div className="music-heading"><div><div className="eyebrow">RUANG PRODUKSI</div><h1>Studio <em>Video.</em></h1><p>Buat draft video dan tentukan format serta aset yang akan digunakan.</p></div></div>
+    <div className="studio-layout">
+      <form className="studio-form" onSubmit={createProject}>
+        <div className="studio-section-title"><span>01 / PENGATURAN PROYEK</span><strong>Buat proyek baru</strong></div>
+        <label className="studio-label">Nama proyek<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Contoh: Semangat menjalani hari" maxLength={120} required /></label>
+        <label className="studio-label">Teks / kata-kata<textarea value={quote} onChange={e=>setQuote(e.target.value)} placeholder="Tuliskan kata-kata yang akan ditampilkan dalam video..." rows={5} maxLength={3000} /></label>
+        <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Pilih rasio layar</strong></div>
+        <div className="ratio-options">
+          <button type="button" className={ratio==="9:16" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("9:16")}><span className="ratio-shape vertical-shape" /><strong>9:16</strong><small>Vertikal · Shorts</small></button>
+          <button type="button" className={ratio==="16:9" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("16:9")}><span className="ratio-shape horizontal-shape" /><strong>16:9</strong><small>Horizontal · Landscape</small></button>
+        </div>
+        <div className="studio-section-title"><span>03 / PILIH ASET</span><strong>Tambahkan koleksi milikmu</strong></div>
+        <label className="studio-label">Musik latar<select value={musicId} onChange={e=>setMusicId(e.target.value)}><option value="">Tanpa musik / pilih nanti</option>{assets.music.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label className="studio-label">Video latar<select value={backgroundId} onChange={e=>setBackgroundId(e.target.value)}><option value="">Tanpa video latar / pilih nanti</option>{assets.background.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label className="studio-label">Thumbnail<select value={thumbnailId} onChange={e=>setThumbnailId(e.target.value)}><option value="">Belum memilih thumbnail</option>{assets.thumbnail.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        {error && <div className="music-message error">{error}</div>}
+        {message && <div className="music-message success">{message}</div>}
+        <button className="studio-save" type="submit" disabled={saving}>{saving ? "Menyimpan draft..." : "＋ Simpan Draft Proyek"}</button>
+        <p className="studio-footnote">Draft disimpan di Supabase. Pembuatan dan ekspor file video akan menjadi tahap editor berikutnya.</p>
+      </form>
+      <aside className="studio-summary">
+        <div className="studio-section-title"><span>PRATINJAU PENGATURAN</span><strong>Ringkasan proyek</strong></div>
+        <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}><span>{ratio}</span><strong>{title.trim() || "Judul proyek"}</strong><p>{quote.trim() || "Teks kata-kata akan tampil di sini."}</p><small>PRATINJAU KONSEP</small></div></div>
+        <div className="studio-asset-summary"><div><span>♫ Musik</span><strong>{assetName(assets.music,musicId)}</strong></div><div><span>▧ Video latar</span><strong>{assetName(assets.background,backgroundId)}</strong></div><div><span>▤ Thumbnail</span><strong>{assetName(assets.thumbnail,thumbnailId)}</strong></div></div>
+      </aside>
+    </div>
+    <div className="studio-projects">
+      <div className="studio-section-title"><span>WORKSPACE</span><strong>Proyek tersimpan <small>{projects.length}</small></strong></div>
+      {loading ? <div className="music-empty">Memuat proyek...</div> : projects.length === 0 ? <div className="music-empty"><strong>Belum ada proyek video</strong><p>Buat draft pertama dari formulir di atas.</p></div> :
+        <div className="project-list">{projects.map(project=><article className="project-row" key={project.id}><div className="project-ratio">{project.aspect_ratio}</div><div className="project-info"><strong>{project.title}</strong><span>{project.quote_text || "Belum ada teks"} · {new Date(project.created_at).toLocaleDateString("id-ID")}</span></div><span className="project-status">DRAFT</span></article>)}</div>}
+    </div>
+  </section>;
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -371,13 +463,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={activePage===item.label ? "nav-item active" : "nav-item"} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Koleksi Musik" && item.label!=="Video Latar" && item.label!=="Thumbnail" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Koleksi Musik" && item.label!=="Video Latar" && item.label!=="Thumbnail" && item.label!=="Studio Video" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Koleksi Musik" ? <MusicLibrary userId={user.id}/> : activePage==="Video Latar" ? <BackgroundLibrary userId={user.id}/> : activePage==="Thumbnail" ? <ThumbnailLibrary userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Studio Video" ? <VideoStudio userId={user.id}/> : activePage==="Koleksi Musik" ? <MusicLibrary userId={user.id}/> : activePage==="Video Latar" ? <BackgroundLibrary userId={user.id}/> : activePage==="Thumbnail" ? <ThumbnailLibrary userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
