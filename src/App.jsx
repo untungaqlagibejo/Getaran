@@ -739,7 +739,6 @@ function VideoResults({ userId, onEdit }) {
       if (projectError) throw projectError;
       setVideos(current => current.filter(item => item.id !== video.id));
       setOpenMenuId("");
-      setMessage("");
     } catch (deleteError) {
       setError("Gagal menghapus video: " + (deleteError?.message || "Kesalahan tidak diketahui"));
     } finally {
