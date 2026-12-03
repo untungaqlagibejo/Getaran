@@ -360,14 +360,12 @@ def _fallback_energy_beats(music_path, duration):
 
 
 def make_beat_subtitle_sequence(text, music_path, duration, folder):
-    """Reveal words cumulatively on the detected musical beat grid."""
+    """Show one changing word at each detected musical beat."""
     beat_times = analyze_music_beats(music_path, duration)
-    words = text.split()
-    if not words:
-        words = [""]
+    words = text.split() or [""]
 
-    # Assign each word to a real detected beat. If there are more words than
-    # beats, subdivide beat intervals evenly; if fewer, use evenly spaced beats.
+    # Place each word on a detected beat. If the quote has more words than
+    # beats, interpolate between real beat positions without losing the rhythm.
     if len(words) == 1:
         reveal_times = [0.0]
     elif len(words) <= len(beat_times):
@@ -388,35 +386,15 @@ def make_beat_subtitle_sequence(text, music_path, duration, folder):
             )
     reveal_times[0] = 0.0
 
-    font_size = max(30, min(58, int(HEIGHT * 0.030)))
-    probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    measure = ImageDraw.Draw(probe)
-    max_width = int(WIDTH * 0.88)
+    font_size = max(38, min(68, int(HEIGHT * 0.036)))
     font = ImageFont.truetype(FONT_PATH, font_size)
-
-    lines, current, current_width = [], [], 0
-    space_width = measure.textbbox((0, 0), " ", font=font)[2]
-    for word in words:
-        word_width = measure.textbbox((0, 0), word, font=font)[2]
-        extra = word_width + (space_width if current else 0)
-        if current and current_width + extra > max_width:
-            lines.append(current)
-            current, current_width = [], 0
-            extra = word_width
-        current.append(word)
-        current_width += extra
-    if current:
-        lines.append(current)
-
-    line_height = int(font_size * 1.45)
-    panel_height = max(76, len(lines) * line_height + 34)
-    panel_width = int(WIDTH * 0.94)
+    panel_width = int(WIDTH * 0.78)
+    panel_height = int(font_size * 2.15)
     panel_x = (WIDTH - panel_width) // 2
-    panel_y = int(HEIGHT * 0.79) - panel_height // 2
-    panel_y = max(12, min(HEIGHT - panel_height - 150, panel_y))
+    panel_y = int(HEIGHT * 0.80) - panel_height // 2
+    panel_y = max(12, min(HEIGHT - panel_height - 130, panel_y))
 
-    # Collapse words that land on the same frame and render one image per
-    # actual reveal change. Concat durations then preserve the beat timing.
+    # One frame per word: the previous word disappears as the next one lands.
     events = []
     for index, timestamp in enumerate(reveal_times):
         if events and timestamp - events[-1][0] < 0.035:
@@ -426,41 +404,39 @@ def make_beat_subtitle_sequence(text, music_path, duration, folder):
 
     listing_path = folder / "beat_subtitles.txt"
     with open(listing_path, "w", encoding="utf-8") as listing:
-        for frame_index, (beat_time, active_index) in enumerate(events):
+        for frame_index, (beat_time, word_index) in enumerate(events):
             image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
             painter = ImageDraw.Draw(image)
             painter.rounded_rectangle(
                 (panel_x, panel_y, panel_x + panel_width, panel_y + panel_height),
-                radius=24, fill=(0, 0, 0, 178),
-                outline=(255, 255, 255, 48), width=2
+                radius=24, fill=(0, 0, 0, 188),
+                outline=(255, 255, 255, 70), width=2
             )
-            y = panel_y + (panel_height - len(lines) * line_height) // 2
-            word_cursor = 0
-            for line in lines:
-                widths = [painter.textbbox((0, 0), word, font=font)[2] for word in line]
-                total_width = sum(widths) + space_width * max(0, len(line) - 1)
-                x = (WIDTH - total_width) // 2
-                for word, word_width in zip(line, widths):
-                    if word_cursor <= active_index:
-                        active = word_cursor == active_index
-                        fill = (255, 205, 64, 255) if active else (255, 255, 255, 238)
-                        painter.text((x + 2, y + 3), word, font=font, fill=(0, 0, 0, 220),
-                                     stroke_width=3, stroke_fill=(0, 0, 0, 220))
-                        painter.text((x, y), word, font=font, fill=fill,
-                                     stroke_width=1, stroke_fill=(20, 20, 20, 255))
-                    x += word_width + space_width
-                    word_cursor += 1
-                y += line_height
+            word = words[word_index]
+            bounds = painter.textbbox((0, 0), word, font=font, stroke_width=1)
+            word_width = bounds[2] - bounds[0]
+            word_height = bounds[3] - bounds[1]
+            x = (WIDTH - word_width) // 2
+            y = panel_y + (panel_height - word_height) // 2 - bounds[1]
+            painter.text(
+                (x + 2, y + 3), word, font=font, fill=(0, 0, 0, 230),
+                stroke_width=4, stroke_fill=(0, 0, 0, 230)
+            )
+            painter.text(
+                (x, y), word, font=font, fill=(255, 205, 64, 255),
+                stroke_width=1, stroke_fill=(20, 20, 20, 255)
+            )
 
             image_path = folder / f"beat_subtitle_{frame_index:04d}.png"
             image.save(image_path, format="PNG", optimize=False, compress_level=1)
-            listing.write(f"file '{image_path.as_posix()}'\n")
+            listing.write(f"file '{image_path.as_posix()}'\\n")
             next_time = events[frame_index + 1][0] if frame_index + 1 < len(events) else duration
             frame_duration = max(0.04, min(duration - beat_time, next_time - beat_time))
-            listing.write(f"duration {frame_duration:.6f}\n")
+            listing.write(f"duration {frame_duration:.6f}\\n")
         last_path = folder / f"beat_subtitle_{len(events)-1:04d}.png"
-        listing.write(f"file '{last_path.as_posix()}'\n")
+        listing.write(f"file '{last_path.as_posix()}'\\n")
     return listing_path
+
 
 
 def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id):
