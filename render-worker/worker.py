@@ -391,12 +391,9 @@ def render_video(project, music_asset, background_asset, music_path, background_
     if not 7.0 <= clip_duration <= 10.0:
         raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 7–10 detik.")
 
-    speed = int(project.get("typing_speed_ms") or 55)
     quote = project["quote_text"].strip()
     if not quote:
         raise RuntimeError("Teks kutipan kosong.")
-    # Ensure the complete quote is revealed before the music ends.
-    speed = min(speed, max(18, int(duration * 1000 / len(quote))))
 
     # Blend each repeated background clip with the next one to hide the loop seam.
     crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
