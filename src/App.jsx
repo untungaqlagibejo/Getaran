@@ -636,7 +636,7 @@ function VideoStudio({ userId, initialProject }) {
         <button className="studio-render-button" type="submit" disabled={saving || rendering || !!uploadingAsset}>{saving ? "Menyiapkan..." : rendering ? "Membuat video MP4... " + renderProgress + "%" : "▶ BUAT VIDEO MP4"}</button>
         <div className="studio-render-panel">
           {rendering && <div className="studio-render-track"><span style={{width:renderProgress+"%"}} /></div>}
-          {renderedUrl && <div className="studio-render-result"><strong>Video MP4 selesai</strong><video src={renderedUrl} controls playsInline /><a className="studio-render-button" href={renderedUrl} download={(title || "getaran-video").toLowerCase().replace(/[^a-z0-9]+/g,"-")+".mp4"}>Unduh MP4</a></div>}
+          {renderedUrl && <div className="studio-render-result"><strong>Video MP4 selesai</strong><video src={renderedUrl} controls playsInline /><a className="studio-render-button" href={renderedUrl} download={projects.find(project => project.id === editingId)?.output_path?.split("/").pop() || (title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g,"-")+".mp4"}>Unduh MP4</a></div>}
           <small>Durasi mengikuti musik (40–60 detik). Video latar pendek diulang otomatis hingga musik selesai. Hasil akhir MP4 Full HD.</small>
         </div>
         <p className="studio-footnote">Video akan langsung diproses dan otomatis tersimpan di menu Hasil Video setelah selesai.</p>
@@ -794,7 +794,7 @@ function VideoResults({ userId, onEdit }) {
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
           {video.videoUrl && <a className="video-result-download" href={video.videoUrl}
-            download={(video.title || "getaran-video").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4"}>↓ Download MP4</a>}
+            download={video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4"}>↓ Download MP4</a>}
         </div>
       </article>)}</div>}
   </section>;
