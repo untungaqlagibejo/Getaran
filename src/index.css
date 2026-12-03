@@ -218,3 +218,5 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .video-result-download{display:block;text-align:center;text-decoration:none;border-radius:8px;padding:10px;background:#8069df;color:white;font-size:10px;font-weight:700}
 .video-result-download:hover{background:#947cf0}
 @media(max-width:760px){.video-results-grid{grid-template-columns:1fr}}
+
+.video-result-category{display:inline-flex;align-items:center;margin:0 0 8px;padding:5px 9px;border:1px solid #6552a6;border-radius:20px;background:rgba(128,105,223,.14);color:#c4b5fd;font-size:9px;font-weight:700;letter-spacing:.35px}
