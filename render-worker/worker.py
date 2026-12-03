@@ -369,10 +369,10 @@ def make_karaoke_sequence(text, duration, folder):
 
                 image_path = folder / f"karaoke_{frame_number:04d}.png"
                 image.save(image_path, format="PNG", optimize=False, compress_level=1)
-                listing.write(f"file '{image_path.as_posix()}'\\n")
+                listing.write(f"file '{image_path.as_posix()}'\n")
                 word_weight = max(1, len(active_word))
                 frame_duration = page_duration * word_weight / page_weight
-                listing.write(f"duration {frame_duration:.6f}\\n")
+                listing.write(f"duration {frame_duration:.6f}\n")
                 frame_number += 1
 
         last_path = folder / f"karaoke_{frame_number - 1:04d}.png"
