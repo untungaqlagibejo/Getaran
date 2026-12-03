@@ -1,6 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 
+
+async function downloadMp4Direct(url, filename) {
+  if (!url) throw new Error("Tautan video tidak tersedia.");
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Gagal mengunduh video. Silakan coba lagi.");
+  const blob = await response.blob();
+  const objectUrl = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename || "video-getaran.mp4";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 60000);
+}
+
 const categoryLabels = {
   "REALITA KEHIDUPAN": "REALITA KEHIDUPAN",
   "CINTA DAN LUKA": "CINTA DAN LUKA",
@@ -636,7 +652,7 @@ function VideoStudio({ userId, initialProject }) {
         <button className="studio-render-button" type="submit" disabled={saving || rendering || !!uploadingAsset}>{saving ? "Menyiapkan..." : rendering ? "Membuat video MP4... " + renderProgress + "%" : "▶ BUAT VIDEO MP4"}</button>
         <div className="studio-render-panel">
           {rendering && <div className="studio-render-track"><span style={{width:renderProgress+"%"}} /></div>}
-          {renderedUrl && <div className="studio-render-result"><strong>Video MP4 selesai</strong><video src={renderedUrl} controls playsInline /><a className="studio-render-button" href={renderedUrl} download={projects.find(project => project.id === editingId)?.output_path?.split("/").pop() || (title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g,"-")+".mp4"}>Unduh MP4</a></div>}
+          {renderedUrl && <div className="studio-render-result"><strong>Video MP4 selesai</strong><video src={renderedUrl} controls playsInline /><button className="studio-render-button" type="button" onClick={() => downloadMp4Direct(renderedUrl, projects.find(project => project.id === editingId)?.output_path?.split("/").pop() || (title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g,"-")+".mp4").catch(error => window.alert(error.message))}>Unduh MP4</button></div>}
           <small>Durasi mengikuti musik (40–60 detik). Video latar pendek diulang otomatis hingga musik selesai. Hasil akhir MP4 Full HD.</small>
         </div>
         <p className="studio-footnote">Video akan langsung diproses dan otomatis tersimpan di menu Hasil Video setelah selesai.</p>
@@ -793,8 +809,8 @@ function VideoResults({ userId, onEdit }) {
           <span className="video-result-category">{displayCategory(video.category)}</span>
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
-          {video.videoUrl && <a className="video-result-download" href={video.videoUrl}
-            download={video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4"}>↓ Download MP4</a>}
+          {video.videoUrl && <button className="video-result-download" type="button"
+            onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
         </div>
       </article>)}</div>}
   </section>;
