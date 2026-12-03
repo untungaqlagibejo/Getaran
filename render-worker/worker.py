@@ -47,6 +47,16 @@ def db_patch(table, filters, values):
     return api("PATCH", f"/rest/v1/{table}", params=params, json=values, headers={**HEADERS, "Prefer": "return=minimal"})
 
 
+def storage_list_names(bucket, prefix):
+    """List existing object names so failed/orphaned renders cannot collide."""
+    rows = api(
+        "POST",
+        f"/storage/v1/object/list/{bucket}",
+        json={"prefix": prefix, "limit": 1000, "offset": 0, "sortBy": {"column": "name", "order": "asc"}},
+    )
+    return [row.get("name", "") for row in rows if row.get("name")]
+
+
 def storage_download(bucket, object_path, destination):
     encoded = quote(object_path, safe="/")
     response = HTTP.get(
@@ -542,6 +552,9 @@ def process_job(job):
             for row in existing_projects
             if row.get("id") != project_id and row.get("output_path")
         ]
+        # Include Storage objects too: a prior failed render may have left an
+        # MP4 behind even though its database output_path was never saved.
+        existing_names.extend(storage_list_names("gv-rendered-videos", job["user_id"]))
         output_filename = project_video_filename(project, existing_names)
         output_object = f"{job['user_id']}/{output_filename}"
         storage_upload("gv-rendered-videos", output_object, output_path)
