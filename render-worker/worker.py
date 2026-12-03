@@ -252,6 +252,132 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
     return list_path
 
 
+
+def analyze_music_beats(music_path, duration):
+    """Detect rhythmic transients from decoded audio energy without external ML services."""
+    command = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(music_path),
+        "-vn", "-ac", "1", "-ar", "11025", "-f", "s16le", "-"
+    ]
+    decoded = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+    from array import array
+    samples = array("h")
+    samples.frombytes(decoded.stdout)
+    if not samples:
+        return [0.0]
+
+    sample_rate = 11025
+    frame_size = 551  # approximately 50 ms
+    envelope = []
+    for start in range(0, len(samples), frame_size):
+        chunk = samples[start:start + frame_size]
+        if not chunk:
+            continue
+        energy = math.sqrt(sum(value * value for value in chunk) / len(chunk))
+        envelope.append(energy)
+
+    if len(envelope) < 4:
+        return [0.0]
+
+    # Positive energy changes emphasize drum hits and other rhythmic attacks.
+    rises = [0.0] + [max(0.0, envelope[i] - envelope[i - 1]) for i in range(1, len(envelope))]
+    ordered = sorted(rises)
+    median_rise = ordered[len(ordered) // 2]
+    max_rise = max(rises)
+    threshold = max(median_rise * 1.8, max_rise * 0.10, 1.0)
+    candidates = []
+    for i in range(1, len(rises) - 1):
+        if rises[i] >= threshold and rises[i] >= rises[i - 1] and rises[i] > rises[i + 1]:
+            candidates.append((rises[i], i * frame_size / sample_rate))
+
+    # Keep the strongest transient in each short interval to avoid rapid flicker.
+    selected = []
+    for strength, timestamp in sorted(candidates, key=lambda item: item[0], reverse=True):
+        if timestamp < duration and all(abs(timestamp - kept) >= 0.28 for kept in selected):
+            selected.append(timestamp)
+    beat_times = sorted(selected)
+    if not beat_times or beat_times[0] > 0.12:
+        beat_times.insert(0, 0.0)
+    else:
+        beat_times[0] = 0.0
+    if len(beat_times) == 1:
+        beat_times = [0.0, duration]
+    return [round(value, 4) for value in beat_times if value < duration] or [0.0]
+
+
+def make_beat_subtitle_sequence(text, music_path, duration, folder):
+    """Render a karaoke-like lower subtitle whose active word advances on detected beats."""
+    beat_times = analyze_music_beats(music_path, duration)
+    words = text.split()
+    if not words:
+        words = [""]
+
+    font_size = max(30, min(58, int(HEIGHT * 0.030)))
+    probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    measure = ImageDraw.Draw(probe)
+    max_width = int(WIDTH * 0.88)
+    font = ImageFont.truetype(FONT_PATH, font_size)
+
+    # Wrap the complete quote into centered lines, preserving each word for highlighting.
+    lines, current, current_width = [], [], 0
+    space_width = measure.textbbox((0, 0), " ", font=font)[2]
+    for word in words:
+        word_width = measure.textbbox((0, 0), word, font=font)[2]
+        extra = word_width + (space_width if current else 0)
+        if current and current_width + extra > max_width:
+            lines.append(current)
+            current, current_width = [], 0
+            extra = word_width
+        current.append(word)
+        current_width += extra
+    if current:
+        lines.append(current)
+
+    line_height = int(font_size * 1.45)
+    panel_height = max(76, len(lines) * line_height + 34)
+    panel_width = int(WIDTH * 0.94)
+    panel_x = (WIDTH - panel_width) // 2
+    panel_y = int(HEIGHT * 0.79) - panel_height // 2
+    panel_y = max(12, min(HEIGHT - panel_height - 150, panel_y))
+
+    listing_path = folder / "beat_subtitles.txt"
+    with open(listing_path, "w", encoding="utf-8") as listing:
+        for frame_index, beat_time in enumerate(beat_times):
+            image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+            painter = ImageDraw.Draw(image)
+            painter.rounded_rectangle(
+                (panel_x, panel_y, panel_x + panel_width, panel_y + panel_height),
+                radius=24, fill=(0, 0, 0, 178),
+                outline=(255, 255, 255, 48), width=2
+            )
+            active_index = min(len(words) - 1, int((beat_time / max(duration, 0.001)) * len(words)))
+            y = panel_y + (panel_height - len(lines) * line_height) // 2
+            word_cursor = 0
+            for line in lines:
+                widths = [painter.textbbox((0, 0), word, font=font)[2] for word in line]
+                total_width = sum(widths) + space_width * max(0, len(line) - 1)
+                x = (WIDTH - total_width) // 2
+                for word, word_width in zip(line, widths):
+                    active = word_cursor == active_index
+                    fill = (255, 205, 64, 255) if active else (255, 255, 255, 238)
+                    painter.text((x + 2, y + 3), word, font=font, fill=(0, 0, 0, 220),
+                                 stroke_width=3, stroke_fill=(0, 0, 0, 220))
+                    painter.text((x, y), word, font=font, fill=fill,
+                                 stroke_width=1, stroke_fill=(20, 20, 20, 255))
+                    x += word_width + space_width
+                    word_cursor += 1
+                y += line_height
+
+            image_path = folder / f"beat_subtitle_{frame_index:04d}.png"
+            image.save(image_path, format="PNG", optimize=False, compress_level=1)
+            listing.write(f"file '{image_path.as_posix()}'\n")
+            next_time = beat_times[frame_index + 1] if frame_index + 1 < len(beat_times) else duration
+            frame_duration = max(0.04, min(duration - beat_time, next_time - beat_time))
+            listing.write(f"duration {frame_duration:.6f}\n")
+        last_path = folder / f"beat_subtitle_{len(beat_times)-1:04d}.png"
+        listing.write(f"file '{last_path.as_posix()}'\n")
+    return listing_path
+
 def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id):
     duration = probe_duration(music_path)
     clip_duration = probe_duration(background_path)
@@ -272,13 +398,16 @@ def render_video(project, music_asset, background_asset, music_path, background_
     step = clip_duration - crossfade
     segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
     overlay_list = make_typewriter_sequence(quote, speed, duration, workdir, project)
+    subtitle_list = make_beat_subtitle_sequence(quote, music_path, duration, workdir)
 
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     for _ in range(segments):
         command += ["-i", background_path]
     music_index = segments
     overlay_index = segments + 1
-    command += ["-i", music_path, "-f", "concat", "-safe", "0", "-i", str(overlay_list)]
+    subtitle_index = segments + 2
+    command += ["-i", music_path, "-f", "concat", "-safe", "0", "-i", str(overlay_list),
+                "-f", "concat", "-safe", "0", "-i", str(subtitle_list)]
 
     filters = []
     for index in range(segments):
@@ -300,7 +429,12 @@ def render_video(project, music_asset, background_asset, music_path, background_
         f"[{overlay_index}:v]fps={FPS},format=rgba,"
         f"tpad=stop_mode=clone:stop_duration={duration:.3f}[typing]"
     )
-    filters.append("[background][typing]overlay=shortest=0:format=auto,format=yuv420p[vout]")
+    filters.append(
+        f"[{subtitle_index}:v]fps={FPS},format=rgba,"
+        f"tpad=stop_mode=clone:stop_duration={duration:.3f}[subtitles]"
+    )
+    filters.append("[background][typing]overlay=shortest=0:format=auto[with_text]")
+    filters.append("[with_text][subtitles]overlay=shortest=0:format=auto,format=yuv420p[vout]")
 
     command += [
         "-filter_complex", ";".join(filters),
