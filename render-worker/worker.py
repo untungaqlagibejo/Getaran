@@ -240,7 +240,7 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
                 y += line_height
             draw_channel_logo(image)
             image_path = folder / f"stage_{count:04d}.png"
-            image.save(image_path, optimize=True)
+            image.save(image_path, format="PNG", optimize=False, compress_level=1)
             listing.write(f"file '{image_path.as_posix()}'\n")
             if count < chars_per_stage:
                 listing.write(f"duration {stage_duration:.6f}\n")
