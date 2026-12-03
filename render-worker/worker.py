@@ -183,25 +183,23 @@ def wrap_text(text, font, max_width, draw):
 
 @lru_cache(maxsize=1)
 def load_channel_logo():
-    """Load and scale the transparent channel logo once per worker process."""
-    logo_path = Path(__file__).resolve().parent / "assets" / "getaran-logo.png"
-    if not logo_path.is_file():
-        raise RuntimeError(f"Logo GETARAN VIRTUAL tidak ditemukan: {logo_path}")
-    with Image.open(logo_path) as source:
-        logo = source.convert("RGBA")
-    max_width, max_height = 440, 160
-    scale = min(max_width / logo.width, max_height / logo.height, 1.0)
-    target_size = (max(1, round(logo.width * scale)), max(1, round(logo.height * scale)))
-    return logo.resize(target_size, Image.Resampling.LANCZOS)
+    """Create a small GETARAN VIRTUAL wordmark without external/AI assets."""
+    font = ImageFont.truetype(FONT_PATH, 38)
+    logo = Image.new("RGBA", (500, 76), (0, 0, 0, 0))
+    painter = ImageDraw.Draw(logo)
+    label = "GETARAN VIRTUAL"
+    bounds = painter.textbbox((0, 0), label, font=font, stroke_width=2)
+    x = (logo.width - (bounds[2] - bounds[0])) // 2
+    painter.text((x, 8), label, font=font, fill=(255,255,255,255),
+                 stroke_width=2, stroke_fill=(0,0,0,220))
+    return logo
 
 
 def draw_channel_logo(frame):
-    """Composite the supplied transparent PNG logo at the bottom-center of each frame."""
     logo = load_channel_logo()
     x = (WIDTH - logo.width) // 2
     y = HEIGHT - logo.height - 72
     frame.alpha_composite(logo, (x, y))
-
 
 
 
@@ -336,16 +334,20 @@ def render_video(project, music_asset, background_asset, music_path, background_
 
 
 def process_job(job):
+    global WIDTH, HEIGHT
     job_id, project_id = job["job_id"], job["project_id"]
     project_rows = db_rows("gv_video_projects", id=f"eq.{project_id}", select="*")
     if not project_rows:
         raise RuntimeError("Proyek video tidak ditemukan.")
     project = project_rows[0]
+    WIDTH, HEIGHT = (1080, 1920) if project.get("aspect_ratio", "9:16") == "9:16" else (1920, 1080)
     music_rows = db_rows("gv_media_assets", id=f"eq.{project['music_asset_id']}", select="*")
     video_rows = db_rows("gv_media_assets", id=f"eq.{project['background_asset_id']}", select="*")
     if not music_rows or not video_rows:
         raise RuntimeError("File media proyek tidak lengkap.")
     music_asset, video_asset = music_rows[0], video_rows[0]
+    music_asset["storage_bucket"] = "gv-music"
+    video_asset["storage_bucket"] = "gv-backgrounds"
 
     with tempfile.TemporaryDirectory(prefix=f"getaran-{job_id}-") as temp:
         folder = Path(temp)
