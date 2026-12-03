@@ -134,6 +134,108 @@ function MusicLibrary({ userId }) {
   </section>;
 }
 
+
+function BackgroundLibrary({ userId }) {
+  const [videos, setVideos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [deleting, setDeleting] = useState("");
+  const [playing, setPlaying] = useState("");
+
+  async function loadVideos() {
+    setLoading(true); setError("");
+    const { data, error: queryError } = await supabase.from("gv_media_assets")
+      .select("id,name,storage_path,mime_type,size_bytes,duration_seconds,created_at")
+      .eq("user_id", userId).eq("asset_type", "background").order("created_at", { ascending: false });
+    if (queryError) setError("Gagal memuat video latar: " + queryError.message);
+    else setVideos(data || []);
+    setLoading(false);
+  }
+  useEffect(() => { loadVideos(); }, [userId]);
+
+  async function uploadFiles(event) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (!files.length) return;
+    setMessage(""); setError("");
+    const allowed = files.filter(file => file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v)$/i.test(file.name));
+    if (allowed.length !== files.length) { setError("Pilih video MP4, WEBM, MOV, atau M4V saja."); return; }
+    const tooLarge = allowed.find(file => file.size > 500 * 1024 * 1024);
+    if (tooLarge) { setError("Ukuran setiap video maksimal 500 MB: " + tooLarge.name); return; }
+    setUploading(true);
+    let success = 0;
+    let failed = 0;
+    for (const file of allowed) {
+      const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "video";
+      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const { error: storageError } = await supabase.storage.from("gv-backgrounds").upload(path, file, {
+        contentType: file.type || "video/mp4", upsert: false
+      });
+      if (storageError) { failed++; setError("Gagal mengunggah " + file.name + ": " + storageError.message); continue; }
+      const { error: insertError } = await supabase.from("gv_media_assets").insert({
+        user_id: userId, asset_type: "background", name: file.name, storage_path: path,
+        mime_type: file.type || null, size_bytes: file.size, metadata: { original_name: file.name }
+      });
+      if (insertError) {
+        await supabase.storage.from("gv-backgrounds").remove([path]);
+        failed++; setError("File " + file.name + " gagal dicatat: " + insertError.message);
+      } else success++;
+    }
+    if (success) setMessage(success + " video latar berhasil ditambahkan." + (failed ? " " + failed + " file gagal." : ""));
+    setUploading(false);
+    await loadVideos();
+  }
+
+  async function deleteVideo(video) {
+    if (!window.confirm('Hapus video latar "' + video.name + '" dari koleksi?')) return;
+    setDeleting(video.id); setError(""); setMessage("");
+    const { error: storageError } = await supabase.storage.from("gv-backgrounds").remove([video.storage_path]);
+    if (storageError) { setError("Gagal menghapus file: " + storageError.message); setDeleting(""); return; }
+    const { error: rowError } = await supabase.from("gv_media_assets").delete().eq("id", video.id).eq("user_id", userId);
+    if (rowError) setError("File terhapus dari penyimpanan, tetapi catatan gagal dihapus: " + rowError.message);
+    else { setMessage("Video latar berhasil dihapus."); if (playing === video.id) setPlaying(""); }
+    setDeleting(""); await loadVideos();
+  }
+
+  async function togglePreview(video) {
+    const player = document.getElementById("gv-background-preview");
+    if (playing === video.id) { if (player) player.pause(); setPlaying(""); return; }
+    const { data, error: urlError } = await supabase.storage.from("gv-backgrounds").createSignedUrl(video.storage_path, 60 * 60);
+    if (urlError) { setError("Tidak dapat membuka pratinjau: " + urlError.message); return; }
+    setPlaying(video.id);
+    if (player) { player.src = data.signedUrl; player.load(); player.play().catch(() => setError("Browser tidak dapat memutar format video ini.")); }
+  }
+
+  const filtered = videos.filter(video => video.name.toLowerCase().includes(search.toLowerCase()));
+  const totalBytes = videos.reduce((sum, video) => sum + (video.size_bytes || 0), 0);
+  const formatSize = bytes => bytes < 1024*1024 ? (bytes/1024).toFixed(0)+" KB" : (bytes/1024/1024).toFixed(1)+" MB";
+  return <section className="content music-content">
+    <div className="music-heading"><div><div className="eyebrow">PERPUSTAKAAN ASET</div><h1>Video <em>Latar.</em></h1><p>Unggah dan kelola video latar untuk produksi Getaran Virtual.</p></div>
+      <label className={uploading ? "upload-button disabled" : "upload-button"}>＋ {uploading ? "Mengunggah..." : "Unggah Video"}
+        <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" multiple disabled={uploading} onChange={uploadFiles} />
+      </label>
+    </div>
+    <div className="music-stats"><div><span>JUMLAH VIDEO</span><strong>{videos.length}</strong></div><div><span>TOTAL UKURAN</span><strong>{formatSize(totalBytes)}</strong></div><div><span>BATAS PER FILE</span><strong>500 MB</strong></div></div>
+    <div className="music-toolbar"><div><strong>Semua video latar</strong><span>{videos.length} file tersimpan</span></div><input aria-label="Cari video latar" placeholder="Cari nama video..." value={search} onChange={e=>setSearch(e.target.value)} /></div>
+    {message && <div className="music-message success">{message}</div>}
+    {error && <div className="music-message error">{error}</div>}
+    {loading ? <div className="music-empty">Memuat koleksi video...</div> :
+      filtered.length === 0 ? <div className="music-empty"><div className="empty-note">▧</div><strong>{videos.length ? "Video tidak ditemukan" : "Koleksi video latar masih kosong"}</strong><p>{videos.length ? "Coba kata pencarian lain." : "Unggah video latar pertamamu untuk mulai membangun koleksi."}</p></div> :
+      <div className="background-grid">{filtered.map((video,index)=><article className="background-card" key={video.id}>
+        <div className="background-preview"><div className="background-index">{String(index+1).padStart(2,"0")}</div><span>VIDEO LATAR</span></div>
+        <div className="background-details"><strong title={video.name}>{video.name}</strong><span>{formatSize(video.size_bytes || 0)} · {new Date(video.created_at).toLocaleDateString("id-ID")}</span>
+          <div className="background-actions"><button className="preview-button" type="button" onClick={()=>togglePreview(video)}>{playing===video.id ? "Ⅱ Jeda" : "▶ Pratinjau"}</button>
+            <button className="delete-button" type="button" disabled={deleting===video.id} onClick={()=>deleteVideo(video)}>{deleting===video.id ? "..." : "Hapus"}</button></div>
+        </div>
+      </article>)}</div>}
+    <video id="gv-background-preview" controls playsInline className="background-player" onEnded={()=>setPlaying("")} />
+    <div className="music-hint">Format video: MP4, WEBM, MOV, M4V · Maksimal 500 MB per file. File disimpan secara privat.</div>
+  </section>;
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -170,13 +272,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={activePage===item.label ? "nav-item active" : "nav-item"} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Koleksi Musik" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Koleksi Musik" && item.label!=="Video Latar" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Koleksi Musik" ? <MusicLibrary userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Koleksi Musik" ? <MusicLibrary userId={user.id}/> : activePage==="Video Latar" ? <BackgroundLibrary userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
