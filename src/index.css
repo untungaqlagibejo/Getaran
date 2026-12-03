@@ -179,3 +179,13 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .project-edit{border:1px solid #574a7d;background:#29233e;color:#d2c8ff;border-radius:7px;padding:8px 10px;font-size:9px;white-space:nowrap;cursor:pointer}
 .project-edit:hover{border-color:#a895ff;background:#352c50}
 @media(max-width:560px){.project-row{flex-wrap:wrap}.project-info{min-width:calc(100% - 60px)}.project-edit{margin-left:auto}}
+
+
+.studio-live-previews{display:grid;gap:12px;margin-top:14px}
+.studio-live-preview{display:grid;gap:8px;padding:11px;border:1px solid #343c4c;border-radius:9px;background:#141a26}
+.studio-live-preview>span{font-size:8px;letter-spacing:1.3px;color:#a895ff;font-weight:700}
+.studio-live-preview video{width:100%;max-height:210px;background:#080a10;border-radius:6px}
+.studio-live-preview audio{width:100%;height:36px}
+.studio-live-preview img{display:block;width:100%;max-height:190px;object-fit:contain;background:#080a10;border-radius:6px}
+.studio-live-preview small,.studio-preview-empty{font-size:9px;line-height:1.6;color:#8791a5}
+.studio-preview-empty{padding:14px;border:1px dashed #3a4052;border-radius:9px;text-align:center}
