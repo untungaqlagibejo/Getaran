@@ -246,58 +246,6 @@ function BackgroundLibrary({ userId }) {
     await loadVideos();
   }
 
-  async function uploadVideoThumbnail(video, event) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    setError("");
-    setThumbnailMessage("");
-    const validType = ["image/jpeg", "image/png", "image/webp"].includes(file.type)
-      || /\\.(jpe?g|png|webp)$/i.test(file.name);
-    if (!validType) { setError("Thumbnail harus berupa JPG, PNG, atau WEBP."); return; }
-    if (file.size > 10 * 1024 * 1024) { setError("Ukuran thumbnail maksimal 10 MB."); return; }
-
-    setUploadingThumbnailId(video.id);
-    try {
-      const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "thumbnail";
-      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
-      const { error: storageError } = await supabase.storage.from("gv-thumbnails").upload(path, file, {
-        contentType: file.type || "image/jpeg", upsert: false
-      });
-      if (storageError) throw storageError;
-
-      const { data: asset, error: insertError } = await supabase.from("gv_media_assets").insert({
-        user_id: userId, asset_type: "thumbnail", name: file.name, storage_path: path,
-        mime_type: file.type || null, size_bytes: file.size, metadata: { original_name: file.name }
-      }).select("id").single();
-      if (insertError) {
-        await supabase.storage.from("gv-thumbnails").remove([path]);
-        throw insertError;
-      }
-
-      const { error: projectError } = await supabase.from("gv_video_projects")
-        .update({ thumbnail_asset_id: asset.id }).eq("id", video.id).eq("user_id", userId);
-      if (projectError) {
-        await supabase.from("gv_media_assets").delete().eq("id", asset.id).eq("user_id", userId);
-        await supabase.storage.from("gv-thumbnails").remove([path]);
-        throw projectError;
-      }
-
-      const { data: signed, error: signedError } = await supabase.storage.from("gv-thumbnails")
-        .createSignedUrl(path, 60 * 60);
-      if (signedError) throw signedError;
-      setVideos(current => current.map(item => item.id === video.id
-        ? { ...item, thumbnail_asset_id: asset.id, thumbnailUrl: signed.signedUrl }
-        : item));
-      setThumbnailMessage("Thumbnail berhasil dipasang pada video.");
-      setOpenMenuId("");
-    } catch (uploadError) {
-      setError("Gagal mengunggah thumbnail: " + (uploadError?.message || "Silakan coba lagi."));
-    } finally {
-      setUploadingThumbnailId("");
-    }
-  }
-
   async function deleteVideo(video) {
     if (!window.confirm('Hapus video latar "' + video.name + '" dari koleksi?')) return;
     setDeleting(video.id); setError(""); setMessage("");
@@ -810,6 +758,58 @@ function VideoResults({ userId, onEdit }) {
     ? videos
     : videos.filter(video => displayCategory(video.category) === activeCategory);
 
+  async function uploadVideoThumbnail(video, event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    setThumbnailMessage("");
+    const validType = ["image/jpeg", "image/png", "image/webp"].includes(file.type)
+      || /\.(jpe?g|png|webp)$/i.test(file.name);
+    if (!validType) { setError("Thumbnail harus berupa JPG, PNG, atau WEBP."); return; }
+    if (file.size > 10 * 1024 * 1024) { setError("Ukuran thumbnail maksimal 10 MB."); return; }
+
+    setUploadingThumbnailId(video.id);
+    try {
+      const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "thumbnail";
+      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const { error: storageError } = await supabase.storage.from("gv-thumbnails").upload(path, file, {
+        contentType: file.type || "image/jpeg", upsert: false
+      });
+      if (storageError) throw storageError;
+
+      const { data: asset, error: insertError } = await supabase.from("gv_media_assets").insert({
+        user_id: userId, asset_type: "thumbnail", name: file.name, storage_path: path,
+        mime_type: file.type || null, size_bytes: file.size, metadata: { original_name: file.name }
+      }).select("id").single();
+      if (insertError) {
+        await supabase.storage.from("gv-thumbnails").remove([path]);
+        throw insertError;
+      }
+
+      const { error: projectError } = await supabase.from("gv_video_projects")
+        .update({ thumbnail_asset_id: asset.id }).eq("id", video.id).eq("user_id", userId);
+      if (projectError) {
+        await supabase.from("gv_media_assets").delete().eq("id", asset.id).eq("user_id", userId);
+        await supabase.storage.from("gv-thumbnails").remove([path]);
+        throw projectError;
+      }
+
+      const { data: signed, error: signedError } = await supabase.storage.from("gv-thumbnails")
+        .createSignedUrl(path, 60 * 60);
+      if (signedError) throw signedError;
+      setVideos(current => current.map(item => item.id === video.id
+        ? { ...item, thumbnail_asset_id: asset.id, thumbnailUrl: signed.signedUrl }
+        : item));
+      setThumbnailMessage("Thumbnail berhasil dipasang pada video.");
+      setOpenMenuId("");
+    } catch (uploadError) {
+      setError("Gagal mengunggah thumbnail: " + (uploadError?.message || "Silakan coba lagi."));
+    } finally {
+      setUploadingThumbnailId("");
+    }
+  }
+
   async function deleteVideo(video) {
     if (!window.confirm("Hapus video ini secara permanen?")) return;
     setDeletingId(video.id);
@@ -846,6 +846,7 @@ function VideoResults({ userId, onEdit }) {
         onClick={() => setActiveCategory(category)}>{category}</button>)}
     </div>
     {error && <div className="music-message error">{error}</div>}
+    {thumbnailMessage && <div className="music-message success">{thumbnailMessage}</div>}
     {loading ? <div className="music-empty">Memuat hasil video...</div> :
       visibleVideos.length === 0 ? <div className="music-empty">
         <div className="empty-note">▶</div><strong>{videos.length ? "Belum ada video dalam kategori ini" : "Belum ada video selesai"}</strong>
