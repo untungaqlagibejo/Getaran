@@ -283,7 +283,7 @@ function App() {
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
           <article className="feature-card"><div className="card-icon purple">▣</div><div className="card-kicker">01 / PRODUKSI</div><h3>Studio Video</h3><p>Tempat menyusun video dengan format vertikal 9:16 dan horizontal 16:9.</p><span className="card-state">Akan dibangun</span></article>
-          <article className="feature-card"><div className="card-icon orange">♫</div><div className="card-kicker">02 / ASET</div><h3>Musik & Video Latar</h3><p>Kelola koleksi musik dan video latar yang akan digunakan dalam produksi.</p><span className="card-state">Akan dibangun</span></article>
+          <article className="feature-card"><div className="card-icon orange">♫</div><div className="card-kicker">02 / ASET</div><h3>Musik & Video Latar</h3><p>Kelola koleksi musik dan video latar yang akan digunakan dalam produksi.</p><span className="card-state">Koleksi aset aktif bertahap</span></article>
           <article className="feature-card"><div className="card-icon blue">▤</div><div className="card-kicker">03 / PERSIAPAN</div><h3>Thumbnail</h3><p>Unggah thumbnail sendiri untuk setiap video yang akan diterbitkan.</p><span className="card-state">Akan dibangun</span></article>
           <article className="feature-card"><div className="card-icon green">↗</div><div className="card-kicker">04 / PUBLIKASI</div><h3>Publikasi YouTube</h3><p>Siapkan metadata, unggah video, dan tentukan jadwal tayang pilihanmu.</p><span className="card-state">Akan dibangun</span></article>
         </div>
