@@ -429,12 +429,12 @@ def make_beat_subtitle_sequence(text, music_path, duration, folder):
 
             image_path = folder / f"beat_subtitle_{frame_index:04d}.png"
             image.save(image_path, format="PNG", optimize=False, compress_level=1)
-            listing.write(f"file '{image_path.as_posix()}'\\n")
+            listing.write(f"file '{image_path.as_posix()}'\n")
             next_time = events[frame_index + 1][0] if frame_index + 1 < len(events) else duration
             frame_duration = max(0.04, min(duration - beat_time, next_time - beat_time))
-            listing.write(f"duration {frame_duration:.6f}\\n")
+            listing.write(f"duration {frame_duration:.6f}\n")
         last_path = folder / f"beat_subtitle_{len(events)-1:04d}.png"
-        listing.write(f"file '{last_path.as_posix()}'\\n")
+        listing.write(f"file '{last_path.as_posix()}'\n")
     return listing_path
 
 
