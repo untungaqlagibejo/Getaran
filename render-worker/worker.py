@@ -312,23 +312,35 @@ def analyze_music_beat_boundaries(music_path, duration, words):
             dtype=float,
         )
         beat_times = np.unique(beat_times)
-        # Add exact song boundaries, then resample the detected beat grid to
-        # the number of words. This keeps every word change attached to the
-        # musical pulse even when the quote has more/fewer words than beats.
+        # Build exact beat boundaries. Allocate a whole-number count of detected
+        # beat intervals to each word (weighted by word length), rather than
+        # interpolating fractional beat positions across the song.
         beat_grid = np.concatenate(([0.0], beat_times, [float(duration)]))
         if len(beat_grid) < 2 or not np.all(np.isfinite(beat_grid)):
             raise ValueError("Beat grid kosong atau tidak valid.")
-        positions = np.linspace(0, len(beat_grid) - 1, len(words) + 1)
-        boundaries = np.interp(positions, np.arange(len(beat_grid)), beat_grid)
-        boundaries[0] = 0.0
+        interval_count = len(beat_grid) - 1
+        if interval_count < len(words):
+            raise ValueError("Jumlah ketukan lebih sedikit daripada jumlah kata.")
+        weights = np.asarray([max(1, len(word)) for word in words], dtype=float)
+        allocation = np.ones(len(words), dtype=int)
+        remaining = interval_count - len(words)
+        if remaining:
+            shares = remaining * weights / weights.sum()
+            whole = np.floor(shares).astype(int)
+            allocation += whole
+            left = remaining - int(whole.sum())
+            order = np.argsort(-(shares - whole))
+            for index in order[:left]:
+                allocation[index] += 1
+        boundaries = [0.0]
+        beat_index = 0
+        for beat_slots in allocation:
+            beat_index += int(beat_slots)
+            boundaries.append(float(beat_grid[beat_index]))
         boundaries[-1] = float(duration)
-        # Protect against duplicate timestamps on unusually dense text.
-        minimum_gap = min(0.08, duration / max(1, len(words)) / 2)
-        for index in range(1, len(boundaries)):
-            boundaries[index] = max(boundaries[index], boundaries[index - 1] + minimum_gap)
-        boundaries[-1] = float(duration)
+        boundaries = np.asarray(boundaries, dtype=float)
         if np.any(np.diff(boundaries) <= 0):
-            raise ValueError("Jarak ketukan terlalu rapat untuk jumlah kata.")
+            raise ValueError("Batas ketukan tidak meningkat.")
         print(
             f"[KARAOKE] Beat analysis OK: tempo={tempo} detected_beats={len(beat_times)} words={len(words)}",
             flush=True,
