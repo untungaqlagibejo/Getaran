@@ -86,6 +86,7 @@ function MusicLibrary({ userId }) {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState("");
+  const [downloading, setDownloading] = useState("");
   const [playing, setPlaying] = useState("");
 
   async function loadTracks() {
@@ -149,6 +150,20 @@ function MusicLibrary({ userId }) {
     if (audio) { audio.src = data.signedUrl; audio.play().catch(() => setError("Browser tidak dapat memutar file ini.")); }
   }
 
+  async function downloadTrack(track) {
+    setError("");
+    setDownloading(track.id);
+    try {
+      const { data, error: urlError } = await supabase.storage.from("gv-music").createSignedUrl(track.storage_path, 60 * 60);
+      if (urlError || !data?.signedUrl) throw urlError || new Error("Tautan unduhan tidak tersedia.");
+      await downloadMp4Direct(data.signedUrl, track.name || "musik-getaran.mp3");
+    } catch (downloadError) {
+      setError("Gagal mengunduh musik: " + (downloadError?.message || "Silakan coba lagi."));
+    } finally {
+      setDownloading("");
+    }
+  }
+
   const filtered = tracks.filter(track => track.name.toLowerCase().includes(search.toLowerCase()));
   const totalBytes = tracks.reduce((sum, track) => sum + (track.size_bytes || 0), 0);
   const formatSize = bytes => bytes < 1024*1024 ? (bytes/1024).toFixed(0)+" KB" : (bytes/1024/1024).toFixed(1)+" MB";
@@ -168,6 +183,7 @@ function MusicLibrary({ userId }) {
         <div className="track-number">{String(index+1).padStart(2,"0")}</div><div className="track-art">♫</div>
         <div className="track-info"><strong title={track.name}>{track.name}</strong><span>{formatSize(track.size_bytes || 0)} · {new Date(track.created_at).toLocaleDateString("id-ID")}</span></div>
         <button className="preview-button" type="button" onClick={()=>togglePreview(track)}>{playing===track.id ? "Ⅱ" : "▶"} <span>{playing===track.id ? "Putar" : "Dengar"}</span></button>
+        <button className="preview-button" type="button" disabled={downloading===track.id} onClick={()=>downloadTrack(track)}>{downloading===track.id ? "Mengunduh..." : "↓ Unduh"}</button>
         <button className="delete-button" type="button" disabled={deleting===track.id} onClick={()=>deleteTrack(track)}>{deleting===track.id ? "..." : "Hapus"}</button>
       </article>)}</div>}
     <audio id="gv-audio-preview" controls className="audio-preview" onEnded={()=>setPlaying("")} />
