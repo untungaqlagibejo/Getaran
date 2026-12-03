@@ -43,5 +43,5 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           WHISPER_MODEL: small
-          WHISPER_CACHE_DIR: ~/.cache/huggingface
+          WHISPER_CACHE_DIR: /home/runner/.cache/huggingface
         run: python run_once.py
