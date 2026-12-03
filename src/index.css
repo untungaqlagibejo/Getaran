@@ -247,3 +247,16 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 @media(max-width:980px){.video-results-content .video-results-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){.video-results-content .video-results-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.video-results-content .video-results-category-tabs{gap:6px}.video-results-content .video-results-category-tabs button{padding:7px 9px;font-size:9px}}
 @media(max-width:390px){.video-results-content .video-results-grid{grid-template-columns:1fr}}
+
+
+/* Menu tindakan pada setiap kartu hasil video */
+.video-results-content .video-result-actions{display:flex;align-items:flex-start;gap:5px;min-width:0}
+.video-results-content .video-result-actions>strong{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:#e2e7f1;font-size:10px;line-height:1.45;font-weight:600;overflow-wrap:anywhere}
+.video-result-menu-wrap{position:relative;flex:0 0 auto}
+.video-result-menu-trigger{width:25px;height:25px;display:grid;place-items:center;border:1px solid rgba(148,163,184,.2);border-radius:6px;background:#ffffff08;color:#d6dbea;font-size:18px;line-height:1;cursor:pointer}
+.video-result-menu-trigger:hover{background:#9275ff20;border-color:#9275ff77}
+.video-result-menu{position:absolute;z-index:20;right:0;top:29px;min-width:132px;padding:5px;border:1px solid rgba(148,163,184,.22);border-radius:8px;background:#202838;box-shadow:0 12px 28px #0008}
+.video-result-menu button{display:block;width:100%;padding:8px 9px;border:0;border-radius:5px;background:transparent;color:#e3e8f2;text-align:left;font:inherit;font-size:10px;cursor:pointer;white-space:nowrap}
+.video-result-menu button:hover{background:#ffffff10}
+.video-result-menu button.danger{color:#ff9b9b}
+.video-result-menu button:disabled{opacity:.55;cursor:wait}
