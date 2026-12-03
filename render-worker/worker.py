@@ -114,6 +114,7 @@ def storage_upload(bucket, object_path, source):
                 "Tus-Resumable": "1.0.0",
                 "Upload-Offset": str(offset),
                 "Content-Type": "application/offset+octet-stream",
+                "x-upsert": "true",
             }
             response = HTTP.patch(
                 upload_url,
