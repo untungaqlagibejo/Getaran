@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { supabase } from "./supabaseClient";
 
 const navigation = [
   { label: "Ringkasan", icon: "⌂", active: true },
@@ -11,6 +12,35 @@ const navigation = [
 ];
 
 function App() {
+  const [databaseStatus, setDatabaseStatus] = useState("checking");
+
+  useEffect(() => {
+    let active = true;
+    async function checkConnection() {
+      if (!supabase) {
+        if (active) setDatabaseStatus("missing-config");
+        return;
+      }
+      try {
+        const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/health`, {
+          headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+        });
+        if (active) setDatabaseStatus(response.ok ? "connected" : "error");
+      } catch {
+        if (active) setDatabaseStatus("error");
+      }
+    }
+    checkConnection();
+    return () => { active = false; };
+  }, []);
+
+  const connectionLabel = {
+    checking: "Memeriksa koneksi...",
+    connected: "Supabase terhubung",
+    error: "Koneksi Supabase bermasalah",
+    "missing-config": "Konfigurasi Supabase belum terbaca",
+  }[databaseStatus];
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -100,6 +130,7 @@ function App() {
             </article>
           </div>
 
+          <div className="bottom-note"><div className="note-icon">⌁</div><div><strong>{connectionLabel}</strong><p>{databaseStatus === "connected" ? "Aplikasi berhasil menjangkau layanan Supabase." : databaseStatus === "checking" ? "Sedang menguji alamat dan kunci koneksi." : databaseStatus === "missing-config" ? "Periksa VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY di Cloudflare Pages." : "Periksa kembali variabel Cloudflare dan status layanan Supabase."}</p></div></div>
           <div className="bottom-note">
             <div className="note-icon">✦</div>
             <div><strong>Dibangun tahap demi tahap</strong><p>Fitur akan diaktifkan setelah fondasi dan koneksi database siap. Tidak ada fitur AI.</p></div>
