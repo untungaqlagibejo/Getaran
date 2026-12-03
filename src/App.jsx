@@ -350,11 +350,12 @@ function VideoStudio({ userId }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [editingId, setEditingId] = useState("");
+  const [previewUrls, setPreviewUrls] = useState({ music: "", background: "", thumbnail: "" });
 
   async function loadStudio() {
     setLoading(true); setError("");
     const [assetResult, projectResult] = await Promise.all([
-      supabase.from("gv_media_assets").select("id,name,asset_type").eq("user_id", userId).in("asset_type", ["music","background","thumbnail"]).order("created_at", { ascending: false }),
+      supabase.from("gv_media_assets").select("id,name,asset_type,storage_path").eq("user_id", userId).in("asset_type", ["music","background","thumbnail"]).order("created_at", { ascending: false }),
       supabase.from("gv_video_projects").select("id,title,quote_text,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,created_at").eq("user_id", userId).order("updated_at", { ascending: false })
     ]);
     if (assetResult.error) setError("Gagal memuat aset: " + assetResult.error.message);
@@ -371,6 +372,27 @@ function VideoStudio({ userId }) {
     setLoading(false);
   }
   useEffect(() => { loadStudio(); }, [userId]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSelectedPreviews() {
+      const selected = [
+        ["music", musicId, assets.music, "gv-music"],
+        ["background", backgroundId, assets.background, "gv-backgrounds"],
+        ["thumbnail", thumbnailId, assets.thumbnail, "gv-thumbnails"]
+      ];
+      const next = { music: "", background: "", thumbnail: "" };
+      await Promise.all(selected.map(async ([type, id, list, bucket]) => {
+        const item = list.find(asset => asset.id === id);
+        if (!item?.storage_path) return;
+        const { data, error: urlError } = await supabase.storage.from(bucket).createSignedUrl(item.storage_path, 60 * 60);
+        if (!urlError && data?.signedUrl) next[type] = data.signedUrl;
+      }));
+      if (active) setPreviewUrls(next);
+    }
+    loadSelectedPreviews();
+    return () => { active = false; };
+  }, [musicId, backgroundId, thumbnailId, assets]);
 
   function openProject(project) {
     setEditingId(project.id);
@@ -439,6 +461,12 @@ function VideoStudio({ userId }) {
       <aside className="studio-summary">
         <div className="studio-section-title"><span>PRATINJAU PENGATURAN</span><strong>Ringkasan proyek</strong></div>
         <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}><span>{ratio}</span><strong>{title.trim() || "Judul proyek"}</strong><p>{quote.trim() || "Teks kata-kata akan tampil di sini."}</p><small>PRATINJAU KONSEP</small></div></div>
+        <div className="studio-live-previews">
+          {backgroundId && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span>{previewUrls.background ? <video src={previewUrls.background} controls playsInline /> : <small>Memuat pratinjau video...</small>}</div>}
+          {musicId && <div className="studio-live-preview"><span>PRATINJAU MUSIK</span>{previewUrls.music ? <audio src={previewUrls.music} controls /> : <small>Memuat pratinjau musik...</small>}</div>}
+          {thumbnailId && <div className="studio-live-preview"><span>THUMBNAIL TERPILIH</span>{previewUrls.thumbnail ? <img src={previewUrls.thumbnail} alt="Thumbnail terpilih" /> : <small>Memuat thumbnail...</small>}</div>}
+          {!musicId && !backgroundId && !thumbnailId && <div className="studio-preview-empty">Pilih musik, video latar, atau thumbnail untuk melihat pratinjau aset di sini.</div>}
+        </div>
         <div className="studio-asset-summary"><div><span>♫ Musik</span><strong>{assetName(assets.music,musicId)}</strong></div><div><span>▧ Video latar</span><strong>{assetName(assets.background,backgroundId)}</strong></div><div><span>▤ Thumbnail</span><strong>{assetName(assets.thumbnail,thumbnailId)}</strong></div></div>
       </aside>
     </div>
