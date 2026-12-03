@@ -667,7 +667,7 @@ function VideoStudio({ userId, initialProject }) {
         {message && <div className="music-message success">{message}</div>}
         <button className="studio-render-button" type="submit" disabled={saving || rendering || !!uploadingAsset}>▶ BUAT VIDEO MP4</button>
         <div className="studio-render-panel">
-          {rendering && <div className="studio-render-track"><span style={{width:renderProgress+"%"}} /></div>}
+          {rendering && <div className="studio-render-track" role="progressbar" aria-label="Progres pembuatan video" aria-valuemin="0" aria-valuemax="100" aria-valuenow={renderProgress}><span className={renderProgress <= 1 ? "is-indeterminate" : ""} style={renderProgress > 1 ? {width:renderProgress+"%"} : undefined} /></div><small>{renderProgress <= 1 ? "Menyiapkan mesin render..." : renderProgress < 15 ? "Menyiapkan bahan video..." : renderProgress < 90 ? "Merender video..." : "Menyimpan hasil MP4..."}</small>}
           {renderedUrl && <div className="studio-render-result"><strong>Video MP4 selesai</strong><video src={renderedUrl} controls playsInline /><button className="studio-render-button" type="button" onClick={() => downloadMp4Direct(renderedUrl, projects.find(project => project.id === editingId)?.output_path?.split("/").pop() || (title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g,"-")+".mp4").catch(error => window.alert(error.message))}>Unduh MP4</button></div>}
           <small>Durasi mengikuti musik (40–60 detik). Video latar pendek diulang otomatis hingga musik selesai. Hasil akhir MP4 Full HD.</small>
         </div>
