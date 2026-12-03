@@ -457,27 +457,45 @@ function VideoStudio({ userId }) {
 
   async function createProject(event) {
     event.preventDefault();
-    setError(""); setMessage("");
+    setError(""); setMessage(""); setRenderedUrl(""); setRenderProgress(0);
     if (!title.trim()) { setError("Masukkan nama proyek terlebih dahulu."); return; }
+    if (!quote.trim()) { setError("Tuliskan kata-kata untuk video terlebih dahulu."); return; }
+    if (!musicId || !backgroundId) { setError("Unggah/pilih musik dan video latar terlebih dahulu."); return; }
+    if (uploadingAsset) { setError("Tunggu unggahan aset selesai."); return; }
     setSaving(true);
-    const values = {
-      title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
-      typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
-      music_asset_id: musicId || null, background_asset_id: backgroundId || null,
-      thumbnail_asset_id: thumbnailId || null,
-      project_settings: { editor_version: 1, canvas_ratio: ratio }
-    };
-    const query = editingId
-      ? supabase.from("gv_video_projects").update({ ...values, updated_at: new Date().toISOString() }).eq("id", editingId).eq("user_id", userId)
-      : supabase.from("gv_video_projects").insert({ ...values, user_id: userId, status: "draft" });
-    const { data, error: insertError } = await query.select("id,title,quote_text,category,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,typing_speed_ms,text_size,text_color,text_position,output_bucket,output_path,output_duration_seconds,render_error,created_at").single();
-    if (insertError) setError("Proyek gagal disimpan: " + insertError.message);
-    else {
-      setProjects(current => editingId ? current.map(item => item.id === data.id ? data : item) : [data, ...current]);
-      setEditingId(data.id);
-      setMessage(editingId ? "Perubahan draft berhasil disimpan." : "Draft tersimpan. Sekarang kamu bisa langsung membuat video.");
+    try {
+      const values = {
+        user_id: userId, title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
+        typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
+        music_asset_id: musicId, background_asset_id: backgroundId, thumbnail_asset_id: thumbnailId || null,
+        project_settings: { editor_version: 1, canvas_ratio: ratio }, status: "queued"
+      };
+      const { data: project, error: projectError } = await supabase.from("gv_video_projects")
+        .insert(values)
+        .select("id,title,quote_text,category,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,typing_speed_ms,text_size,text_color,text_position,output_bucket,output_path,output_duration_seconds,render_error,created_at")
+        .single();
+      if (projectError) throw projectError;
+      setEditingId(project.id);
+      const { data: job, error: jobError } = await supabase.from("gv_render_jobs").insert({
+        project_id: project.id, user_id: userId, status: "queued", progress: 0
+      }).select("id").single();
+      if (jobError) throw jobError;
+      const { error: dispatchError } = await supabase.functions.invoke("dispatch-render", {
+        body: { project_id: project.id, job_id: job.id }
+      });
+      if (dispatchError) {
+        await supabase.from("gv_render_jobs").update({ status: "failed", error_message: dispatchError.message }).eq("id", job.id);
+        throw new Error(dispatchError.message);
+      }
+      setProjects(current => [project, ...current]);
+      setRendering(true);
+      setRenderProgress(1);
+      setMessage("Proses pembuatan MP4 dimulai. Tunggu sampai video selesai.");
+    } catch (createError) {
+      setError(createError?.message || "Gagal memulai pembuatan video.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   }
 
   async function renderVideo() {
@@ -560,10 +578,10 @@ function VideoStudio({ userId }) {
 
   const assetName = (list,id) => list.find(item => item.id === id)?.name || "Belum dipilih";
   return <section className="content music-content studio-content">
-    <div className="music-heading"><div><div className="eyebrow">RUANG PRODUKSI</div><h1>Studio <em>Video.</em></h1><p>Buat draft video dan tentukan format serta aset yang akan digunakan.</p></div></div>
+    <div className="music-heading"><div><div className="eyebrow">RUANG PRODUKSI</div><h1>Studio <em>Video.</em></h1><p>Atur video, unggah aset, lalu langsung buat MP4.</p></div></div>
     <div className="studio-layout">
       <form className="studio-form" onSubmit={createProject}>
-        <div className="studio-section-title"><span>01 / PENGATURAN PROYEK</span><strong>{editingId ? "Edit draft proyek" : "Buat proyek baru"}</strong></div>
+        <div className="studio-section-title"><span>01 / PENGATURAN VIDEO</span><strong>Siapkan video baru</strong></div>
         <label className="studio-label">Kategori<select value={category} onChange={e=>setCategory(e.target.value)}><option>Kehidupan</option><option>Renungan</option><option>Motivasi</option></select></label>
         <label className="studio-label">Nama proyek<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Contoh: Semangat menjalani hari" maxLength={120} required /></label>
         <label className="studio-label">Teks / kata-kata<textarea value={quote} onChange={e=>setQuote(e.target.value)} placeholder="Tuliskan kata-kata yang akan ditampilkan dalam video..." rows={5} maxLength={3000} /></label>
@@ -586,14 +604,13 @@ function VideoStudio({ userId }) {
         {uploadingAsset && <div className="music-message success">Mengunggah {uploadingAsset}...</div>}
         {error && <div className="music-message error">{error}</div>}
         {message && <div className="music-message success">{message}</div>}
-        <button className="studio-save" type="submit" disabled={saving}>{saving ? "Menyimpan..." : editingId ? "Simpan Perubahan" : "＋ Simpan Draft Proyek"}</button>{editingId && <button className="studio-cancel" type="button" onClick={resetEditor} disabled={saving}>Batal edit</button>}
-        {editingId && <div className="studio-render-panel">
-          <button className="studio-render-button" type="button" onClick={renderVideo} disabled={rendering || saving}>{rendering ? "Membuat video MP4... "+renderProgress+"%" : "▶ BUAT VIDEO MP4"}</button>
+        <button className="studio-render-button" type="submit" disabled={saving || rendering || !!uploadingAsset}>{saving ? "Menyiapkan..." : rendering ? "Membuat video MP4... " + renderProgress + "%" : "▶ BUAT VIDEO MP4"}</button>
+        <div className="studio-render-panel">
           {rendering && <div className="studio-render-track"><span style={{width:renderProgress+"%"}} /></div>}
           {renderedUrl && <div className="studio-render-result"><strong>Video MP4 selesai</strong><video src={renderedUrl} controls playsInline /><a className="studio-render-button" href={renderedUrl} download={(title || "getaran-video").toLowerCase().replace(/[^a-z0-9]+/g,"-")+".mp4"}>Unduh MP4</a></div>}
           <small>Durasi mengikuti musik (40–60 detik). Video latar pendek diulang otomatis hingga musik selesai. Hasil akhir MP4 Full HD.</small>
-        </div>}
-        <p className="studio-footnote">Draft disimpan di Supabase. Pembuatan dan ekspor file video akan menjadi tahap editor berikutnya.</p>
+        </div>
+        <p className="studio-footnote">Video akan langsung diproses dan otomatis tersimpan di menu Hasil Video setelah selesai.</p>
       </form>
       <aside className="studio-summary">
         <div className="studio-section-title"><span>PRATINJAU PENGATURAN</span><strong>Ringkasan proyek</strong></div>
@@ -607,11 +624,7 @@ function VideoStudio({ userId }) {
         <div className="studio-asset-summary"><div><span>♫ Musik</span><strong>{assetName(assets.music,musicId)}</strong></div><div><span>▧ Video latar</span><strong>{assetName(assets.background,backgroundId)}</strong></div><div><span>▤ Thumbnail</span><strong>{assetName(assets.thumbnail,thumbnailId)}</strong></div></div>
       </aside>
     </div>
-    <div className="studio-projects">
-      <div className="studio-section-title"><span>WORKSPACE</span><strong>Proyek tersimpan <small>{projects.length}</small></strong></div>
-      {loading ? <div className="music-empty">Memuat proyek...</div> : projects.length === 0 ? <div className="music-empty"><strong>Belum ada proyek video</strong><p>Buat draft pertama dari formulir di atas.</p></div> :
-        <div className="project-list">{projects.map(project=><article className="project-row" key={project.id}><div className="project-ratio">{project.aspect_ratio}</div><div className="project-info"><strong>{project.title}</strong><span>{project.quote_text || "Belum ada teks"} · {new Date(project.created_at).toLocaleDateString("id-ID")}</span></div><span className="project-status">{project.status.toUpperCase()}</span><button className="project-edit" type="button" onClick={()=>openProject(project)}>Buka & Edit</button></article>)}</div>}
-    </div>
+
   </section>;
 }
 
