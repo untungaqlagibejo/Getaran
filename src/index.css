@@ -267,3 +267,7 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 /* Logo GETARAN VIRTUAL pada area identitas aplikasi */
 .brand-logo { display:block; width: clamp(112px, 14vw, 168px); max-height: 64px; object-fit: contain; object-position: left center; }
 .login-brand .brand-logo { width: 190px; max-height: 82px; object-position: center; }
+
+.video-result-menu-item{display:block;width:100%;padding:8px 9px;border:0;border-radius:5px;background:transparent;color:#e3e8f2;text-align:left;font:inherit;font-size:10px;cursor:pointer;white-space:nowrap}
+.video-result-menu-item:hover{background:#ffffff10}
+.video-result-file-input{display:none}
