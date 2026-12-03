@@ -189,3 +189,12 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .studio-live-preview img{display:block;width:100%;max-height:190px;object-fit:contain;background:#080a10;border-radius:6px}
 .studio-live-preview small,.studio-preview-empty{font-size:9px;line-height:1.6;color:#8791a5}
 .studio-preview-empty{padding:14px;border:1px dashed #3a4052;border-radius:9px;text-align:center}
+
+
+/* Studio video render */
+.studio-render-panel{margin-top:18px;padding:16px;border:1px solid rgba(159,132,255,.28);border-radius:14px;background:rgba(124,92,220,.07)}
+.studio-render-button{width:100%;border:0;border-radius:10px;padding:14px 16px;background:#9475ef;color:#fff;font-weight:750;cursor:pointer}
+.studio-render-button:disabled{opacity:.55;cursor:not-allowed}
+.studio-render-panel>small{display:block;margin-top:10px;color:var(--muted,#9b9bad);line-height:1.5}
+.studio-render-track{height:7px;border-radius:20px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:13px}
+.studio-render-track span{display:block;height:100%;background:#a78bfa;transition:width .2s}
