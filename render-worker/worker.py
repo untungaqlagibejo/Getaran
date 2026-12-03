@@ -360,8 +360,100 @@ def analyze_music_beat_boundaries(music_path, duration, words):
         return boundaries
 
 
-def make_karaoke_sequence(text, duration, folder, music_path):
-    """Render two-line karaoke with word changes timed to detected music beats."""
+def transcribe_music_words(music_path, duration):
+    """Extract sung lyrics from the music file with word-level timestamps."""
+    from faster_whisper import WhisperModel
+
+    model_name = os.getenv("WHISPER_MODEL", "small")
+    cache_dir = os.getenv("WHISPER_CACHE_DIR")
+    print(f"[LYRICS] Loading multilingual Whisper model: {model_name}", flush=True)
+    model = WhisperModel(
+        model_name,
+        device="cpu",
+        compute_type="int8",
+        cpu_threads=max(1, min(8, os.cpu_count() or 2)),
+        download_root=cache_dir,
+    )
+    segments, info = model.transcribe(
+        str(music_path),
+        beam_size=5,
+        word_timestamps=True,
+        condition_on_previous_text=False,
+        vad_filter=False,
+    )
+
+    words = []
+    for segment in segments:
+        for item in (segment.words or []):
+            token = (item.word or "").strip()
+            if not token:
+                continue
+            start = max(0.0, min(float(item.start), float(duration)))
+            end = max(start, min(float(item.end), float(duration)))
+            if end <= start:
+                continue
+            words.append({"text": token, "start": start, "end": end})
+
+    if not words:
+        raise RuntimeError(
+            "Lirik tidak berhasil dikenali dari MP3. Pastikan musik memiliki vokal "
+            "yang jelas; subtitle tidak akan diganti dengan teks utama."
+        )
+    print(
+        f"[LYRICS] Transcription OK: language={info.language} "
+        f"probability={info.language_probability:.2f} words={len(words)}",
+        flush=True,
+    )
+    return words
+
+
+def draw_main_quote(image, quote, project):
+    """Keep the user's entered quote as a separate, static main-text layer."""
+    font_size = max(42, min(96, int(project.get("text_size") or 72)))
+    color = project.get("text_color") or "cyan"
+    fill = {
+        "cyan": (76, 225, 240, 255),
+        "white": (255, 255, 255, 255),
+        "gold": (255, 190, 35, 255),
+    }.get(color, (76, 225, 240, 255))
+    text_y = {"upper": 0.34, "center": 0.55, "lower": 0.62}.get(
+        project.get("text_position") or "center", 0.55
+    )
+    painter = ImageDraw.Draw(image)
+    max_width = int(WIDTH * 0.90)
+    while font_size > 34:
+        font = ImageFont.truetype(FONT_PATH, font_size)
+        lines = wrap_text(quote, font, max_width, painter)
+        line_height = int(font_size * 1.32)
+        if len(lines) <= 9 and len(lines) * line_height <= int(HEIGHT * 0.40):
+            break
+        font_size -= 2
+    font = ImageFont.truetype(FONT_PATH, font_size)
+    lines = wrap_text(quote, font, max_width, painter)
+    line_height = int(font_size * 1.32)
+    total_height = len(lines) * line_height
+    y = int(HEIGHT * text_y - total_height / 2)
+    for line in lines:
+        bounds = painter.textbbox((0, 0), line, font=font)
+        x = (WIDTH - (bounds[2] - bounds[0])) // 2
+        painter.text(
+            (x + 4, y + 6), line, font=font, fill=(0, 0, 0, 190),
+            stroke_width=13, stroke_fill=(0, 0, 0, 170)
+        )
+        painter.text(
+            (x, y), line, font=font, fill=fill,
+            stroke_width=10, stroke_fill=(4, 22, 31, 255)
+        )
+        painter.text(
+            (x, y), line, font=font, fill=fill,
+            stroke_width=2, stroke_fill=(16, 89, 111, 255)
+        )
+        y += line_height
+
+
+def make_karaoke_sequence(duration, folder, music_path, quote, project):
+    """Render two-line lyrics from MP3 transcription, highlighted at spoken-word times."""
+    words = transcribe_music_words(music_path, duration)
     font_size = max(38, min(68, int(HEIGHT * 0.035)))
     probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(probe)
@@ -369,21 +461,18 @@ def make_karaoke_sequence(text, duration, folder, music_path):
 
     while font_size > 30:
         font = ImageFont.truetype(FONT_PATH, font_size)
-        if max((draw.textbbox((0, 0), word, font=font)[2] for word in text.split()), default=0) <= max_width:
+        if max((draw.textbbox((0, 0), item["text"], font=font)[2] for item in words), default=0) <= max_width:
             break
         font_size -= 2
     font = ImageFont.truetype(FONT_PATH, font_size)
 
-    lines = split_into_lines(text, font, max_width, draw) or [[]]
-    total_weight = sum(max(1, len(word)) for line in lines for word in line) or 1
-    all_words = [word for line in lines for word in line]
-    beat_boundaries = analyze_music_beat_boundaries(music_path, duration, all_words)
-
+    lines = split_into_lines(" ".join(item["text"] for item in words), font, max_width, draw) or [[]]
+    line_word_counts = [len(line) for line in lines]
     line_height = int(font_size * 1.45)
     panel_width = int(WIDTH * 0.92)
     panel_height = int(line_height * 2 + font_size * 0.85)
     panel_x = (WIDTH - panel_width) // 2
-    panel_y = int(HEIGHT * 0.72) - panel_height // 2
+    panel_y = int(HEIGHT * 0.78) - panel_height // 2
     panel_y = max(12, min(HEIGHT - panel_height - 125, panel_y))
     line_ys = [
         panel_y + int(font_size * 0.35),
@@ -392,9 +481,8 @@ def make_karaoke_sequence(text, duration, folder, music_path):
 
     listing_path = folder / "karaoke_two_lines.txt"
     frame_number = 0
+    global_word_offset = 0
     with open(listing_path, "w", encoding="utf-8") as listing:
-        # The active line alternates between row 1 and row 2. As it moves down,
-        # the row above is replaced by the next upcoming line; then the reverse.
         for active_line_index, active_words in enumerate(lines):
             if active_line_index % 2 == 0:
                 visible_lines = [
@@ -409,10 +497,9 @@ def make_karaoke_sequence(text, duration, folder, music_path):
                 ]
                 active_row = 1
 
-            global_word_offset = sum(len(line) for line in lines[:active_line_index])
-
-            for active_word_index, active_word in enumerate(active_words):
+            for active_word_index, _active_word in enumerate(active_words):
                 image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+                draw_main_quote(image, quote, project)
                 painter = ImageDraw.Draw(image)
                 painter.rounded_rectangle(
                     (panel_x, panel_y, panel_x + panel_width, panel_y + panel_height),
@@ -448,14 +535,25 @@ def make_karaoke_sequence(text, duration, folder, music_path):
                 draw_channel_logo(image)
                 image_path = folder / f"karaoke_{frame_number:04d}.png"
                 image.save(image_path, format="PNG", optimize=False, compress_level=1)
-                listing.write(f"file '{image_path.as_posix()}'\n")
+                listing.write(f"file '{image_path.as_posix()}'\\n")
+
                 word_position = global_word_offset + active_word_index
-                frame_duration = beat_boundaries[word_position + 1] - beat_boundaries[word_position]
-                listing.write(f"duration {frame_duration:.6f}\n")
+                current_start = words[word_position]["start"]
+                if word_position + 1 < len(words):
+                    next_start = words[word_position + 1]["start"]
+                    frame_duration = max(0.06, next_start - current_start)
+                else:
+                    frame_duration = max(0.06, duration - current_start)
+                listing.write(f"duration {frame_duration:.6f}\\n")
                 frame_number += 1
+            global_word_offset += line_word_counts[active_line_index]
 
         last_path = folder / f"karaoke_{frame_number - 1:04d}.png"
-        listing.write(f"file '{last_path.as_posix()}'\n")
+        listing.write(f"file '{last_path.as_posix()}'\\n")
+    print(
+        f"[KARAOKE] Two-line lyric captions generated from MP3: {len(words)} words",
+        flush=True,
+    )
     return listing_path
 
 
@@ -475,7 +573,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
     crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
     step = clip_duration - crossfade
     segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
-    karaoke_list = make_karaoke_sequence(quote, duration, workdir, music_path)
+    karaoke_list = make_karaoke_sequence(duration, workdir, music_path, quote, project)
 
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     for _ in range(segments):
