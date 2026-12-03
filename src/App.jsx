@@ -428,9 +428,9 @@ function VideoStudio({ userId }) {
     event.target.value = "";
     if (!file) return;
     const config = {
-      music: { bucket: "gv-music", accept: file.type.startsWith("audio/") || /\\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name), max: 50 * 1024 * 1024, label: "musik", idSetter: setMusicId },
-      background: { bucket: "gv-backgrounds", accept: file.type.startsWith("video/") || /\\.(mp4|webm|mov|m4v)$/i.test(file.name), max: 500 * 1024 * 1024, label: "video latar", idSetter: setBackgroundId },
-      thumbnail: { bucket: "gv-thumbnails", accept: ["image/jpeg","image/png","image/webp"].includes(file.type) || /\\.(jpe?g|png|webp)$/i.test(file.name), max: 10 * 1024 * 1024, label: "thumbnail", idSetter: setThumbnailId }
+      music: { bucket: "gv-music", accept: file.type.startsWith("audio/") || /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name), max: 50 * 1024 * 1024, label: "musik", idSetter: setMusicId },
+      background: { bucket: "gv-backgrounds", accept: file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v)$/i.test(file.name), max: 500 * 1024 * 1024, label: "video latar", idSetter: setBackgroundId },
+      thumbnail: { bucket: "gv-thumbnails", accept: ["image/jpeg","image/png","image/webp"].includes(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name), max: 10 * 1024 * 1024, label: "thumbnail", idSetter: setThumbnailId }
     }[type];
     if (!config.accept) { setError("Format file " + config.label + " tidak didukung."); return; }
     if (file.size > config.max) { setError("Ukuran file " + config.label + " melebihi batas."); return; }
