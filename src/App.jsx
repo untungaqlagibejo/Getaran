@@ -4,9 +4,6 @@ import { supabase } from "./supabaseClient";
 const navigation = [
   { label: "Ringkasan", icon: "⌂" },
   { label: "Studio Video", icon: "▣" },
-  { label: "Koleksi Musik", icon: "♫" },
-  { label: "Video Latar", icon: "▧" },
-  { label: "Thumbnail", icon: "▤" },
   { label: "Publikasi", icon: "↗" },
   { label: "Pengaturan", icon: "⚙" },
 ];
@@ -359,6 +356,7 @@ function VideoStudio({ userId }) {
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState(0);
   const [renderedUrl, setRenderedUrl] = useState("");
+  const [uploadingAsset, setUploadingAsset] = useState("");
 
   async function loadStudio() {
     setLoading(true); setError("");
@@ -423,6 +421,37 @@ function VideoStudio({ userId }) {
     setEditingId(""); setTitle(""); setQuote(""); setCategory("Kehidupan"); setTypingSpeed(55); setTextSize(72); setTextColor("cyan"); setTextPosition("center"); setRatio("9:16");
     setMusicId(""); setBackgroundId(""); setThumbnailId("");
     setError(""); setMessage("Form siap untuk proyek baru.");
+  }
+
+  async function uploadProductionAsset(type, event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const config = {
+      music: { bucket: "gv-music", accept: file.type.startsWith("audio/") || /\\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name), max: 50 * 1024 * 1024, label: "musik", idSetter: setMusicId },
+      background: { bucket: "gv-backgrounds", accept: file.type.startsWith("video/") || /\\.(mp4|webm|mov|m4v)$/i.test(file.name), max: 500 * 1024 * 1024, label: "video latar", idSetter: setBackgroundId },
+      thumbnail: { bucket: "gv-thumbnails", accept: ["image/jpeg","image/png","image/webp"].includes(file.type) || /\\.(jpe?g|png|webp)$/i.test(file.name), max: 10 * 1024 * 1024, label: "thumbnail", idSetter: setThumbnailId }
+    }[type];
+    if (!config.accept) { setError("Format file " + config.label + " tidak didukung."); return; }
+    if (file.size > config.max) { setError("Ukuran file " + config.label + " melebihi batas."); return; }
+    setError(""); setMessage(""); setUploadingAsset(type);
+    const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || type;
+    const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+    const { error: storageError } = await supabase.storage.from(config.bucket).upload(path, file, { contentType: file.type || undefined, upsert: false });
+    if (storageError) { setError("Gagal mengunggah " + config.label + ": " + storageError.message); setUploadingAsset(""); return; }
+    const { data, error: insertError } = await supabase.from("gv_media_assets").insert({
+      user_id: userId, asset_type: type, name: file.name, storage_path: path,
+      mime_type: file.type || null, size_bytes: file.size, metadata: { original_name: file.name }
+    }).select("id,name,asset_type,storage_path").single();
+    if (insertError) {
+      await supabase.storage.from(config.bucket).remove([path]);
+      setError("File gagal dicatat: " + insertError.message);
+    } else {
+      setAssets(current => ({ ...current, [type]: [data, ...current[type]] }));
+      config.idSetter(data.id);
+      setMessage(file.name + " berhasil ditambahkan untuk produksi ini.");
+    }
+    setUploadingAsset("");
   }
 
   async function createProject(event) {
@@ -549,10 +578,11 @@ function VideoStudio({ userId }) {
           <label>Warna teks<select value={textColor} onChange={e=>setTextColor(e.target.value)}><option value="cyan">Biru toska</option><option value="white">Putih</option><option value="gold">Emas</option></select></label>
           <label>Posisi teks<select value={textPosition} onChange={e=>setTextPosition(e.target.value)}><option value="upper">Atas</option><option value="center">Tengah</option><option value="lower">Bawah</option></select></label>
         </div>
-        <div className="studio-section-title"><span>04 / PILIH ASET</span><strong>Tambahkan koleksi milikmu</strong></div>
-        <label className="studio-label">Musik latar<select value={musicId} onChange={e=>setMusicId(e.target.value)}><option value="">Tanpa musik / pilih nanti</option>{assets.music.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <label className="studio-label">Video latar<select value={backgroundId} onChange={e=>setBackgroundId(e.target.value)}><option value="">Tanpa video latar / pilih nanti</option>{assets.background.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <label className="studio-label">Thumbnail<select value={thumbnailId} onChange={e=>setThumbnailId(e.target.value)}><option value="">Belum memilih thumbnail</option>{assets.thumbnail.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <div className="studio-section-title"><span>04 / TAMBAHKAN ASET</span><strong>Unggah saat akan produksi</strong></div>
+        <label className="studio-label">Musik latar<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" disabled={!!uploadingAsset} onChange={e=>uploadProductionAsset("music",e)} /><small>{assetName(assets.music,musicId)} · Maks. 50 MB · MP3/WAV/M4A/AAC/OGG/FLAC</small></label>
+        <label className="studio-label">Video latar<input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" disabled={!!uploadingAsset} onChange={e=>uploadProductionAsset("background",e)} /><small>{assetName(assets.background,backgroundId)} · Maks. 500 MB · MP4/WEBM/MOV/M4V</small></label>
+        <label className="studio-label">Thumbnail manual<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={!!uploadingAsset} onChange={e=>uploadProductionAsset("thumbnail",e)} /><small>{assetName(assets.thumbnail,thumbnailId)} · Maks. 10 MB · JPG/PNG/WEBP</small></label>
+        {uploadingAsset && <div className="music-message success">Mengunggah {uploadingAsset}...</div>}
         {error && <div className="music-message error">{error}</div>}
         {message && <div className="music-message success">{message}</div>}
         <button className="studio-save" type="submit" disabled={saving}>{saving ? "Menyimpan..." : editingId ? "Simpan Perubahan" : "＋ Simpan Draft Proyek"}</button>{editingId && <button className="studio-cancel" type="button" onClick={resetEditor} disabled={saving}>Batal edit</button>}
@@ -620,13 +650,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={activePage===item.label ? "nav-item active" : "nav-item"} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Koleksi Musik" && item.label!=="Video Latar" && item.label!=="Thumbnail" && item.label!=="Studio Video" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Studio Video" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Studio Video" ? <VideoStudio userId={user.id}/> : activePage==="Koleksi Musik" ? <MusicLibrary userId={user.id}/> : activePage==="Video Latar" ? <BackgroundLibrary userId={user.id}/> : activePage==="Thumbnail" ? <ThumbnailLibrary userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Studio Video" ? <VideoStudio userId={user.id}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
