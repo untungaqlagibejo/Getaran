@@ -626,7 +626,7 @@ function VideoResults({ userId }) {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError("");
     const { data, error: queryError } = await supabase.from("gv_video_projects")
-      .select("id,title,quote_text,aspect_ratio,output_bucket,output_path,output_duration_seconds,created_at,updated_at")
+      .select("id,title,quote_text,category,aspect_ratio,output_bucket,output_path,output_duration_seconds,created_at,updated_at")
       .eq("user_id", userId).eq("status", "completed").not("output_path", "is", null)
       .order("updated_at", { ascending: false });
     if (queryError) {
@@ -679,6 +679,7 @@ function VideoResults({ userId }) {
         </div>
         <div className="video-result-details">
           <div className="video-result-topline"><span>VIDEO {String(index + 1).padStart(2, "0")}</span><span>{video.aspect_ratio}</span></div>
+          <div className="video-result-category">{video.category || "Tanpa kategori"}</div>
           <strong title={video.title}>{video.title || "Video tanpa judul"}</strong>
           <p>{(video.quote_text || "").slice(0, 150)}{(video.quote_text || "").length > 150 ? "…" : ""}</p>
           <div className="video-result-meta">{formatDuration(video.output_duration_seconds)} · {new Date(video.updated_at || video.created_at).toLocaleString("id-ID")}</div>
