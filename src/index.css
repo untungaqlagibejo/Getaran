@@ -102,3 +102,18 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .audio-preview{display:none}
 .music-hint{margin-top:20px;color:#778297;font-size:9px;line-height:1.7}
 @media(max-width:760px){.music-heading{align-items:flex-start;flex-direction:column}.music-stats{gap:7px}.music-stats>div{padding:13px 10px}.music-stats strong{font-size:16px}.track-row{gap:8px}.preview-button span{display:none}.music-toolbar input{width:48%}}
+
+
+.background-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+.background-card{overflow:hidden;border:1px solid #2c3343;background:#191f2c;border-radius:11px;min-width:0}
+.background-preview{height:132px;background:linear-gradient(135deg,#24243a,#182c39 55%,#242b40);display:flex;align-items:center;justify-content:center;position:relative;color:#a99aff;font-size:30px}
+.background-preview:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,#a18be91a,transparent 65%)}
+.background-preview span{position:absolute;bottom:12px;left:14px;font-size:8px;letter-spacing:1.6px;color:#a6afc0}
+.background-index{position:absolute;top:12px;left:14px;font:700 10px Manrope;color:#aab3c4}
+.background-details{padding:14px}
+.background-details>strong,.background-details>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.background-details>strong{font-size:11px;color:#e3e6ee}
+.background-details>span{font-size:9px;color:#828ca0;margin-top:6px}
+.background-actions{display:flex;justify-content:space-between;gap:8px;margin-top:13px}
+.background-player{display:block;width:min(100%,720px);max-height:420px;margin:20px auto 0;border:1px solid #394153;border-radius:10px;background:#080a10}
+@media(max-width:760px){.background-grid{grid-template-columns:1fr}.background-preview{height:160px}}
