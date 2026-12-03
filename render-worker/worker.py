@@ -487,7 +487,7 @@ def project_video_filename(project, existing_paths):
     candidate = f"{base}.mp4"
     suffix = 1
     while candidate in used:
-        candidate = f"{base}{suffix:02d}.mp4"
+        candidate = f"{base}-{suffix:02d}.mp4"
         suffix += 1
     return candidate
 
