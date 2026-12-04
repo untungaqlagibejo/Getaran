@@ -257,7 +257,7 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
                 y += line_height
             draw_channel_logo(image)
             image_path = folder / f"stage_{count:04d}.png"
-            image.save(image_path, format="PNG", optimize=False, compress_level=1)
+            image.save(image_path, format="PNG", optimize=False, compress_level=6 if duration > 300 else 1)
             listing.write(f"file '{image_path.as_posix()}'\n")
             if count < chars_per_stage:
                 listing.write(f"duration {stage_duration:.6f}\n")
@@ -560,8 +560,20 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project):
 def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id):
     duration = probe_duration(music_path)
     clip_duration = probe_duration(background_path)
-    if not 40 <= duration <= 60:
-        raise RuntimeError(f"Durasi musik {duration:.1f} detik di luar rentang 40–60 detik.")
+    aspect_ratio = project.get("aspect_ratio", "9:16")
+    if aspect_ratio == "16:9":
+        if duration > 60 * 60:
+            raise RuntimeError(
+                f"Durasi musik {duration / 60:.1f} menit melewati batas maksimal 60 menit untuk video 16:9."
+            )
+    elif aspect_ratio == "9:16":
+        if not 40 <= duration <= 60:
+            raise RuntimeError(
+                f"Durasi musik {duration:.1f} detik di luar rentang 40–60 detik untuk video 9:16."
+            )
+    else:
+        raise RuntimeError(f"Rasio video tidak didukung: {aspect_ratio}. Pilih 9:16 atau 16:9.")
+
     if not 7.0 <= clip_duration <= 10.0:
         raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 7–10 detik.")
 
@@ -569,51 +581,72 @@ def render_video(project, music_asset, background_asset, music_path, background_
     if not quote:
         raise RuntimeError("Teks kutipan kosong.")
 
-    # Blend each repeated background clip with the next one to hide the loop seam.
-    crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
-    step = clip_duration - crossfade
-    segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
     karaoke_list = make_karaoke_sequence(duration, workdir, music_path, quote, project)
-
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
-    for _ in range(segments):
-        command += ["-i", background_path]
-    music_index = segments
-    overlay_index = segments + 1
-    command += ["-i", music_path, "-f", "concat", "-safe", "0", "-i", str(karaoke_list)]
-
     filters = []
-    for index in range(segments):
+
+    # For long landscape videos, loop a single background input instead of
+    # creating hundreds of FFmpeg inputs and a massive xfade filter graph.
+    # Short videos retain the existing 0.6-second crossfade treatment.
+    use_stream_loop = aspect_ratio == "16:9" and duration > 300
+    if use_stream_loop:
+        command += ["-stream_loop", "-1", "-i", background_path]
+        music_index = 1
+        overlay_index = 2
         filters.append(
-            f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS,"
+            f"[0:v]settb=AVTB,setpts=PTS-STARTPTS,"
             f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
-            f"crop={WIDTH}:{HEIGHT},fps={FPS},format=yuv420p[v{index}]"
+            f"crop={WIDTH}:{HEIGHT},fps={FPS},format=yuv420p,"
+            f"trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]"
         )
-    previous = "v0"
-    for index in range(1, segments):
-        output_label = f"x{index}"
-        offset = index * step
+    else:
+        crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
+        step = clip_duration - crossfade
+        segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
+        for _ in range(segments):
+            command += ["-i", background_path]
+        music_index = segments
+        overlay_index = segments + 1
+        for index in range(segments):
+            filters.append(
+                f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS,"
+                f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
+                f"crop={WIDTH}:{HEIGHT},fps={FPS},format=yuv420p[v{index}]"
+            )
+        previous = "v0"
+        for index in range(1, segments):
+            output_label = f"x{index}"
+            offset = index * step
+            filters.append(
+                f"[{previous}][v{index}]xfade=transition=fade:duration={crossfade:.4f}:offset={offset:.4f}[{output_label}]"
+            )
+            previous = output_label
         filters.append(
-            f"[{previous}][v{index}]xfade=transition=fade:duration={crossfade:.4f}:offset={offset:.4f}[{output_label}]"
+            f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]"
         )
-        previous = output_label
-    filters.append(f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]")
+
+    command += ["-i", music_path, "-f", "concat", "-safe", "0", "-i", str(karaoke_list)]
     filters.append(
         f"[{overlay_index}:v]fps={FPS},format=rgba,"
         f"tpad=stop_mode=clone:stop_duration={duration:.3f}[karaoke]"
     )
     filters.append("[background][karaoke]overlay=shortest=0:format=auto,format=yuv420p[vout]")
 
+    # Keep one-hour 16:9 output below the current 500 MiB Storage bucket cap.
+    # 850 kbps video + 96 kbps audio is approximately 426 MB per hour.
+    if aspect_ratio == "16:9" and duration > 300:
+        video_rate, max_rate, buffer_size, audio_rate = "850k", "1000k", "2000k", "96k"
+    else:
+        video_rate, max_rate, buffer_size, audio_rate = "2000k", "2400k", "4800k", "192k"
+
     command += [
         "-filter_complex", ";".join(filters),
         "-map", "[vout]", "-map", f"{music_index}:a:0",
         "-t", f"{duration:.3f}",
-        # Keep output comfortably below the current Supabase upload ceiling.
-        # 2 Mbps video + 192 kbps audio is about 16.5 MB for a 60-second Short.
         "-c:v", "libx264", "-preset", "veryfast",
-        "-b:v", "2000k", "-maxrate", "2400k", "-bufsize", "4800k",
+        "-b:v", video_rate, "-maxrate", max_rate, "-bufsize", buffer_size,
         "-pix_fmt", "yuv420p", "-r", str(FPS),
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+        "-c:a", "aac", "-b:a", audio_rate, "-movflags", "+faststart",
         output_path,
     ]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
@@ -630,12 +663,15 @@ def render_video(project, music_asset, background_asset, music_path, background_
             except (ValueError, ZeroDivisionError):
                 pass
     stderr = process.stderr.read()
-    return_code = process.wait(timeout=1800)
+    try:
+        return_code = process.wait(timeout=5 * 60 * 60)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise RuntimeError("Proses FFmpeg melewati batas waktu 5 jam.")
     if return_code != 0:
         raise RuntimeError(f"FFmpeg gagal (kode {return_code}): {stderr[-2500:]}")
     return duration
-
-
 
 def project_video_filename(project, existing_paths):
     """Use exactly two title words; add 01, 02, ... when the name is already used."""
