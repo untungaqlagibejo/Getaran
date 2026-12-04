@@ -1005,6 +1005,7 @@ function KataBijakBerkas({ userId }) {
   const [activeRenderId, setActiveRenderId] = useState("");
   const activeRenderLock = useRef(false);
   const [renderStates, setRenderStates] = useState({});
+  const [uploadingRowAsset, setUploadingRowAsset] = useState("");
   const [voiceReady, setVoiceReady] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -1236,6 +1237,66 @@ function KataBijakBerkas({ userId }) {
 
   const assetName = (kind, id) => assets[kind].find(item => item.id === id)?.name || "—";
 
+  async function uploadAssetForRow(project, kind, event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const isBackground = kind === "background";
+    const valid = isBackground
+      ? (file.type.startsWith("video/") || /\\.(mp4|webm|mov|m4v)$/i.test(file.name))
+      : (file.type.startsWith("audio/") || /\\.(mp3|wav|m4a|aac|ogg)$/i.test(file.name));
+    if (!valid) {
+      setError(isBackground ? "Pilih video MP4, WEBM, MOV, atau M4V." : "Pilih audio MP3, WAV, M4A, AAC, atau OGG.");
+      return;
+    }
+    if (isBackground && file.size > 500 * 1024 * 1024) {
+      setError("Ukuran video latar maksimal 500 MB.");
+      return;
+    }
+    const field = isBackground ? "background_asset_id" : "music_asset_id";
+    const bucket = isBackground ? "gv-backgrounds" : "gv-music";
+    const key = project.id + ":" + kind;
+    setError("");
+    setMessage("");
+    setUploadingRowAsset(key);
+    let path = "";
+    let assetId = "";
+    try {
+      const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || (isBackground ? "video" : "musik");
+      path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const { error: uploadError } = await supabase.storage.from(bucket).upload(path, file, {
+        contentType: file.type || (isBackground ? "video/mp4" : "audio/mpeg"),
+        upsert: false
+      });
+      if (uploadError) throw uploadError;
+      const { data: asset, error: assetError } = await supabase.from("gv_media_assets").insert({
+        user_id: userId,
+        asset_type: kind,
+        name: file.name,
+        storage_path: path,
+        mime_type: file.type || null,
+        size_bytes: file.size,
+        metadata: { original_name: file.name }
+      }).select("id,name,asset_type,storage_path").single();
+      if (assetError) throw assetError;
+      assetId = asset.id;
+      const { error: projectError } = await supabase.from("gv_video_projects")
+        .update({ [field]: assetId })
+        .eq("id", project.id)
+        .eq("user_id", userId);
+      if (projectError) throw projectError;
+      setAssets(current => ({ ...current, [kind]: [asset, ...current[kind]] }));
+      setDrafts(current => current.map(item => item.id === project.id ? { ...item, [field]: assetId } : item));
+      setMessage((isBackground ? "Video latar" : "Musik latar") + " berhasil diunggah untuk berkas nomor " + (drafts.findIndex(item => item.id === project.id) + 1) + ".");
+    } catch (uploadError) {
+      if (assetId) await supabase.from("gv_media_assets").delete().eq("id", assetId).eq("user_id", userId);
+      if (path) await supabase.storage.from(bucket).remove([path]);
+      setError(uploadError?.message || "Gagal mengunggah aset.");
+    } finally {
+      setUploadingRowAsset("");
+    }
+  }
+
   return <section className="content music-content kata-bijak-content berkas-content">
     <div className="music-heading">
       <div><div className="eyebrow">PERSIAPAN PRODUKSI</div><h1>Buat <em>Berkas.</em></h1>
@@ -1285,8 +1346,8 @@ function KataBijakBerkas({ userId }) {
           <td data-label="No">{index + 1}</td>
           <td data-label="Judul"><strong>{project.title}</strong></td>
           <td data-label="Kata Bijak"><span className="berkas-quote">{project.quote_text}</span></td>
-          <td data-label="Video Latar">{assetName("background", project.background_asset_id)}</td>
-          <td data-label="Musik Latar">{assetName("music", project.music_asset_id)}</td>
+          <td data-label="Video Latar"><div className="berkas-row-upload-cell"><span className="berkas-row-asset-name">{assetName("background", project.background_asset_id)}</span><label style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,padding:"7px 10px",border:"1px solid var(--line, #ddd)",borderRadius:8,cursor:uploadingRowAsset===project.id+":background"?"wait":"pointer",fontSize:12,whiteSpace:"nowrap",opacity:uploadingRowAsset===project.id+":background"?0.55:1}}>{uploadingRowAsset===project.id+":background"?"Mengunggah…":"＋ Upload"}<input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" disabled={Boolean(uploadingRowAsset)} onChange={event=>uploadAssetForRow(project,"background",event)} style={{display:"none"}} /></label></div></td>
+          <td data-label="Musik Latar"><div className="berkas-row-upload-cell"><span className="berkas-row-asset-name">{assetName("music", project.music_asset_id)}</span><label style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,padding:"7px 10px",border:"1px solid var(--line, #ddd)",borderRadius:8,cursor:uploadingRowAsset===project.id+":music"?"wait":"pointer",fontSize:12,whiteSpace:"nowrap",opacity:uploadingRowAsset===project.id+":music"?0.55:1}}>{uploadingRowAsset===project.id+":music"?"Mengunggah…":"＋ Upload"}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" disabled={Boolean(uploadingRowAsset)} onChange={event=>uploadAssetForRow(project,"music",event)} style={{display:"none"}} /></label></div></td>
           <td data-label="Buat"><div className="berkas-row-actions"><div className="berkas-row-menu-wrap"><button className="video-result-menu-trigger" type="button" aria-label="Menu berkas" onClick={()=>setOpenRowMenu(openRowMenu===project.id?"":project.id)}>⋮</button>{openRowMenu===project.id && <div className="video-result-menu"><button type="button" onClick={()=>{setEditingId(project.id);setTitle(project.title||"");setQuote(project.quote_text||"");setBackgroundId(project.background_asset_id||"");setMusicId(project.music_asset_id||"");setMusicFile(null);setBackgroundFile(null);setOpenRowMenu("");window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button><button type="button" className="danger" onClick={async()=>{if(!window.confirm("Hapus berkas ini?"))return;const {error:e}=await supabase.from("gv_video_projects").delete().eq("id",project.id).eq("user_id",userId);if(e)setError("Gagal menghapus: "+e.message);else setDrafts(current=>current.filter(item=>item.id!==project.id));setOpenRowMenu("");}}>Hapus</button></div>}</div><button className="berkas-create-button" type="button"
             onClick={() => createOneVideo(project)}
             disabled={Boolean(activeRenderId) || !voiceReady || renderStates[project.id] === "Selesai"}>
