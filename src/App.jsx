@@ -1089,6 +1089,7 @@ function KataBijakBerkas({ userId }) {
         },
         status: "queued"
       };
+      const wasEditing = Boolean(editingId);
       const { data, error: insertError } = editingId
         ? await supabase.from("gv_video_projects").update({ title:values.title, quote_text:values.quote_text, category:values.category, music_asset_id:values.music_asset_id, background_asset_id:values.background_asset_id }).eq("id",editingId).eq("user_id",userId).select("id,title,quote_text,background_asset_id,music_asset_id,created_at,project_settings").single()
         : await supabase.from("gv_video_projects").insert(values).select("id,title,quote_text,background_asset_id,music_asset_id,created_at,project_settings").single();
@@ -1101,7 +1102,7 @@ function KataBijakBerkas({ userId }) {
       setMusicFile(null);
       setBackgroundId("");
       setMusicId("");
-      setMessage(editingId ? "Berkas berhasil diperbarui." : "Berkas berhasil disimpan. Baris kosong berikutnya siap diisi.");
+      setMessage(wasEditing ? "Berkas berhasil diperbarui." : "Berkas berhasil disimpan. Baris kosong berikutnya siap diisi.");
     } catch (saveError) {
       setError(saveError?.message || "Gagal menyimpan berkas.");
     } finally {
