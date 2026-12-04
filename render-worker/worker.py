@@ -423,6 +423,7 @@ async def _collect_kata_bijak_speech(text, destination):
         voice="id-ID-GadisNeural",
         rate="-8%",
         pitch="-6Hz",
+        boundary="WordBoundary",
     )
     words = []
     with open(destination, "wb") as audio_file:
