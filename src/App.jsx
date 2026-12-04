@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 
 
@@ -999,6 +999,7 @@ function KataBijakBerkas({ userId }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeRenderId, setActiveRenderId] = useState("");
+  const activeRenderLock = useRef(false);
   const [renderStates, setRenderStates] = useState({});
   const [voiceReady, setVoiceReady] = useState(false);
   const [error, setError] = useState("");
@@ -1093,10 +1094,11 @@ function KataBijakBerkas({ userId }) {
   }
 
   async function createOneVideo(project) {
-    if (activeRenderId) {
+    if (activeRenderLock.current || activeRenderId) {
       setError("Satu video sedang diproses. Tunggu sampai selesai sebelum membuat video berikutnya.");
       return;
     }
+    activeRenderLock.current = true;
     if (!voiceReady) {
       setError("Suara Kloning Saya belum ditemukan. Simpan sampel suara di menu Kata Bijak terlebih dahulu.");
       return;
@@ -1151,6 +1153,7 @@ function KataBijakBerkas({ userId }) {
       setError(renderError?.message || "Gagal memulai render video.");
       setRenderStates(current => ({ ...current, [project.id]: "Gagal — coba lagi" }));
       setActiveRenderId("");
+      activeRenderLock.current = false;
     }
   }
 
@@ -1179,6 +1182,7 @@ function KataBijakBerkas({ userId }) {
         setRenderStates(current => ({ ...current, [activeRenderId]: "Selesai" }));
         setMessage("Selesai! Video sudah tersimpan di menu Hasil Kata Bijak.");
         setActiveRenderId("");
+        activeRenderLock.current = false;
       } else if (job?.status === "failed") {
         await supabase.from("gv_video_projects")
           .update({ project_settings: { workflow_type: "kata_bijak", is_draft: true, canvas_ratio: "9:16", narration_voice: "laras-cloned", narration_style: "calm_authoritative", karaoke_mode: "word" }, status: "queued" })
@@ -1186,6 +1190,7 @@ function KataBijakBerkas({ userId }) {
         setRenderStates(current => ({ ...current, [activeRenderId]: "Gagal — coba lagi" }));
         setError(job.error_message || "Render gagal. Berkas dapat dicoba kembali.");
         setActiveRenderId("");
+        activeRenderLock.current = false;
         await loadData();
       }
     };
