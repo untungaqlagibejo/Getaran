@@ -1073,11 +1073,19 @@ function KataBijakBerkas({ userId }) {
       });
     }
     if (draftResult.error) setError("Gagal memuat daftar berkas: " + draftResult.error.message);
-    else setDrafts((draftResult.data || []).filter(project => {
-      let settings = project.project_settings || {};
-      if (typeof settings === "string") { try { settings = JSON.parse(settings); } catch { settings = {}; } }
-      return settings.workflow_type === "kata_bijak" && settings.is_draft !== false;
-    }));
+    else {
+      const loadedDrafts = (draftResult.data || []).filter(project => {
+        let settings = project.project_settings || {};
+        if (typeof settings === "string") { try { settings = JSON.parse(settings); } catch { settings = {}; } }
+        return settings.workflow_type === "kata_bijak" && settings.is_draft !== false;
+      });
+      setDrafts(loadedDrafts);
+      const playlistOrder = ["CINTA DAN LUKA", "MOTIVASI DAN PERJUANGAN", "REALITA KEHIDUPAN", "KATA BIJAK KEHIDUPAN"];
+      if (loadedDrafts.length && !loadedDrafts.some(project => project.category === activePlaylist)) {
+        const firstPopulated = playlistOrder.find(name => loadedDrafts.some(project => project.category === name));
+        if (firstPopulated) setActivePlaylist(firstPopulated);
+      }
+    }
     if (voiceResult.error) setError("Gagal memeriksa Suara Kloning Saya: " + voiceResult.error.message);
     else setVoiceReady((voiceResult.data || []).some(item => item?.name && /\.(mp3|wav)$/i.test(item.name)));
     setLoading(false);
