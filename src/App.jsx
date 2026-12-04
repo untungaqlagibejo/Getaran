@@ -1040,7 +1040,7 @@ function KataBijakBerkas({ userId }) {
     if (draftResult.error) setError("Gagal memuat daftar berkas: " + draftResult.error.message);
     else setDrafts(draftResult.data || []);
     if (voiceResult.error) setError("Gagal memeriksa Suara Kloning Saya: " + voiceResult.error.message);
-    else setVoiceReady((voiceResult.data || []).some(item => item?.name && /\\.(mp3|wav)$/i.test(item.name)));
+    else setVoiceReady((voiceResult.data || []).some(item => item?.name && /\.(mp3|wav)$/i.test(item.name)));
     setLoading(false);
   }
 
