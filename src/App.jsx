@@ -1051,7 +1051,6 @@ function KataBijakBerkas({ userId }) {
     setError("");
     setMessage("");
     if (!quote.trim()) { setError("Kata Bijak wajib diisi."); return; }
-    if (!backgroundId && !backgroundFile) { setError("Video Latar wajib diunggah sebelum menyimpan berkas."); return; }
     setSaving(true);
     try {
       const category = classifyCategory(title + " " + quote);
