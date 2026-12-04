@@ -1049,9 +1049,7 @@ function KataBijakBerkas({ userId }) {
     event.preventDefault();
     setError("");
     setMessage("");
-    if (!title.trim()) { setError("Judul wajib diisi."); return; }
     if (!quote.trim()) { setError("Kata Bijak wajib diisi."); return; }
-    if (!backgroundId && !backgroundFile) { setError("Upload video latar terlebih dahulu."); return; }
     setSaving(true);
     try {
       const category = classifyCategory(title + " " + quote);
@@ -1247,7 +1245,7 @@ function KataBijakBerkas({ userId }) {
       <div className="studio-section-title"><span>BERKAS BARU</span><strong>Siapkan materi kata bijak</strong></div>
       <div className="berkas-form-grid">
         <label className="studio-label">Judul
-          <input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} placeholder="Masukkan judul..." required />
+          <input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} placeholder="Masukkan judul... (opsional)" />
         </label>
         <label className="studio-label berkas-quote-field">Kata Bijak
           <textarea value={quote} onChange={event => setQuote(event.target.value)} rows={4} maxLength={5000} placeholder="Ketik atau tempel kata bijak di sini..." required />
