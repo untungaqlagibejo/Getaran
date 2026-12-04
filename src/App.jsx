@@ -972,13 +972,13 @@ function KataBijakStudio({ userId }) {
         <div className="studio-section-title"><span>PRATINJAU KONSEP</span><strong>Ringkasan produksi</strong></div>
         <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}>
           <span>{ratio} · KATA BIJAK</span><strong>{title.trim() || "Judul kata bijak"}</strong>
-          <p><span className="karaoke-preview-word">Inilah</span> kenyataan yang sering kita lupakan.</p><small>{narrationVoice === "id-ID-GadisNeural" ? "SUARA PEREMPUAN" : "SUARA LAKI-LAKI"} · KARAOKE PER KATA</small>
+          <p><span className="karaoke-preview-word">Inilah</span> kenyataan yang sering kita lupakan.</p><small>{narrationVoice === "laras-cloned" ? "SUARA KLONING SAYA" : narrationVoice === "id-ID-GadisNeural" ? "SUARA PEREMPUAN" : "SUARA LAKI-LAKI"} · KARAOKE PER KATA</small>
         </div></div>
         {backgroundUrl && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span><video src={backgroundUrl} controls playsInline /></div>}
         <div className="studio-asset-summary">
           <div><span>♫ Musik latar</span><strong>{assets.music.find(x=>x.id===musicId)?.name || "Tanpa musik"}</strong></div>
           <div><span>▧ Video latar</span><strong>{assets.background.find(x=>x.id===backgroundId)?.name || "Belum dipilih"}</strong></div>
-          <div><span>◉ Narasi</span><strong>{narrationVoice === "id-ID-GadisNeural" ? "Perempuan · Gadis Neural" : "Laki-laki · Ardi Neural"}</strong></div>
+          <div><span>◉ Narasi</span><strong>{narrationVoice === "laras-cloned" ? "Suara Kloning Saya · Laras" : narrationVoice === "id-ID-GadisNeural" ? "Perempuan · Gadis Neural" : "Laki-laki · Ardi Neural"}</strong></div>
           <div><span>▤ Playlist</span><strong>{category}</strong></div>
         </div>
       </aside>
