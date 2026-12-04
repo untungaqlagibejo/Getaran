@@ -1160,7 +1160,7 @@ function App() {
           <article className="feature-card"><div className="card-icon green">↗</div><div className="card-kicker">04 / PUBLIKASI</div><h3>Publikasi YouTube</h3><p>Siapkan metadata, unggah video, dan tentukan jadwal tayang pilihanmu.</p><span className="card-state">Akan dibangun</span></article>
         </div>
         <div className="bottom-note"><div className="note-icon">⌁</div><div><strong>{connectionLabel}</strong><p>{databaseStatus==="connected" ? "Aplikasi berhasil menjangkau layanan Supabase." : "Periksa kembali konfigurasi koneksi Supabase."}</p></div></div>
-        <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Dibangun tahap demi tahap</strong><p>Fitur akan diaktifkan setelah fondasi dan koneksi database siap. Tidak ada fitur AI.</p></div></div>
+        <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Dibangun tahap demi tahap</strong><p>Fitur dikembangkan bertahap dengan menjaga alur produksi yang sudah berjalan.</p></div></div>
         <footer>GETARAN VIRTUAL <span>•</span> WORKSPACE PRODUKSI VIDEO</footer></section> :
         <section className="content"><div className="eyebrow">DALAM PENGEMBANGAN</div><h1>{activePage}</h1><p className="login-intro">Menu ini akan kita bangun pada tahap berikutnya.</p></section>}
     </main></div>;
