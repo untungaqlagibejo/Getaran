@@ -48,3 +48,8 @@
 .berkas-quote-field textarea{display:block;width:100%;min-height:112px;resize:vertical;padding:12px 13px;border:1px solid #394357;border-radius:8px;background:#111722;color:#edf0f7;font:500 12px/1.6 Manrope,sans-serif;outline:none}
 .berkas-quote-field textarea:focus{border-color:#8069df;box-shadow:0 0 0 2px rgba(128,105,223,.14)}
 .berkas-quote-field textarea::placeholder{color:#78849a}
+
+/* Tombol pemilih berkas video dan musik pada form Buat Berkas */
+.berkas-form-grid input[type="file"]{display:block;width:100%;max-width:100%;margin-top:8px;color:#b9c2d2;font:500 11px Manrope,sans-serif}
+.berkas-form-grid input[type="file"]::file-selector-button{margin-right:12px;padding:10px 15px;border:1px solid rgba(164,143,255,.42);border-radius:7px;background:rgba(117,91,211,.16);color:#e8e0ff;font:700 10px Manrope,sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.berkas-form-grid input[type="file"]::file-selector-button:hover{background:rgba(117,91,211,.28)}
