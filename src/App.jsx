@@ -1518,7 +1518,7 @@ function App() {
   return <div className="app-shell">
     <aside className="sidebar"><div className="brand"><img className="brand-logo" src="https://raw.githubusercontent.com/untungaqlagibejo/Getaran/main/render-worker/assets/Logo02.png" alt="Getaran Virtual" /></div>
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
-        {navigation.map(item=><button className={activePage===item.label ? "nav-item active" : "nav-item"} key={item.label} type="button"
+        {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item") + (item.label==="Buat Berkas" ? " nav-subitem" : "")} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
           {item.label!=="Ringkasan" && item.label!=="Studio Video" && item.label!=="Kata Bijak" && item.label!=="Hasil Video" && item.label!=="Hasil Kata Bijak" && item.label!=="Buat Berkas" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
