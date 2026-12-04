@@ -4,4 +4,4 @@ librosa==0.11.0
 numpy==2.2.6
 faster-whisper==1.2.1
 av==15.1.0  # wheel-supported PyAV release compatible with faster-whisper
-edge-tts==7.2.3
+edge-tts==7.4.2
