@@ -696,6 +696,9 @@ function KataBijakStudio({ userId }) {
   const [quote, setQuote] = useState("");
   const [ratio, setRatio] = useState("9:16");
   const [narrationVoice, setNarrationVoice] = useState("id-ID-GadisNeural");
+  const [voiceSample, setVoiceSample] = useState(null);
+  const [voiceSampleLoading, setVoiceSampleLoading] = useState(true);
+  const [voiceSampleUploading, setVoiceSampleUploading] = useState(false);
   const [backgroundId, setBackgroundId] = useState("");
   const [musicId, setMusicId] = useState("");
   const [assets, setAssets] = useState({ background: [], music: [] });
@@ -724,6 +727,59 @@ function KataBijakStudio({ userId }) {
     setLoading(false);
   }
   useEffect(() => { loadAssets(); }, [userId]);
+
+  async function loadVoiceSample() {
+    setVoiceSampleLoading(true);
+    const { data, error: listError } = await supabase.storage.from("gv-voice-samples")
+      .list(userId, { limit: 50, sortBy: { column: "created_at", order: "desc" } });
+    if (listError) {
+      setError("Gagal memuat sampel suara: " + listError.message);
+      setVoiceSample(null);
+      setVoiceSampleLoading(false);
+      return;
+    }
+    const latest = (data || []).filter(item => item.id && item.name).sort((a,b) =>
+      new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+    )[0];
+    if (!latest) {
+      setVoiceSample(null);
+      setVoiceSampleLoading(false);
+      return;
+    }
+    const path = userId + "/" + latest.name;
+    const { data: signed, error: signedError } = await supabase.storage.from("gv-voice-samples").createSignedUrl(path, 3600);
+    setVoiceSample(signedError ? { name: latest.name, path, signedUrl: "" } : { name: latest.name, path, signedUrl: signed.signedUrl });
+    setVoiceSampleLoading(false);
+  }
+  useEffect(() => { loadVoiceSample(); }, [userId]);
+
+  async function uploadVoiceSample(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!(file.type === "audio/mpeg" || file.type === "audio/mp3" || file.type === "audio/wav" || /\.(mp3|wav)$/i.test(file.name))) {
+      setError("Sampel suara harus berupa MP3 atau WAV.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setError("Ukuran sampel suara maksimal 10 MB.");
+      return;
+    }
+    setError(""); setMessage(""); setVoiceSampleUploading(true);
+    const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "voice-sample.mp3";
+    const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+    const { error: uploadError } = await supabase.storage.from("gv-voice-samples").upload(path, file, {
+      contentType: file.type || (file.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg"),
+      upsert: false
+    });
+    if (uploadError) {
+      setError("Gagal menyimpan sampel suara: " + uploadError.message);
+    } else {
+      setMessage("Sampel suara berhasil disimpan secara privat.");
+      await loadVoiceSample();
+    }
+    setVoiceSampleUploading(false);
+  }
 
   useEffect(() => {
     let active = true;
@@ -799,7 +855,7 @@ function KataBijakStudio({ userId }) {
       setProjectId(project.id);
       setRendering(true);
       setProgress(1);
-      setMessage("Narasi sedang dibuat dan video mulai dirender. Suara perempuan akan membacakan judul lalu isi kata bijak.");
+      setMessage("Narasi sedang dibuat dan video mulai dirender. Suara pilihan akan membacakan judul lalu isi kata bijak.");
     } catch (createError) {
       setError(createError?.message || "Gagal memulai pembuatan video.");
     } finally { setSaving(false); }
@@ -856,13 +912,22 @@ function KataBijakStudio({ userId }) {
           <button type="button" className={ratio==="16:9" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("16:9")}><span className="ratio-shape horizontal-shape" /><strong>16:9</strong><small>Horizontal · Maks. 60 menit</small></button>
         </div>
         <p className="studio-footnote kata-duration-note">Durasi mengikuti panjang suara narasi. Format 9:16 maksimal 60 detik; format 16:9 maksimal 60 menit.</p>
-        <div className="studio-section-title"><span>03 / PILIH SUARA</span><strong>Suara narasi</strong></div>
+        <div className="studio-section-title"><span>03 / SUARA NARASI</span><strong>Suara narasi</strong></div>
+        <div className="studio-label">
+          <span>Sampel suara kloning kamu</span>
+          <label className={voiceSampleUploading ? "upload-button disabled kata-upload-button" : "upload-button kata-upload-button"}>
+            ＋ {voiceSampleUploading ? "Menyimpan sampel..." : "Simpan Sampel Suara"}
+            <input type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" disabled={voiceSampleUploading} onChange={uploadVoiceSample} />
+          </label>
+          <small>{voiceSampleLoading ? "Memeriksa sampel suara..." : voiceSample ? "Tersimpan privat: " + voiceSample.name : "Belum ada sampel suara. Pilih rekaman MP3/WAV maksimal 10 MB."}</small>
+          {voiceSample?.signedUrl && <audio className="audio-preview" src={voiceSample.signedUrl} controls preload="none" />}
+        </div>
         <label className="studio-label">Karakter suara
           <select value={narrationVoice} onChange={e=>setNarrationVoice(e.target.value)}>
             <option value="id-ID-GadisNeural">Perempuan — tenang dan lembut</option>
             <option value="id-ID-ArdiNeural">Laki-laki — tenang dan tegas</option>
           </select>
-          <small>Suara kloning kamu akan ditambahkan sebagai pilihan tersendiri setelah profil suara selesai dibuat dan mesin kloning terpasang.</small>
+          <small>Sampel suara kamu sudah bisa disimpan privat. Pilihan suara kloning akan diaktifkan setelah mesin Laras berhasil diuji dan dipasang.</small>
         </label>
         <div className="studio-section-title"><span>04 / VIDEO LATAR</span><strong>Video kamu sendiri</strong></div>
         <label className="studio-label">Pilih video latar
