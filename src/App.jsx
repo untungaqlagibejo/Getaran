@@ -860,7 +860,7 @@ function KataBijakStudio({ userId }) {
           <select value={backgroundId} onChange={e=>setBackgroundId(e.target.value)}>
             <option value="">Pilih video latar...</option>{assets.background.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-          <small>{assets.background.length} video tersedia di koleksi aset.</small>
+          <small>{assets.background.length} video tersedia. Gunakan klip 7–10 detik; sistem mengulangnya sampai narasi selesai.</small>
         </label>
         <label className="upload-button kata-upload-button">＋ {uploading ? "Mengunggah..." : "Upload Video Latar"}
           <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" disabled={uploading} onChange={uploadBackground} />
