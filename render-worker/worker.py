@@ -582,7 +582,7 @@ def draw_main_quote(image, quote, project):
         "white": (255, 255, 255, 255),
         "gold": (255, 190, 35, 255),
     }.get(color, (76, 225, 240, 255))
-    text_y = {"upper": 0.34, "kata_bijak_upper": 0.17, "center": 0.55, "lower": 0.62}.get(
+    text_y = {"upper": 0.34, "kata_bijak_upper": 0.10, "center": 0.55, "lower": 0.62}.get(
         project.get("text_position") or "center", 0.55
     )
     painter = ImageDraw.Draw(image)
