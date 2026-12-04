@@ -993,7 +993,7 @@ function KataBijakStudio({ userId }) {
 function parseBerkasCsv(text) {
   const rows = [];
   let row = [], cell = "", quoted = false;
-  const source = String(text || "").replace(/^\\uFEFF/, "");
+  const source = String(text || "").replace(/^\uFEFF/, "");
   for (let i = 0; i < source.length; i++) {
     const ch = source[i];
     if (quoted) {
@@ -1002,15 +1002,15 @@ function parseBerkasCsv(text) {
       else cell += ch;
     } else if (ch === '"' && cell.length === 0) quoted = true;
     else if (ch === ",") { row.push(cell); cell = ""; }
-    else if (ch === "\\n" || ch === "\\r") {
-      if (ch === "\\r" && source[i + 1] === "\\n") i++;
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && source[i + 1] === "\n") i++;
       row.push(cell); rows.push(row); row = []; cell = "";
     } else cell += ch;
   }
   row.push(cell);
   if (row.some(value => value.trim())) rows.push(row);
   if (rows.length < 2) throw new Error("CSV belum berisi baris data.");
-  const headers = rows[0].map(value => value.trim().toLocaleLowerCase("id-ID").replace(/\\s+/g, " "));
+  const headers = rows[0].map(value => value.trim().toLocaleLowerCase("id-ID").replace(/\s+/g, " "));
   const titleIndex = headers.findIndex(value => ["judul", "title"].includes(value));
   const quoteIndex = headers.findIndex(value => ["kata bijak", "kata_bijak", "quote", "quote_text"].includes(value));
   if (quoteIndex < 0) throw new Error('Kolom "Kata Bijak" tidak ditemukan. Gunakan header Judul,Kata Bijak.');
@@ -1158,7 +1158,7 @@ function parseBerkasCsv(text) {
     const quoteCell = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
     const lines = [["Judul", "Kata Bijak"], ...drafts.map(item => [item.title || "", item.quote_text || ""])]
       .map(row => row.map(quoteCell).join(","));
-    const blob = new Blob(["\\uFEFF" + lines.join("\\r\\n")], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -1176,7 +1176,7 @@ function parseBerkasCsv(text) {
     event.target.value = "";
     if (!file) return;
     setError(""); setMessage(""); setImportRows([]); setImportFileName("");
-    if (!/\\.csv$/i.test(file.name) && file.type !== "text/csv") {
+    if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") {
       setError("Pilih file CSV."); return;
     }
     if (file.size > 10 * 1024 * 1024) { setError("Ukuran CSV maksimal 10 MB."); return; }
