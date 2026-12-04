@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "render-worker/requirements.txt"
+      - "render-worker/worker.py"
       - ".github/workflows/validate-whisper.yml"
   workflow_dispatch:
 
