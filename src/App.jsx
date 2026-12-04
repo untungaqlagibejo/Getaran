@@ -995,6 +995,7 @@ function KataBijakBerkas({ userId }) {
   const [title, setTitle] = useState("");
   const [quote, setQuote] = useState("");
   const [musicFile, setMusicFile] = useState(null);
+  const [backgroundFile, setBackgroundFile] = useState(null);
   const [editingId, setEditingId] = useState("");
   const [openRowMenu, setOpenRowMenu] = useState("");
   const [backgroundId, setBackgroundId] = useState("");
@@ -1050,10 +1051,23 @@ function KataBijakBerkas({ userId }) {
     setMessage("");
     if (!title.trim()) { setError("Judul wajib diisi."); return; }
     if (!quote.trim()) { setError("Kata Bijak wajib diisi."); return; }
-    if (!backgroundId) { setError("Pilih video latar terlebih dahulu."); return; }
+    if (!backgroundId && !backgroundFile) { setError("Upload video latar terlebih dahulu."); return; }
     setSaving(true);
     try {
       const category = classifyCategory(title + " " + quote);
+      let selectedBackgroundId = backgroundId || null;
+      if (backgroundFile) {
+        if (!(backgroundFile.type.startsWith("video/") || /\\.(mp4|webm|mov|m4v)$/i.test(backgroundFile.name))) throw new Error("Pilih video MP4, WEBM, MOV, atau M4V.");
+        if (backgroundFile.size > 500 * 1024 * 1024) throw new Error("Ukuran video latar maksimal 500 MB.");
+        const safeName = backgroundFile.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "video";
+        const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+        const { error: uploadError } = await supabase.storage.from("gv-backgrounds").upload(path, backgroundFile, { contentType: backgroundFile.type || "video/mp4", upsert: false });
+        if (uploadError) throw uploadError;
+        const { data: asset, error: assetError } = await supabase.from("gv_media_assets").insert({ user_id:userId, asset_type:"background", name:backgroundFile.name, storage_path:path, mime_type:backgroundFile.type || null, size_bytes:backgroundFile.size, metadata:{original_name:backgroundFile.name} }).select("id,name,asset_type,storage_path").single();
+        if (assetError) { await supabase.storage.from("gv-backgrounds").remove([path]); throw assetError; }
+        selectedBackgroundId = asset.id;
+        setAssets(current => ({ ...current, background: [asset, ...current.background] }));
+      }
       let selectedMusicId = musicId || null;
       if (musicFile) {
         const safeName = musicFile.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-") || "musik.mp3";
@@ -1075,7 +1089,7 @@ function KataBijakBerkas({ userId }) {
         text_color: "gold",
         text_position: "lower",
         music_asset_id: selectedMusicId,
-        background_asset_id: backgroundId,
+        background_asset_id: selectedBackgroundId,
         thumbnail_asset_id: null,
         project_settings: {
           editor_version: 1,
@@ -1098,6 +1112,7 @@ function KataBijakBerkas({ userId }) {
       setTitle("");
       setQuote("");
       setMusicFile(null);
+      setBackgroundFile(null);
       setBackgroundId("");
       setMusicId("");
       setMessage(wasEditing ? "Berkas berhasil diperbarui." : "Berkas berhasil disimpan. Baris kosong berikutnya siap diisi.");
@@ -1237,11 +1252,9 @@ function KataBijakBerkas({ userId }) {
         <label className="studio-label berkas-quote-field">Kata Bijak
           <textarea value={quote} onChange={event => setQuote(event.target.value)} rows={4} maxLength={5000} placeholder="Ketik atau tempel kata bijak di sini..." required />
         </label>
-        <label className="studio-label">Video latar
-          <select value={backgroundId} onChange={event => setBackgroundId(event.target.value)} required>
-            <option value="">Pilih video latar...</option>
-            {assets.background.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
+        <label className="studio-label">Video Latar · Upload video
+          <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file){setBackgroundFile(file);setBackgroundId("");} }} />
+          <small>{backgroundFile?.name || (backgroundId ? assetName("background",backgroundId) : "Klik untuk upload video MP4 / WEBM / MOV · Maksimal 500 MB")}</small>
         </label>
         <label className="studio-label">Musik Latar · Upload audio (opsional)
           <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file){setMusicFile(file);setMusicId("");} }} />
@@ -1256,7 +1269,7 @@ function KataBijakBerkas({ userId }) {
       <button className="studio-render-button berkas-save-button" type="submit" disabled={saving || loading}>
         {saving ? "Menyimpan berkas..." : editingId ? "SIMPAN PERUBAHAN" : "＋ SIMPAN"}
       </button>
-      {editingId && <button className="preview-button" type="button" onClick={()=>{setEditingId("");setTitle("");setQuote("");setMusicFile(null);setBackgroundId("");setMusicId("");}}>Batal Edit</button>}
+      {editingId && <button className="preview-button" type="button" onClick={()=>{setEditingId("");setTitle("");setQuote("");setMusicFile(null);setBackgroundFile(null);setBackgroundId("");setMusicId("");}}>Batal Edit</button>}
     </form>
 
     {error && <div className="music-message error">{error}</div>}
@@ -1276,7 +1289,7 @@ function KataBijakBerkas({ userId }) {
           <td data-label="Kata Bijak"><span className="berkas-quote">{project.quote_text}</span></td>
           <td data-label="Video Latar">{assetName("background", project.background_asset_id)}</td>
           <td data-label="Musik Latar">{assetName("music", project.music_asset_id)}</td>
-          <td data-label="Buat"><div className="berkas-row-actions"><div className="berkas-row-menu-wrap"><button className="video-result-menu-trigger" type="button" aria-label="Menu berkas" onClick={()=>setOpenRowMenu(openRowMenu===project.id?"":project.id)}>⋮</button>{openRowMenu===project.id && <div className="video-result-menu"><button type="button" onClick={()=>{setEditingId(project.id);setTitle(project.title||"");setQuote(project.quote_text||"");setBackgroundId(project.background_asset_id||"");setMusicId(project.music_asset_id||"");setMusicFile(null);setOpenRowMenu("");window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button><button type="button" className="danger" onClick={async()=>{if(!window.confirm("Hapus berkas ini?"))return;const {error:e}=await supabase.from("gv_video_projects").delete().eq("id",project.id).eq("user_id",userId);if(e)setError("Gagal menghapus: "+e.message);else setDrafts(current=>current.filter(item=>item.id!==project.id));setOpenRowMenu("");}}>Hapus</button></div>}</div><button className="berkas-create-button" type="button"
+          <td data-label="Buat"><div className="berkas-row-actions"><div className="berkas-row-menu-wrap"><button className="video-result-menu-trigger" type="button" aria-label="Menu berkas" onClick={()=>setOpenRowMenu(openRowMenu===project.id?"":project.id)}>⋮</button>{openRowMenu===project.id && <div className="video-result-menu"><button type="button" onClick={()=>{setEditingId(project.id);setTitle(project.title||"");setQuote(project.quote_text||"");setBackgroundId(project.background_asset_id||"");setMusicId(project.music_asset_id||"");setMusicFile(null);setBackgroundFile(null);setOpenRowMenu("");window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button><button type="button" className="danger" onClick={async()=>{if(!window.confirm("Hapus berkas ini?"))return;const {error:e}=await supabase.from("gv_video_projects").delete().eq("id",project.id).eq("user_id",userId);if(e)setError("Gagal menghapus: "+e.message);else setDrafts(current=>current.filter(item=>item.id!==project.id));setOpenRowMenu("");}}>Hapus</button></div>}</div><button className="berkas-create-button" type="button"
             onClick={() => createOneVideo(project)}
             disabled={Boolean(activeRenderId) || !voiceReady || renderStates[project.id] === "Selesai"}>
             {renderStates[project.id] === "Selesai" ? "✓ Selesai" : activeRenderId === project.id ? "Memproses..." : renderStates[project.id]?.startsWith("Gagal") ? "↻ Coba lagi" : "▶ Buat"}
