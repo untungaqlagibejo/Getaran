@@ -1,3 +1,4 @@
+import asyncio
 import json
 import math
 import os
@@ -412,6 +413,55 @@ def transcribe_music_words(music_path, duration):
     return words
 
 
+
+
+async def _collect_kata_bijak_speech(text, destination):
+    import edge_tts
+
+    communicator = edge_tts.Communicate(
+        text,
+        voice="id-ID-GadisNeural",
+        rate="-8%",
+        pitch="-6Hz",
+    )
+    words = []
+    with open(destination, "wb") as audio_file:
+        async for chunk in communicator.stream():
+            if chunk.get("type") == "audio":
+                audio_file.write(chunk["data"])
+            elif chunk.get("type") == "WordBoundary":
+                token_text = (chunk.get("text") or "").strip()
+                if not token_text:
+                    continue
+                start = max(0.0, float(chunk.get("offset", 0)) / 10_000_000)
+                span = max(0.04, float(chunk.get("duration", 0)) / 10_000_000)
+                tokens = token_text.split()
+                total_chars = sum(max(1, len(token)) for token in tokens)
+                cursor = start
+                for token in tokens:
+                    token_duration = span * max(1, len(token)) / total_chars
+                    words.append({
+                        "text": token,
+                        "start": cursor,
+                        "end": cursor + token_duration,
+                    })
+                    cursor += token_duration
+    if not os.path.getsize(destination):
+        raise RuntimeError("Layanan suara tidak menghasilkan audio narasi.")
+    if not words:
+        raise RuntimeError("Layanan suara tidak mengembalikan sinkronisasi kata.")
+    return words
+
+
+def generate_kata_bijak_speech(title, quote, destination):
+    narration = (title.strip() + ". " + quote.strip()).strip()
+    if not narration:
+        raise RuntimeError("Judul dan isi kata bijak tidak boleh kosong.")
+    print("[TTS] Membuat narasi perempuan Indonesia (id-ID-GadisNeural).", flush=True)
+    words = asyncio.run(_collect_kata_bijak_speech(narration, destination))
+    print(f"[TTS] Narasi siap: {len(words)} kata.", flush=True)
+    return words
+
 def draw_main_quote(image, quote, project):
     """Keep the user's entered quote as a separate, static main-text layer."""
     if not (quote or "").strip():
@@ -458,9 +508,9 @@ def draw_main_quote(image, quote, project):
         y += line_height
 
 
-def make_karaoke_sequence(duration, folder, music_path, quote, project):
-    """Render two-line lyrics from MP3 transcription, highlighted at spoken-word times."""
-    words = transcribe_music_words(music_path, duration)
+def make_karaoke_sequence(duration, folder, music_path, quote, project, words_override=None):
+    """Render word-synchronized karaoke from TTS timing or Whisper music transcription."""
+    words = words_override if words_override is not None else transcribe_music_words(music_path, duration)
     if not words:
         # Instrumental tracks still produce a valid MP4; show only the channel logo.
         image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
@@ -519,7 +569,10 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project):
 
             for active_word_index, _active_word in enumerate(active_words):
                 image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-                draw_main_quote(image, quote, project)
+                if (project.get("project_settings") or {}).get("workflow_type") == "kata_bijak":
+                    draw_main_quote(image, project.get("title") or "", {**project, "text_position": "upper", "text_size": 54, "text_color": "white"})
+                else:
+                    draw_main_quote(image, quote, project)
                 painter = ImageDraw.Draw(image)
                 for row_index, row_words in enumerate(visible_lines):
                     if not row_words:
@@ -572,19 +625,20 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project):
     return listing_path
 
 
-def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id):
-    duration = probe_duration(music_path)
+def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id, narration_path=None, narration_words=None):
+    is_narration = narration_path is not None
+    duration = probe_duration(narration_path if is_narration else music_path)
     clip_duration = probe_duration(background_path)
     aspect_ratio = project.get("aspect_ratio", "9:16")
     if aspect_ratio == "16:9":
         if duration > 60 * 60:
             raise RuntimeError(
-                f"Durasi musik {duration / 60:.1f} menit melewati batas maksimal 60 menit untuk video 16:9."
+                f"Durasi audio {duration / 60:.1f} menit melewati batas maksimal 60 menit untuk video 16:9."
             )
     elif aspect_ratio == "9:16":
         if not 40 <= duration <= 60:
             raise RuntimeError(
-                f"Durasi musik {duration:.1f} detik di luar rentang 40–60 detik untuk video 9:16."
+                f"Durasi audio {duration:.1f} detik di luar rentang 40–60 detik untuk video 9:16."
             )
     else:
         raise RuntimeError(f"Rasio video tidak didukung: {aspect_ratio}. Pilih 9:16 atau 16:9.")
@@ -593,19 +647,16 @@ def render_video(project, music_asset, background_asset, music_path, background_
         raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 7–10 detik.")
 
     quote = (project.get("quote_text") or "").strip()
-    # Main quote is optional; music and background are enough to render the video.
-    karaoke_list = make_karaoke_sequence(duration, workdir, music_path, quote, project)
+    karaoke_list = make_karaoke_sequence(
+        duration, workdir, music_path or narration_path, quote, project,
+        words_override=narration_words if is_narration else None,
+    )
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     filters = []
-
-    # For long landscape videos, loop a single background input instead of
-    # creating hundreds of FFmpeg inputs and a massive xfade filter graph.
-    # Short videos retain the existing 0.6-second crossfade treatment.
     use_stream_loop = aspect_ratio == "16:9" and duration > 300
     if use_stream_loop:
         command += ["-stream_loop", "-1", "-i", background_path]
-        music_index = 1
-        overlay_index = 2
+        video_input_count = 1
         filters.append(
             f"[0:v]settb=AVTB,setpts=PTS-STARTPTS,"
             f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
@@ -618,8 +669,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
         segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
         for _ in range(segments):
             command += ["-i", background_path]
-        music_index = segments
-        overlay_index = segments + 1
+        video_input_count = segments
         for index in range(segments):
             filters.append(
                 f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS,"
@@ -634,11 +684,29 @@ def render_video(project, music_asset, background_asset, music_path, background_
                 f"[{previous}][v{index}]xfade=transition=fade:duration={crossfade:.4f}:offset={offset:.4f}[{output_label}]"
             )
             previous = output_label
-        filters.append(
-            f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]"
-        )
+        filters.append(f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]")
 
-    command += ["-i", music_path, "-f", "concat", "-safe", "0", "-i", str(karaoke_list)]
+    if is_narration:
+        speech_index = video_input_count
+        command += ["-i", narration_path]
+        if music_path:
+            music_index = video_input_count + 1
+            command += ["-i", music_path]
+            filters.append(f"[{speech_index}:a:0]volume=1.0[voice]")
+            filters.append(f"[{music_index}:a:0]volume=0.16[bed]")
+            filters.append("[voice][bed]amix=inputs=2:duration=first:dropout_transition=2,alimiter=limit=0.95[aout]")
+            audio_map = "[aout]"
+            overlay_index = video_input_count + 2
+        else:
+            audio_map = f"{speech_index}:a:0"
+            overlay_index = video_input_count + 1
+    else:
+        music_index = video_input_count
+        command += ["-i", music_path]
+        audio_map = f"{music_index}:a:0"
+        overlay_index = video_input_count + 1
+
+    command += ["-f", "concat", "-safe", "0", "-i", str(karaoke_list)]
     filters.append(
         f"[{overlay_index}:v]fps={FPS},format=rgba,"
         f"tpad=stop_mode=clone:stop_duration={duration:.3f}[karaoke]"
@@ -646,8 +714,6 @@ def render_video(project, music_asset, background_asset, music_path, background_
     filters.append("[background][karaoke]overlay=shortest=0:format=auto,format=yuv420p[vout]")
 
     if aspect_ratio == "16:9":
-        # Encode against the configured global upload ceiling, not only the bucket cap.
-        # Reserve 12% for MP4/container overhead and use 96 kbps AAC audio.
         audio_bps = 96_000
         target_total_bps = int(MAX_RENDER_UPLOAD_BYTES * 8 / duration * 0.88)
         video_bps = min(2_000_000, target_total_bps - audio_bps)
@@ -672,7 +738,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
 
     command += [
         "-filter_complex", ";".join(filters),
-        "-map", "[vout]", "-map", f"{music_index}:a:0",
+        "-map", "[vout]", "-map", audio_map,
         "-t", f"{duration:.3f}",
         "-c:v", "libx264", "-preset", "veryfast",
         "-b:v", video_rate, "-maxrate", max_rate, "-bufsize", buffer_size,
@@ -734,24 +800,35 @@ def process_job(job):
         raise RuntimeError("Proyek video tidak ditemukan.")
     project = project_rows[0]
     WIDTH, HEIGHT = (1080, 1920) if project.get("aspect_ratio", "9:16") == "9:16" else (1920, 1080)
-    music_rows = db_rows("gv_media_assets", id=f"eq.{project['music_asset_id']}", select="*")
+    settings = project.get("project_settings") or {}
+    is_kata_bijak = settings.get("workflow_type") == "kata_bijak"
+    music_rows = db_rows("gv_media_assets", id=f"eq.{project['music_asset_id']}", select="*") if project.get("music_asset_id") else []
     video_rows = db_rows("gv_media_assets", id=f"eq.{project['background_asset_id']}", select="*")
-    if not music_rows or not video_rows:
-        raise RuntimeError("File media proyek tidak lengkap.")
-    music_asset, video_asset = music_rows[0], video_rows[0]
-    music_asset["storage_bucket"] = "gv-music"
+    if not video_rows or (not is_kata_bijak and not music_rows):
+        raise RuntimeError("File musik/video latar proyek tidak lengkap.")
+    music_asset = music_rows[0] if music_rows else None
+    video_asset = video_rows[0]
+    if music_asset:
+        music_asset["storage_bucket"] = "gv-music"
     video_asset["storage_bucket"] = "gv-backgrounds"
 
     with tempfile.TemporaryDirectory(prefix=f"getaran-{job_id}-") as temp:
         folder = Path(temp)
-        music_path = folder / "music.mp3"
+        music_path = folder / "music.mp3" if music_asset else None
         background_path = folder / "background.mp4"
         output_path = folder / "final.mp4"
-        storage_download(music_asset["storage_bucket"], music_asset["storage_path"], music_path)
+        if music_asset:
+            storage_download(music_asset["storage_bucket"], music_asset["storage_path"], music_path)
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 8})
         storage_download(video_asset["storage_bucket"], video_asset["storage_path"], background_path)
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 15})
-        duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder, job_id)
+        if is_kata_bijak:
+            narration_path = folder / "narration.mp3"
+            narration_words = generate_kata_bijak_speech(project.get("title") or "", project.get("quote_text") or "", narration_path)
+            duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder, job_id,
+                                    narration_path=narration_path, narration_words=narration_words)
+        else:
+            duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder, job_id)
         output_size = os.path.getsize(output_path)
         print(
             f"[RENDER] MP4 ready: {output_size / (1024 * 1024):.1f} MiB "
