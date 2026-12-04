@@ -215,7 +215,9 @@ def load_channel_logo():
 def draw_channel_logo(frame):
     logo = load_channel_logo()
     x = (WIDTH - logo.width) // 2
-    y = HEIGHT - logo.height - 72
+    # Keep the landscape watermark closer to the lower edge; preserve the vertical layout.
+    bottom_margin = 24 if WIDTH > HEIGHT else 72
+    y = HEIGHT - logo.height - bottom_margin
     frame.alpha_composite(logo, (x, y))
 
 
@@ -409,6 +411,8 @@ def transcribe_music_words(music_path, duration):
 
 def draw_main_quote(image, quote, project):
     """Keep the user's entered quote as a separate, static main-text layer."""
+    if not (quote or "").strip():
+        return
     font_size = max(42, min(96, int(project.get("text_size") or 72)))
     color = project.get("text_color") or "cyan"
     fill = {
@@ -454,6 +458,19 @@ def draw_main_quote(image, quote, project):
 def make_karaoke_sequence(duration, folder, music_path, quote, project):
     """Render two-line lyrics from MP3 transcription, highlighted at spoken-word times."""
     words = transcribe_music_words(music_path, duration)
+    if not words:
+        # Instrumental tracks still produce a valid MP4; show only the channel logo.
+        image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        draw_channel_logo(image)
+        image_path = folder / "karaoke_empty.png"
+        image.save(image_path, format="PNG", optimize=False, compress_level=1)
+        listing_path = folder / "karaoke_two_lines.txt"
+        with open(listing_path, "w", encoding="utf-8") as listing:
+            listing.write(f"file '{image_path.as_posix()}'\n")
+            listing.write(f"duration {duration:.6f}\n")
+            listing.write(f"file '{image_path.as_posix()}'\n")
+        print("[KARAOKE] No sung lyrics detected; rendering without subtitles.", flush=True)
+        return listing_path
     font_size = max(38, min(68, int(HEIGHT * 0.035)))
     probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(probe)
@@ -501,12 +518,6 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project):
                 image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
                 draw_main_quote(image, quote, project)
                 painter = ImageDraw.Draw(image)
-                painter.rounded_rectangle(
-                    (panel_x, panel_y, panel_x + panel_width, panel_y + panel_height),
-                    radius=22, fill=(0, 0, 0, 178),
-                    outline=(255, 255, 255, 55), width=2
-                )
-
                 for row_index, row_words in enumerate(visible_lines):
                     if not row_words:
                         continue
@@ -521,14 +532,15 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project):
                     for word_index, word in enumerate(row_words):
                         is_active = row_index == active_row and word_index == active_word_index
                         fill = (255, 210, 55, 255) if is_active else (255, 255, 255, 255)
+                        # Transparent subtitle: readable shadow, no panel or filled box.
                         painter.text(
-                            (x + 2, y + 3), word, font=font,
-                            fill=(0, 0, 0, 220), stroke_width=3,
+                            (x + 3, y + 4), word, font=font,
+                            fill=(0, 0, 0, 225), stroke_width=4,
                             stroke_fill=(0, 0, 0, 210)
                         )
                         painter.text(
                             (x, y), word, font=font, fill=fill,
-                            stroke_width=1, stroke_fill=(18, 18, 18, 255)
+                            stroke_width=1, stroke_fill=(8, 12, 20, 230)
                         )
                         x += widths[word_index] + space_width
 
@@ -577,10 +589,8 @@ def render_video(project, music_asset, background_asset, music_path, background_
     if not 7.0 <= clip_duration <= 10.0:
         raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 7–10 detik.")
 
-    quote = project["quote_text"].strip()
-    if not quote:
-        raise RuntimeError("Teks kutipan kosong.")
-
+    quote = (project.get("quote_text") or "").strip()
+    # Main quote is optional; music and background are enough to render the video.
     karaoke_list = make_karaoke_sequence(duration, workdir, music_path, quote, project)
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     filters = []
