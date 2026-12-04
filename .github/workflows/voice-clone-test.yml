@@ -1,0 +1,95 @@
+name: GETARAN Voice Clone Test
+
+on:
+  push:
+    paths:
+      - ".github/workflows/voice-clone-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  clone-test:
+    name: Test private voice sample with Laras
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout GETARAN
+        uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg curl
+
+      - name: Download private voice sample
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p data/models data/ref data/cache
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_SECRET_KEY:-}" ]; then
+            echo "::error::GitHub secrets SUPABASE_URL and SUPABASE_SECRET_KEY must be configured."
+            exit 1
+          fi
+          OBJECT_PATH="b48efd1a-7c41-4bb1-b921-77adf73b3b77/d9f135f9-18e3-4dc1-8680-aeb8031f5500-M2.mp3"
+          AUTH_ARGS=(-H "apikey: $SUPABASE_SECRET_KEY")
+          if [[ "$SUPABASE_SECRET_KEY" != sb_secret_* ]]; then
+            AUTH_ARGS+=(-H "Authorization: Bearer $SUPABASE_SECRET_KEY")
+          fi
+          curl --fail --silent --show-error --retry 3 \
+            "${SUPABASE_URL%/}/storage/v1/object/gv-voice-samples/$OBJECT_PATH" \
+            "${AUTH_ARGS[@]}" -o data/ref/suara.mp3
+          test "$(stat -c %s data/ref/suara.mp3)" -gt 100000
+          ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 data/ref/suara.mp3
+
+      - name: Download and verify Indonesian Laras model
+        run: |
+          git clone --depth 1 https://github.com/Urdemonlord/laras-tts.git /tmp/laras-tts
+          bash /tmp/laras-tts/scripts/unduh-model.sh --dir "$PWD/data/models" --ref-dir "$PWD/data/ref" --tanpa-ref
+
+      - name: Start Laras using the user's private voice
+        run: |
+          docker pull ghcr.io/urdemonlord/laras-tts:0.2.1
+          docker run -d --name laras-test --memory=3g --cpus=4 -p 8080:8080 \
+            -v "$PWD/data/models:/data/models:ro" \
+            -v "$PWD/data/ref:/data/ref:ro" \
+            -v "$PWD/data/cache:/data/cache" \
+            -e MODELS_DIR=/data/models \
+            -e REF_WAV=/data/ref/suara.mp3 \
+            -e CACHE_DIR=/data/cache \
+            -e LARAS_LANG=id \
+            -e TAKES=1 \
+            ghcr.io/urdemonlord/laras-tts:0.2.1
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8080/health; then
+              echo
+              exit 0
+            fi
+            sleep 5
+          done
+          docker logs laras-test
+          exit 1
+
+      - name: Synthesize Indonesian test sentence
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 300 \
+            -X POST http://127.0.0.1:8080/tts \
+            -H "Content-Type: application/json" \
+            -d '{"text":"Halo, ini adalah uji suara narasi GETARAN. Semoga suara ini terdengar tenang, jelas, dan alami.","takes":1}' \
+            -o hasil-uji-suara.wav
+          ffprobe -v error -show_entries stream=codec_name,sample_rate,channels -show_entries format=duration -of json hasil-uji-suara.wav
+          test "$(stat -c %s hasil-uji-suara.wav)" -gt 10000
+
+      - name: Upload short listening sample
+        uses: actions/upload-artifact@v4
+        with:
+          name: getaran-laras-voice-test
+          path: hasil-uji-suara.wav
+          retention-days: 1
+
+      - name: Stop Laras
+        if: always()
+        run: docker rm -f laras-test || true
