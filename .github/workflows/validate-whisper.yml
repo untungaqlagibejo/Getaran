@@ -24,6 +24,28 @@ jobs:
       - name: Install worker dependencies
         working-directory: render-worker
         run: pip install -r requirements.txt
+      - name: Verify Indonesian female TTS and word timestamps
+        working-directory: render-worker
+        env:
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_SECRET_KEY: test-key-for-import-only
+        run: |
+          python - <<'PY'
+          import tempfile
+          from pathlib import Path
+          from worker import generate_kata_bijak_speech
+
+          with tempfile.TemporaryDirectory() as directory:
+              audio_path = Path(directory) / "kata-bijak-test.mp3"
+              words = generate_kata_bijak_speech(
+                  "Perubahan Pun Akan Berubah",
+                  "Tidak ada keadaan yang selamanya sama.",
+                  audio_path,
+              )
+              assert audio_path.is_file() and audio_path.stat().st_size > 0
+              assert words and all(item["end"] > item["start"] for item in words)
+              print(f"Indonesian female TTS OK: {len(words)} timestamped words")
+          PY
       - name: Verify PyAV and Faster-Whisper audio decoding
         working-directory: render-worker
         run: |
