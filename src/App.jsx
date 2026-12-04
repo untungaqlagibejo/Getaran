@@ -1053,8 +1053,6 @@ function KataBijakBerkas({ userId }) {
       supabase.from("gv_video_projects")
         .select("id,title,quote_text,background_asset_id,music_asset_id,created_at,project_settings")
         .eq("user_id", userId)
-        .eq("project_settings->>workflow_type", "kata_bijak")
-        .eq("project_settings->>is_draft", "true")
         .order("created_at", { ascending: true }),
       supabase.storage.from("gv-voice-samples").list(userId, {
         limit: 100,
@@ -1070,7 +1068,7 @@ function KataBijakBerkas({ userId }) {
       });
     }
     if (draftResult.error) setError("Gagal memuat daftar berkas: " + draftResult.error.message);
-    else setDrafts(draftResult.data || []);
+    else setDrafts((draftResult.data || []).filter(project => project.project_settings?.workflow_type === "kata_bijak" && project.project_settings?.is_draft === true));
     if (voiceResult.error) setError("Gagal memeriksa Suara Kloning Saya: " + voiceResult.error.message);
     else setVoiceReady((voiceResult.data || []).some(item => item?.name && /\.(mp3|wav)$/i.test(item.name)));
     setLoading(false);
