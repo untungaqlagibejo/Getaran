@@ -1020,7 +1020,7 @@ function parseBerkasCsv(text) {
     quote: (values[quoteIndex] || "").trim().slice(0, 5000)
   }));
 }
-\nfunction KataBijakBerkas({ userId }) {
+function KataBijakBerkas({ userId }) {
   const [assets, setAssets] = useState({ background: [], music: [] });
   const [drafts, setDrafts] = useState([]);
   const [title, setTitle] = useState("");
@@ -1231,7 +1231,7 @@ function parseBerkasCsv(text) {
       setImporting(false);
     }
   }
-\n  async function createOneVideo(project) {
+  async function createOneVideo(project) {
     if (!project.background_asset_id) {
       setError("Video Latar wajib diunggah untuk berkas ini sebelum membuat video.");
       return;
