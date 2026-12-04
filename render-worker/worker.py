@@ -93,7 +93,7 @@ def download_latest_voice_sample(destination):
     )
     candidates = [
         row for row in rows
-        if row.get("name") and not row.get("id") is None
+        if row.get("name")
         and str(row.get("name")).lower().endswith((".mp3", ".wav"))
     ]
     if not candidates:
@@ -119,7 +119,7 @@ def start_laras_tts(reference_path):
         "docker", "run", "-d", "--name", "getaran-laras-tts",
         "--memory=3g", "--cpus=4", "-p", "127.0.0.1:8080:8080",
         "-v", f"{Path(LARAS_MODELS_DIR).resolve()}:/data/models:ro",
-        "-v", f"{Path(reference_path).resolve()}:/data/ref/suara.mp3:ro",
+        "-v", f"{Path(reference_path).parent.resolve()}:/data/ref:ro",
         "-e", "MODELS_DIR=/data/models",
         "-e", "REF_WAV=/data/ref/suara.mp3",
         "-e", "CACHE_DIR=/data/cache",
@@ -936,7 +936,7 @@ def process_job(job):
             selected_voice = settings.get("narration_voice") or "id-ID-GadisNeural"
             narration_path = folder / ("narration.wav" if selected_voice == "laras-cloned" else "narration.mp3")
             if selected_voice == "laras-cloned":
-                reference_path = folder / "voice-reference.mp3"
+                reference_path = folder / "suara.mp3"
                 download_latest_voice_sample(reference_path)
                 start_laras_tts(reference_path)
                 try:
