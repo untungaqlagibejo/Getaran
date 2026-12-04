@@ -1053,7 +1053,8 @@ function KataBijakBerkas({ userId }) {
       supabase.from("gv_video_projects")
         .select("id,title,quote_text,background_asset_id,music_asset_id,created_at,project_settings")
         .eq("user_id", userId)
-        .contains("project_settings", { workflow_type: "kata_bijak", is_draft: true })
+        .eq("project_settings->>workflow_type", "kata_bijak")
+        .eq("project_settings->>is_draft", "true")
         .order("created_at", { ascending: true }),
       supabase.storage.from("gv-voice-samples").list(userId, {
         limit: 100,
@@ -1468,7 +1469,7 @@ function KataBijakBerkas({ userId }) {
 
     <div className="berkas-list-heading">
       <div><div className="eyebrow">DAFTAR MATERI</div><h2>Antrean berkas</h2></div>
-      <span>{drafts.length} berkas tersimpan</span>
+      <div style={{display:"flex",alignItems:"center",gap:12}}><span>{drafts.length} berkas tersimpan</span><button className="upload-button" type="button" onClick={loadData} disabled={loading}>{loading ? "Memuat..." : "↻ Muat Ulang"}</button></div>
     </div>
     {loading ? <div className="music-empty">Memuat berkas...</div> :
       drafts.length === 0 ? <div className="music-empty"><div className="empty-note">▤</div><strong>Belum ada berkas</strong><p>Isi formulir di atas untuk menambahkan materi pertama.</p></div> :
