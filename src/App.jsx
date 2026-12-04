@@ -1068,7 +1068,11 @@ function KataBijakBerkas({ userId }) {
       });
     }
     if (draftResult.error) setError("Gagal memuat daftar berkas: " + draftResult.error.message);
-    else setDrafts((draftResult.data || []).filter(project => project.project_settings?.workflow_type === "kata_bijak" && project.project_settings?.is_draft === true));
+    else setDrafts((draftResult.data || []).filter(project => {
+      let settings = project.project_settings || {};
+      if (typeof settings === "string") { try { settings = JSON.parse(settings); } catch { settings = {}; } }
+      return settings.workflow_type === "kata_bijak" && settings.is_draft !== false;
+    }));
     if (voiceResult.error) setError("Gagal memeriksa Suara Kloning Saya: " + voiceResult.error.message);
     else setVoiceReady((voiceResult.data || []).some(item => item?.name && /\.(mp3|wav)$/i.test(item.name)));
     setLoading(false);
