@@ -1098,15 +1098,16 @@ function KataBijakBerkas({ userId }) {
       setError("Satu video sedang diproses. Tunggu sampai selesai sebelum membuat video berikutnya.");
       return;
     }
-    activeRenderLock.current = true;
     if (!voiceReady) {
       setError("Suara Kloning Saya belum ditemukan. Simpan sampel suara di menu Kata Bijak terlebih dahulu.");
       return;
     }
+    activeRenderLock.current = true;
     setError("");
     setMessage("");
     setRenderStates(current => ({ ...current, [project.id]: "Menyiapkan..." }));
     setActiveRenderId(project.id);
+    let createdJobId = "";
     try {
       const settings = {
         ...(project.project_settings || {}),
@@ -1134,6 +1135,7 @@ function KataBijakBerkas({ userId }) {
         .select("id")
         .single();
       if (jobError) throw jobError;
+      createdJobId = job.id;
 
       const { error: dispatchError } = await supabase.functions.invoke("dispatch-render", {
         body: { project_id: project.id, job_id: job.id }
@@ -1143,6 +1145,11 @@ function KataBijakBerkas({ userId }) {
       setRenderStates(current => ({ ...current, [project.id]: "Sedang dibuat" }));
       setMessage("Video untuk berkas nomor ini mulai diproses. Berkas lain tidak ikut dibuat.");
     } catch (renderError) {
+      if (createdJobId) {
+        await supabase.from("gv_render_jobs")
+          .update({ status: "failed", error_message: renderError?.message || "Dispatch gagal." })
+          .eq("id", createdJobId).eq("user_id", userId);
+      }
       await supabase.from("gv_video_projects")
         .update({
           project_settings: { ...(project.project_settings || {}), workflow_type: "kata_bijak", is_draft: true, canvas_ratio: "9:16", narration_voice: "laras-cloned" },
