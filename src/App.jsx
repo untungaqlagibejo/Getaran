@@ -854,6 +854,7 @@ function KataBijakStudio({ userId }) {
           <button type="button" className={ratio==="9:16" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("9:16")}><span className="ratio-shape vertical-shape" /><strong>9:16</strong><small>Vertikal · Shorts</small></button>
           <button type="button" className={ratio==="16:9" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("16:9")}><span className="ratio-shape horizontal-shape" /><strong>16:9</strong><small>Horizontal · Maks. 60 menit</small></button>
         </div>
+        <p className="studio-footnote kata-duration-note">Durasi mengikuti panjang suara narasi. Format 9:16 maksimal 60 detik; format 16:9 maksimal 60 menit.</p>
         <div className="studio-section-title"><span>03 / VIDEO LATAR</span><strong>Video kamu sendiri</strong></div>
         <label className="studio-label">Pilih video latar
           <select value={backgroundId} onChange={e=>setBackgroundId(e.target.value)}>
