@@ -582,7 +582,7 @@ def draw_main_quote(image, quote, project):
         "white": (255, 255, 255, 255),
         "gold": (255, 190, 35, 255),
     }.get(color, (76, 225, 240, 255))
-    text_y = {"upper": 0.17, "center": 0.55, "lower": 0.62}.get(
+    text_y = {"upper": 0.34, "kata_bijak_upper": 0.17, "center": 0.55, "lower": 0.62}.get(
         project.get("text_position") or "center", 0.55
     )
     painter = ImageDraw.Draw(image)
@@ -679,7 +679,7 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project, words_ov
             for active_word_index, _active_word in enumerate(active_words):
                 image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
                 if (project.get("project_settings") or {}).get("workflow_type") == "kata_bijak":
-                    draw_main_quote(image, project.get("title") or "", {**project, "text_position": "upper", "text_size": 54, "text_color": "white"})
+                    draw_main_quote(image, project.get("title") or "", {**project, "text_position": "kata_bijak_upper", "text_size": 54, "text_color": "white"})
                 else:
                     draw_main_quote(image, quote, project)
                 painter = ImageDraw.Draw(image)
