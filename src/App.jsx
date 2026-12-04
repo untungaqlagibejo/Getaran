@@ -398,8 +398,6 @@ function ThumbnailLibrary({ userId }) {
 
 function VideoStudio({ userId, initialProject }) {
   const [title, setTitle] = useState("");
-  const playlists = ["REALITA KEHIDUPAN", "CINTA DAN LUKA", "MOTIVASI DAN PERJUANGAN", "KATA BIJAK KEHIDUPAN"];
-  const [activePlaylist, setActivePlaylist] = useState("REALITA KEHIDUPAN");
   const [quote, setQuote] = useState("");
   const [typingSpeed, setTypingSpeed] = useState(55);
   const [textSize, setTextSize] = useState(72);
@@ -1023,6 +1021,8 @@ function parseBerkasCsv(text) {
   }));
 }
 function KataBijakBerkas({ userId }) {
+  const playlists = ["REALITA KEHIDUPAN", "CINTA DAN LUKA", "MOTIVASI DAN PERJUANGAN", "KATA BIJAK KEHIDUPAN"];
+  const [activePlaylist, setActivePlaylist] = useState("REALITA KEHIDUPAN");
   const [assets, setAssets] = useState({ background: [], music: [] });
   const [drafts, setDrafts] = useState([]);
   const [title, setTitle] = useState("");
@@ -1100,7 +1100,7 @@ function KataBijakBerkas({ userId }) {
     if (!quote.trim()) { setError("Kata Bijak wajib diisi."); return; }
     setSaving(true);
     try {
-      const category = classifyCategory(title + " " + quote);
+      const category = activePlaylist;
       let selectedBackgroundId = backgroundId || null;
       if (backgroundFile) {
         if (!(backgroundFile.type.startsWith("video/") || /\\.(mp4|webm|mov|m4v)$/i.test(backgroundFile.name))) throw new Error("Pilih video MP4, WEBM, MOV, atau M4V.");
