@@ -33,3 +33,13 @@
 }
 
 .nav-subitem{margin-left:16px;width:calc(100% - 16px);padding-left:13px;border-left:2px solid #8069df}
+
+
+/* Input upload dan baris berikutnya pada Buat Berkas */
+.berkas-content .studio-label small{color:#8995aa;font-size:10px;line-height:1.5}
+.berkas-content .studio-label input[type="file"]{padding:9px;background:#111722;border:1px dashed #59627a;cursor:pointer}
+.berkas-row-actions{display:flex;align-items:center;gap:7px}
+.berkas-row-menu-wrap{position:relative;flex:0 0 auto}
+.berkas-empty-row td{background:#111722;border-top:1px dashed #46506a;color:#7f8aa1;font-style:italic}
+.berkas-empty-row td span{display:block;padding:3px 0}
+@media(max-width:700px){.berkas-row-actions{gap:4px}}
