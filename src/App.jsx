@@ -520,7 +520,6 @@ function VideoStudio({ userId, initialProject }) {
     if (editingId) { await renderVideo(); return; }
     setError(""); setMessage(""); setRenderedUrl(""); setRenderProgress(0);
     if (!title.trim()) { setError("Masukkan nama proyek terlebih dahulu."); return; }
-    if (!quote.trim()) { setError("Tuliskan kata-kata untuk video terlebih dahulu."); return; }
     if (!musicId || !backgroundId) { setError("Unggah/pilih musik dan video latar terlebih dahulu."); return; }
     if (uploadingAsset) { setError("Tunggu unggahan aset selesai."); return; }
     setSaving(true);
@@ -675,7 +674,7 @@ function VideoStudio({ userId, initialProject }) {
       </form>
       <aside className="studio-summary">
         <div className="studio-section-title"><span>PRATINJAU PENGATURAN</span><strong>Ringkasan proyek</strong></div>
-        <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}><span>{ratio}</span><strong>{title.trim() || "Judul proyek"}</strong><p>{quote.trim() || "Teks kata-kata akan tampil di sini."}</p><small>PRATINJAU KONSEP</small></div></div>
+        <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}><span>{ratio}</span><strong>{title.trim() || "Judul proyek"}</strong><p>{quote.trim() || "Tanpa teks utama — video tetap dapat dibuat."}</p><small>PRATINJAU KONSEP</small></div></div>
         <div className="studio-live-previews">
           {backgroundId && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span>{previewUrls.background ? <video src={previewUrls.background} controls playsInline crossOrigin="anonymous" /> : <small>Memuat pratinjau video...</small>}</div>}
           {musicId && <div className="studio-live-preview"><span>PRATINJAU MUSIK</span>{previewUrls.music ? <audio src={previewUrls.music} controls crossOrigin="anonymous" /> : <small>Memuat pratinjau musik...</small>}</div>}
