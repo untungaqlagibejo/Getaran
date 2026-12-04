@@ -32,6 +32,20 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: getaran-whisper-small-${{ runner.os }}-v1
+      - name: Cache Laras Indonesian voice model
+        id: cache-laras
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.cache/laras/models
+          key: getaran-laras-0.2.1-${{ runner.os }}-v1
+      - name: Download Laras model when not cached
+        if: steps.cache-laras.outputs.cache-hit != 'true'
+        env:
+          LARAS_MODELS_DIR: /home/runner/.cache/laras/models
+        run: |
+          mkdir -p "$LARAS_MODELS_DIR" /tmp/laras-ref
+          git clone --depth 1 https://github.com/Urdemonlord/laras-tts.git /tmp/laras-tts
+          bash /tmp/laras-tts/scripts/unduh-model.sh --dir "$LARAS_MODELS_DIR" --ref-dir /tmp/laras-ref --tanpa-ref
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -49,4 +63,6 @@ jobs:
           WHISPER_MODEL: small
           MAX_RENDER_UPLOAD_BYTES: 50331648
           WHISPER_CACHE_DIR: /home/runner/.cache/huggingface
+          LARAS_MODELS_DIR: /home/runner/.cache/laras/models
+          KATA_BIJAK_VOICE_USER_ID: b48efd1a-7c41-4bb1-b921-77adf73b3b77
         run: python run_once.py
