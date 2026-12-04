@@ -49,6 +49,7 @@ const navigation = [
   { label: "Studio Video", icon: "▣" },
   { label: "Kata Bijak", icon: "✦" },
   { label: "Hasil Video", icon: "▶" },
+  { label: "Hasil Kata Bijak", icon: "✦" },
   { label: "Publikasi", icon: "↗" },
   { label: "Pengaturan", icon: "⚙" },
 ];
@@ -212,7 +213,7 @@ function BackgroundLibrary({ userId }) {
     else setVideos(data || []);
     setLoading(false);
   }
-  useEffect(() => { loadVideos(); }, [userId]);
+  useEffect(() => { loadVideos(); }, [userId, resultType]);
 
   async function uploadFiles(event) {
     const files = Array.from(event.target.files || []);
@@ -895,7 +896,7 @@ function KataBijakStudio({ userId }) {
           setRenderedName(project.output_path?.split("/").pop() || "kata-bijak.mp4");
         }
         setRendering(false); setProgress(100);
-        setMessage("Selesai! Video Kata Bijak sudah tersimpan di Hasil Video.");
+        setMessage("Selesai! Video Kata Bijak sudah tersimpan di Hasil Kata Bijak.");
       }
     };
     poll();
@@ -966,7 +967,7 @@ function KataBijakStudio({ userId }) {
           {renderedUrl && <div className="studio-render-result"><strong>Video Kata Bijak selesai</strong><video src={renderedUrl} controls playsInline /><button className="studio-render-button" type="button" onClick={()=>downloadMp4Direct(renderedUrl,renderedName).catch(err=>window.alert(err.message))}>Unduh MP4</button></div>}
           <small>Suara Indonesia · Judul dibacakan lebih dahulu · Kata aktif berwarna kuning. Durasi mengikuti suara narasi.</small>
         </div>
-        <p className="studio-footnote">Video hasil otomatis masuk ke Hasil Video dan memakai playlist yang sama dengan Studio Video.</p>
+        <p className="studio-footnote">Video hasil otomatis masuk ke menu Hasil Kata Bijak. Playlist tetap sama dengan sistem klasifikasi otomatis.</p>
       </form>
       <aside className="studio-summary">
         <div className="studio-section-title"><span>PRATINJAU KONSEP</span><strong>Ringkasan produksi</strong></div>
@@ -987,7 +988,8 @@ function KataBijakStudio({ userId }) {
 }
 
 
-function VideoResults({ userId, onEdit }) {
+function VideoResults({ userId, onEdit, resultType = "studio" }) {
+  const isKataBijakResults = resultType === "kata_bijak";
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1018,7 +1020,11 @@ function VideoResults({ userId, onEdit }) {
       setError("Gagal memuat hasil video: " + queryError.message);
       setVideos([]);
     } else {
-      const projects = data || [];
+      const projects = (data || []).filter(project =>
+        isKataBijakResults
+          ? (project.project_settings || {}).workflow_type === "kata_bijak"
+          : (project.project_settings || {}).workflow_type !== "kata_bijak"
+      );
       const thumbnailIds = [...new Set(projects.map(project => project.thumbnail_asset_id).filter(Boolean))];
       let thumbnailMap = {};
       if (thumbnailIds.length) {
@@ -1131,8 +1137,8 @@ function VideoResults({ userId, onEdit }) {
 
   return <section className="content video-results-content">
     <div className="music-heading">
-      <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>Hasil <em>Video.</em></h1>
-        <p>Semua video MP4 yang berhasil dibuat tersimpan di sini.</p></div>
+      <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>{isKataBijakResults ? <>Hasil <em>Kata Bijak.</em></> : <>Hasil <em>Video.</em></>}</h1>
+        <p>{isKataBijakResults ? "Semua video hasil narasi Kata Bijak tersimpan khusus di sini." : "Semua video dari Studio Video tersimpan di sini."}</p></div>
       <button className="upload-button" type="button" onClick={() => loadVideos(true)} disabled={refreshing}>
         {refreshing ? "Memuat..." : "↻ Muat Ulang"}
       </button>
@@ -1147,7 +1153,7 @@ function VideoResults({ userId, onEdit }) {
     {loading ? <div className="music-empty">Memuat hasil video...</div> :
       visibleVideos.length === 0 ? <div className="music-empty">
         <div className="empty-note">▶</div><strong>{videos.length ? "Belum ada video dalam kategori ini" : "Belum ada video selesai"}</strong>
-        <p>{videos.length ? "Pilih kategori lain untuk melihat video yang tersimpan." : "Video yang berhasil dibuat dari Studio Video akan otomatis muncul di halaman ini."}</p>
+        <p>{videos.length ? "Pilih kategori lain untuk melihat video yang tersimpan." : isKataBijakResults ? "Video yang berhasil dibuat dari menu Kata Bijak akan otomatis muncul di halaman ini." : "Video yang berhasil dibuat dari Studio Video akan otomatis muncul di halaman ini."}</p>
       </div> :
       <div className="video-results-grid">{visibleVideos.map((video, index) => <article className="video-result-card" key={video.id}>
         <a className="video-result-cover" href={video.videoUrl || undefined} target={video.videoUrl ? "_blank" : undefined}
@@ -1228,13 +1234,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={activePage===item.label ? "nav-item active" : "nav-item"} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Studio Video" && item.label!=="Kata Bijak" && item.label!=="Hasil Video" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Studio Video" && item.label!=="Kata Bijak" && item.label!=="Hasil Video" && item.label!=="Hasil Kata Bijak" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Studio Video" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Kata Bijak" ? <KataBijakStudio userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Studio Video"); }}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Studio Video" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Kata Bijak" ? <KataBijakStudio userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Studio Video"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
