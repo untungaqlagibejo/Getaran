@@ -2,6 +2,10 @@ name: GETARAN VIRTUAL Render
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "render-worker/**"
+      - ".github/workflows/render.yml"
 
 permissions:
   contents: read
@@ -43,5 +47,6 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           WHISPER_MODEL: small
+          MAX_RENDER_UPLOAD_BYTES: 50331648
           WHISPER_CACHE_DIR: /home/runner/.cache/huggingface
         run: python run_once.py
