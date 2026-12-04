@@ -1,0 +1,6 @@
+.kata-bijak-content .kata-upload-button{position:relative;overflow:hidden;margin:0 0 8px;min-height:42px}
+.kata-bijak-content .kata-upload-button input{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;cursor:pointer}
+.kata-bijak-content .studio-form>.studio-section-title:not(:first-child){padding-top:17px;border-top:1px solid #303747;margin-top:20px}
+.kata-bijak-content .karaoke-preview-word{display:inline;color:#ffd237;font-weight:800;text-shadow:0 2px 8px #000}
+.kata-bijak-content .studio-canvas>p{font-size:11px;color:#fff;text-shadow:0 2px 8px #000}
+@media(max-width:560px){.kata-bijak-content .kata-upload-button{width:100%}}
