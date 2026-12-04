@@ -1437,7 +1437,7 @@ function KataBijakBerkas({ userId }) {
         const count = drafts.filter(item => item.category === name).length;
         const active = activePlaylist === name;
         return <button key={name} type="button" onClick={() => {setActivePlaylist(name);setImportRows([]);setImportFileName("");setError("");setMessage("");}} aria-pressed={active} style={{padding:"10px 14px",borderRadius:10,border:active?"1px solid var(--accent, #b58a45)":"1px solid var(--line, #ddd)",background:active?"var(--surface-2, rgba(181,138,69,.14))":"transparent",color:"inherit",fontWeight:active?700:500,cursor:"pointer"}}>
-          {name} <span style={{opacity:.7}}>({count})</span>
+          <strong>{name} ({count})</strong>
         </button>;
       })}
     </div>
