@@ -257,7 +257,7 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
                 y += line_height
             draw_channel_logo(image)
             image_path = folder / f"stage_{count:04d}.png"
-            image.save(image_path, format="PNG", optimize=False, compress_level=6 if duration > 300 else 1)
+            image.save(image_path, format="PNG", optimize=False, compress_level=1)
             listing.write(f"file '{image_path.as_posix()}'\n")
             if count < chars_per_stage:
                 listing.write(f"duration {stage_duration:.6f}\n")
@@ -534,7 +534,7 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project):
 
                 draw_channel_logo(image)
                 image_path = folder / f"karaoke_{frame_number:04d}.png"
-                image.save(image_path, format="PNG", optimize=False, compress_level=1)
+                image.save(image_path, format="PNG", optimize=False, compress_level=6 if duration > 300 else 1)
                 listing.write(f"file '{image_path.as_posix()}'\n")
 
                 word_position = global_word_offset + active_word_index
