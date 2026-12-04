@@ -833,6 +833,7 @@ function KataBijakStudio({ userId }) {
     if (!title.trim()) { setError("Masukkan judul kata bijak."); return; }
     if (!quote.trim()) { setError("Masukkan isi kata bijak yang akan dibacakan."); return; }
     if (!backgroundId) { setError("Pilih atau unggah video latar terlebih dahulu."); return; }
+    if (narrationVoice === "laras-cloned" && !voiceSample?.path) { setError("Sampel suara kloning belum tersedia. Periksa sampel tersimpan terlebih dahulu."); return; }
     setSaving(true);
     try {
       const category = classifyCategory(title + " " + quote);
@@ -934,8 +935,9 @@ function KataBijakStudio({ userId }) {
           <select value={narrationVoice} onChange={e=>setNarrationVoice(e.target.value)}>
             <option value="id-ID-GadisNeural">Perempuan — tenang dan lembut</option>
             <option value="id-ID-ArdiNeural">Laki-laki — tenang dan tegas</option>
+            <option value="laras-cloned" disabled={!voiceSample}>Suara Kloning Saya{voiceSample ? "" : " — simpan sampel dahulu"}</option>
           </select>
-          <small>Sampel suara kamu sudah bisa disimpan privat. Pilihan suara kloning akan diaktifkan setelah mesin Laras berhasil diuji dan dipasang.</small>
+          <small>{narrationVoice === "laras-cloned" ? "Narasi menggunakan suara kloning dari sampel privat kamu." : "Suara kloning menggunakan sampel privat dan hanya berlaku untuk Kata Bijak."}</small>
         </label>
         <div className="studio-section-title"><span>04 / VIDEO LATAR</span><strong>Video kamu sendiri</strong></div>
         <label className="studio-label">Pilih video latar
