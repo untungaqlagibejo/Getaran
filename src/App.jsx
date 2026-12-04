@@ -989,7 +989,38 @@ function KataBijakStudio({ userId }) {
 }
 
 
-function KataBijakBerkas({ userId }) {
+
+function parseBerkasCsv(text) {
+  const rows = [];
+  let row = [], cell = "", quoted = false;
+  const source = String(text || "").replace(/^\\uFEFF/, "");
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (quoted) {
+      if (ch === '"' && source[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell.length === 0) quoted = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\\n" || ch === "\\r") {
+      if (ch === "\\r" && source[i + 1] === "\\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some(value => value.trim())) rows.push(row);
+  if (rows.length < 2) throw new Error("CSV belum berisi baris data.");
+  const headers = rows[0].map(value => value.trim().toLocaleLowerCase("id-ID").replace(/\\s+/g, " "));
+  const titleIndex = headers.findIndex(value => ["judul", "title"].includes(value));
+  const quoteIndex = headers.findIndex(value => ["kata bijak", "kata_bijak", "quote", "quote_text"].includes(value));
+  if (quoteIndex < 0) throw new Error('Kolom "Kata Bijak" tidak ditemukan. Gunakan header Judul,Kata Bijak.');
+  return rows.slice(1).map((values, index) => ({
+    line: index + 2,
+    title: titleIndex < 0 ? "" : (values[titleIndex] || "").trim().slice(0, 160),
+    quote: (values[quoteIndex] || "").trim().slice(0, 5000)
+  }));
+}
+\nfunction KataBijakBerkas({ userId }) {
   const [assets, setAssets] = useState({ background: [], music: [] });
   const [drafts, setDrafts] = useState([]);
   const [title, setTitle] = useState("");
@@ -1122,7 +1153,85 @@ function KataBijakBerkas({ userId }) {
     }
   }
 
-  async function createOneVideo(project) {
+
+  function exportDraftsCsv() {
+    const quoteCell = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const lines = [["Judul", "Kata Bijak"], ...drafts.map(item => [item.title || "", item.quote_text || ""])]
+      .map(row => row.map(quoteCell).join(","));
+    const blob = new Blob(["\\uFEFF" + lines.join("\\r\\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "getaran-berkas-kata-bijak.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setMessage(drafts.length + " berkas berhasil diekspor ke CSV.");
+    setError("");
+  }
+
+  async function previewImportCsv(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError(""); setMessage(""); setImportRows([]); setImportFileName("");
+    if (!/\\.csv$/i.test(file.name) && file.type !== "text/csv") {
+      setError("Pilih file CSV."); return;
+    }
+    if (file.size > 10 * 1024 * 1024) { setError("Ukuran CSV maksimal 10 MB."); return; }
+    try {
+      const parsed = parseBerkasCsv(await file.text());
+      const valid = parsed.filter(row => row.quote);
+      const skipped = parsed.length - valid.length;
+      if (!valid.length) throw new Error("Tidak ada baris dengan Kata Bijak yang terisi.");
+      setImportRows(valid);
+      setImportFileName(file.name);
+      setMessage("CSV terbaca: " + valid.length + " baris siap ditambahkan" + (skipped ? ", " + skipped + " baris kosong akan dilewati." : "."));
+    } catch (parseError) {
+      setError(parseError?.message || "Gagal membaca CSV.");
+    }
+  }
+
+  async function importDraftsCsv() {
+    if (!importRows.length || importing) return;
+    setImporting(true); setError(""); setMessage("");
+    try {
+      const values = importRows.map(row => ({
+        user_id: userId,
+        title: row.title,
+        quote_text: row.quote,
+        category: classifyCategory(row.title + " " + row.quote),
+        aspect_ratio: "9:16",
+        typing_speed_ms: 55,
+        text_size: 64,
+        text_color: "gold",
+        text_position: "lower",
+        music_asset_id: null,
+        background_asset_id: null,
+        thumbnail_asset_id: null,
+        project_settings: {
+          editor_version: 1, canvas_ratio: "9:16", workflow_type: "kata_bijak",
+          is_draft: true, narration_voice: "laras-cloned",
+          narration_style: "calm_authoritative", karaoke_mode: "word"
+        },
+        status: "queued"
+      }));
+      const { data, error: insertError } = await supabase.from("gv_video_projects")
+        .insert(values)
+        .select("id,title,quote_text,background_asset_id,music_asset_id,created_at,project_settings");
+      if (insertError) throw insertError;
+      setDrafts(current => [...current, ...(data || [])]);
+      setMessage((data || []).length + " berkas baru berhasil diimpor. Berkas lama tetap tidak berubah.");
+      setImportRows([]);
+      setImportFileName("");
+    } catch (importError) {
+      setError("Impor CSV gagal: " + (importError?.message || "Silakan coba lagi."));
+    } finally {
+      setImporting(false);
+    }
+  }
+\n  async function createOneVideo(project) {
     if (!project.background_asset_id) {
       setError("Video Latar wajib diunggah untuk berkas ini sebelum membuat video.");
       return;
@@ -1306,6 +1415,25 @@ function KataBijakBerkas({ userId }) {
       <div><div className="eyebrow">PERSIAPAN PRODUKSI</div><h1>Buat <em>Berkas.</em></h1>
         <p>Simpan materi terlebih dahulu, lalu buat video satu per satu.</p></div>
     </div>
+    <div className="berkas-csv-tools" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:10,margin:"18px 0",padding:16,border:"1px solid var(--line, #ddd)",borderRadius:12}}>
+      <div style={{flex:"1 1 220px"}}><strong>Kelola berkas dengan CSV</strong><div style={{fontSize:12,opacity:.72,marginTop:4}}>Ekspor untuk cadangan atau impor baris baru tanpa menimpa berkas lama.</div></div>
+      <button className="preview-button" type="button" onClick={exportDraftsCsv} disabled={!drafts.length}>↓ Ekspor CSV ({drafts.length})</button>
+      <label className="upload-button" style={{cursor:"pointer"}}>↑ Pilih CSV
+        <input type="file" accept=".csv,text/csv" onChange={previewImportCsv} style={{display:"none"}} />
+      </label>
+    </div>
+    {importRows.length > 0 && <div className="music-message" style={{marginBottom:16}}>
+      <strong>{importFileName}</strong><div>{importRows.length} baris valid siap ditambahkan. Baris tanpa Kata Bijak dilewati.</div>
+      <div style={{maxHeight:180,overflow:"auto",marginTop:8,fontSize:12}}>
+        {importRows.slice(0,8).map((row,index)=><div key={row.line} style={{padding:"5px 0",borderTop:"1px solid var(--line, #ddd)"}}>{index+1}. {row.title || "(Tanpa judul)"} — {row.quote.slice(0,120)}{row.quote.length>120?"…":""}</div>)}
+        {importRows.length>8 && <div>…dan {importRows.length-8} baris lainnya.</div>}
+      </div>
+      <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
+        <button className="studio-render-button" type="button" onClick={importDraftsCsv} disabled={importing}>{importing?"Mengimpor...":"＋ Tambahkan "+importRows.length+" Berkas Baru"}</button>
+        <button className="preview-button" type="button" onClick={()=>{setImportRows([]);setImportFileName("");}}>Batal</button>
+      </div>
+      <small>Impor selalu membuat baris baru; tidak mengubah atau menghapus berkas yang sudah tersimpan.</small>
+    </div>}
     <form className="berkas-create-form" onSubmit={addDraft}>
       <div className="studio-section-title"><span>BERKAS BARU</span><strong>Siapkan materi kata bijak</strong></div>
       <div className="berkas-form-grid">
