@@ -1138,7 +1138,6 @@ function KataBijakBerkas({ userId }) {
       });
       if (dispatchError) throw dispatchError;
 
-      setDrafts(current => current.filter(item => item.id !== project.id));
       setRenderStates(current => ({ ...current, [project.id]: "Sedang dibuat" }));
       setMessage("Video untuk berkas nomor ini mulai diproses. Berkas lain tidak ikut dibuat.");
     } catch (renderError) {
@@ -1177,11 +1176,17 @@ function KataBijakBerkas({ userId }) {
           "Sedang dibuat · " + Number(job.progress || 0) + "%"
       }));
       if (job?.status === "completed") {
+        setRenderStates(current => ({ ...current, [activeRenderId]: "Selesai" }));
         setMessage("Selesai! Video sudah tersimpan di menu Hasil Kata Bijak.");
         setActiveRenderId("");
       } else if (job?.status === "failed") {
-        setError(job.error_message || "Render gagal. Periksa Hasil Kata Bijak.");
+        await supabase.from("gv_video_projects")
+          .update({ project_settings: { workflow_type: "kata_bijak", is_draft: true, canvas_ratio: "9:16", narration_voice: "laras-cloned", narration_style: "calm_authoritative", karaoke_mode: "word" }, status: "queued" })
+          .eq("id", activeRenderId).eq("user_id", userId);
+        setRenderStates(current => ({ ...current, [activeRenderId]: "Gagal — coba lagi" }));
+        setError(job.error_message || "Render gagal. Berkas dapat dicoba kembali.");
         setActiveRenderId("");
+        await loadData();
       }
     };
     poll();
@@ -1247,8 +1252,8 @@ function KataBijakBerkas({ userId }) {
           <td data-label="Musik Latar">{assetName("music", project.music_asset_id)}</td>
           <td data-label="Buat"><button className="berkas-create-button" type="button"
             onClick={() => createOneVideo(project)}
-            disabled={Boolean(activeRenderId) || !voiceReady}>
-            {activeRenderId === project.id ? "Memproses..." : "▶ Buat"}
+            disabled={Boolean(activeRenderId) || !voiceReady || renderStates[project.id] === "Selesai"}>
+            {renderStates[project.id] === "Selesai" ? "✓ Selesai" : activeRenderId === project.id ? "Memproses..." : renderStates[project.id]?.startsWith("Gagal") ? "↻ Coba lagi" : "▶ Buat"}
           </button></td>
         </tr>)}</tbody>
       </table></div>}
