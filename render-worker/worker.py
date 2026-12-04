@@ -22,6 +22,9 @@ POLL_SECONDS = int(os.getenv("POLL_SECONDS", "5"))
 MAX_RENDER_UPLOAD_BYTES = int(os.getenv("MAX_RENDER_UPLOAD_BYTES", str(48 * 1024 * 1024)))
 CROSSFADE_SECONDS = float(os.getenv("CROSSFADE_SECONDS", "0.6"))
 FONT_PATH = os.getenv("FONT_PATH", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+VOICE_SAMPLE_USER_ID = os.getenv("KATA_BIJAK_VOICE_USER_ID", "b48efd1a-7c41-4bb1-b921-77adf73b3b77")
+LARAS_MODELS_DIR = os.getenv("LARAS_MODELS_DIR", "/home/runner/.cache/laras/models")
+LARAS_TTS_URL = os.getenv("LARAS_TTS_URL", "http://127.0.0.1:8080").rstrip("/")
 WIDTH, HEIGHT, FPS = 1080, 1920, 30
 HEADERS = {"apikey": SERVICE_KEY, "Content-Type": "application/json"}
 # New sb_secret keys are opaque API keys, not JWTs: send them only as apikey.
@@ -74,6 +77,79 @@ def storage_download(bucket, object_path, destination):
         for chunk in response.iter_content(1024 * 1024):
             if chunk:
                 output.write(chunk)
+
+
+def download_latest_voice_sample(destination):
+    """Fetch the newest private KATA BIJAK voice reference owned by the single admin."""
+    rows = api(
+        "POST",
+        "/storage/v1/object/list/gv-voice-samples",
+        json={
+            "prefix": VOICE_SAMPLE_USER_ID,
+            "limit": 1000,
+            "offset": 0,
+            "sortBy": {"column": "created_at", "order": "desc"},
+        },
+    )
+    candidates = [
+        row for row in rows
+        if row.get("name") and not row.get("id") is None
+        and str(row.get("name")).lower().endswith((".mp3", ".wav"))
+    ]
+    if not candidates:
+        raise RuntimeError("Sampel suara privat tidak ditemukan. Simpan sampel suara di menu Kata Bijak.")
+    candidates.sort(
+        key=lambda row: row.get("created_at") or row.get("updated_at") or "",
+        reverse=True,
+    )
+    name = candidates[0]["name"]
+    object_path = name if name.startswith(VOICE_SAMPLE_USER_ID + "/") else f"{VOICE_SAMPLE_USER_ID}/{name}"
+    storage_download("gv-voice-samples", object_path, destination)
+    if os.path.getsize(destination) < 10_000:
+        raise RuntimeError("File sampel suara privat terlalu kecil atau tidak valid.")
+    print(f"[TTS] Sampel suara privat siap digunakan: {Path(object_path).name}", flush=True)
+
+
+def start_laras_tts(reference_path):
+    """Start the verified self-hosted Laras engine for this Kata Bijak render only."""
+    if not Path(LARAS_MODELS_DIR).is_dir() or not any(Path(LARAS_MODELS_DIR).iterdir()):
+        raise RuntimeError("Model Laras belum tersedia pada runner. Periksa tahap unduh model di GitHub Actions.")
+    subprocess.run(["docker", "rm", "-f", "getaran-laras-tts"], capture_output=True, check=False)
+    command = [
+        "docker", "run", "-d", "--name", "getaran-laras-tts",
+        "--memory=3g", "--cpus=4", "-p", "127.0.0.1:8080:8080",
+        "-v", f"{Path(LARAS_MODELS_DIR).resolve()}:/data/models:ro",
+        "-v", f"{Path(reference_path).resolve()}:/data/ref/suara.mp3:ro",
+        "-e", "MODELS_DIR=/data/models",
+        "-e", "REF_WAV=/data/ref/suara.mp3",
+        "-e", "CACHE_DIR=/data/cache",
+        "-e", "LARAS_LANG=id",
+        "-e", "TAKES=1",
+        "ghcr.io/urdemonlord/laras-tts:0.2.1",
+    ]
+    try:
+        subprocess.run(command, check=True, capture_output=True, text=True, timeout=180)
+        for _ in range(60):
+            try:
+                response = HTTP.get(f"{LARAS_TTS_URL}/health", timeout=5)
+                if response.ok:
+                    print(f"[TTS] Laras siap: {response.text[:300]}", flush=True)
+                    return
+            except requests.RequestException:
+                pass
+            time.sleep(2)
+        logs = subprocess.run(
+            ["docker", "logs", "getaran-laras-tts"],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        raise RuntimeError("Laras gagal siap: " + (logs.stdout + logs.stderr)[-1800:])
+    except Exception:
+        subprocess.run(["docker", "rm", "-f", "getaran-laras-tts"], capture_output=True, check=False)
+        raise
+
+
+def stop_laras_tts():
+    subprocess.run(["docker", "rm", "-f", "getaran-laras-tts"], capture_output=True, check=False)
 
 
 def storage_upload(bucket, object_path, source):
@@ -465,6 +541,25 @@ def generate_kata_bijak_speech(title, quote, destination, voice="id-ID-GadisNeur
     narration = (title.strip() + ". " + quote.strip()).strip()
     if not narration:
         raise RuntimeError("Judul dan isi kata bijak tidak boleh kosong.")
+    if voice == "laras-cloned":
+        print("[TTS] Membuat narasi menggunakan suara kloning pribadi.", flush=True)
+        response = HTTP.post(
+            f"{LARAS_TTS_URL}/tts",
+            json={"text": narration, "takes": 1},
+            timeout=(30, 300),
+        )
+        if not response.ok:
+            raise RuntimeError(f"Laras gagal membuat narasi ({response.status_code}): {response.text[:800]}")
+        destination.write_bytes(response.content)
+        if not os.path.getsize(destination):
+            raise RuntimeError("Laras tidak menghasilkan audio narasi.")
+        duration = probe_duration(destination)
+        words = transcribe_music_words(destination, duration)
+        if not words:
+            raise RuntimeError("Audio Laras berhasil dibuat, tetapi sinkronisasi kata karaoke tidak terbaca.")
+        print(f"[TTS] Narasi kloning siap: {len(words)} kata, {duration:.1f} detik.", flush=True)
+        return words
+
     voice_labels = {
         "id-ID-GadisNeural": "perempuan Indonesia",
         "id-ID-ArdiNeural": "laki-laki Indonesia",
@@ -838,13 +933,28 @@ def process_job(job):
         storage_download(video_asset["storage_bucket"], video_asset["storage_path"], background_path)
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 15})
         if is_kata_bijak:
-            narration_path = folder / "narration.mp3"
-            narration_words = generate_kata_bijak_speech(
-                project.get("title") or "",
-                project.get("quote_text") or "",
-                narration_path,
-                voice=settings.get("narration_voice") or "id-ID-GadisNeural",
-            )
+            selected_voice = settings.get("narration_voice") or "id-ID-GadisNeural"
+            narration_path = folder / ("narration.wav" if selected_voice == "laras-cloned" else "narration.mp3")
+            if selected_voice == "laras-cloned":
+                reference_path = folder / "voice-reference.mp3"
+                download_latest_voice_sample(reference_path)
+                start_laras_tts(reference_path)
+                try:
+                    narration_words = generate_kata_bijak_speech(
+                        project.get("title") or "",
+                        project.get("quote_text") or "",
+                        narration_path,
+                        voice=selected_voice,
+                    )
+                finally:
+                    stop_laras_tts()
+            else:
+                narration_words = generate_kata_bijak_speech(
+                    project.get("title") or "",
+                    project.get("quote_text") or "",
+                    narration_path,
+                    voice=selected_voice,
+                )
             duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder, job_id,
                                     narration_path=narration_path, narration_words=narration_words)
         else:
