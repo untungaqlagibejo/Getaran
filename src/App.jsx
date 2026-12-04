@@ -695,6 +695,7 @@ function KataBijakStudio({ userId }) {
   const [title, setTitle] = useState("");
   const [quote, setQuote] = useState("");
   const [ratio, setRatio] = useState("9:16");
+  const [narrationVoice, setNarrationVoice] = useState("id-ID-GadisNeural");
   const [backgroundId, setBackgroundId] = useState("");
   const [musicId, setMusicId] = useState("");
   const [assets, setAssets] = useState({ background: [], music: [] });
@@ -780,7 +781,7 @@ function KataBijakStudio({ userId }) {
         thumbnail_asset_id: null,
         project_settings: {
           editor_version: 1, canvas_ratio: ratio, workflow_type: "kata_bijak",
-          narration_voice: "id-ID-GadisNeural", narration_style: "calm_authoritative",
+          narration_voice: narrationVoice, narration_style: "calm_authoritative",
           karaoke_mode: "word"
         },
         status: "queued"
@@ -842,7 +843,7 @@ function KataBijakStudio({ userId }) {
   const category = classifyCategory(title + " " + quote);
   return <section className="content music-content studio-content kata-bijak-content">
     <div className="music-heading"><div><div className="eyebrow">RUANG PRODUKSI NARASI</div><h1>Kata <em>Bijak.</em></h1>
-      <p>Ubah tulisan menjadi narasi suara perempuan dengan teks karaoke per kata.</p></div></div>
+      <p>Ubah tulisan menjadi narasi suara pilihanmu dengan teks karaoke per kata.</p></div></div>
     <div className="studio-layout">
       <form className="studio-form" onSubmit={createKataBijak}>
         <div className="studio-section-title"><span>01 / TULISAN</span><strong>Siapkan kata bijak</strong></div>
@@ -855,7 +856,15 @@ function KataBijakStudio({ userId }) {
           <button type="button" className={ratio==="16:9" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("16:9")}><span className="ratio-shape horizontal-shape" /><strong>16:9</strong><small>Horizontal · Maks. 60 menit</small></button>
         </div>
         <p className="studio-footnote kata-duration-note">Durasi mengikuti panjang suara narasi. Format 9:16 maksimal 60 detik; format 16:9 maksimal 60 menit.</p>
-        <div className="studio-section-title"><span>03 / VIDEO LATAR</span><strong>Video kamu sendiri</strong></div>
+        <div className="studio-section-title"><span>03 / PILIH SUARA</span><strong>Suara narasi</strong></div>
+        <label className="studio-label">Karakter suara
+          <select value={narrationVoice} onChange={e=>setNarrationVoice(e.target.value)}>
+            <option value="id-ID-GadisNeural">Perempuan — tenang dan lembut</option>
+            <option value="id-ID-ArdiNeural">Laki-laki — tenang dan tegas</option>
+          </select>
+          <small>Suara kloning kamu akan ditambahkan sebagai pilihan tersendiri setelah profil suara selesai dibuat dan mesin kloning terpasang.</small>
+        </label>
+        <div className="studio-section-title"><span>04 / VIDEO LATAR</span><strong>Video kamu sendiri</strong></div>
         <label className="studio-label">Pilih video latar
           <select value={backgroundId} onChange={e=>setBackgroundId(e.target.value)}>
             <option value="">Pilih video latar...</option>{assets.background.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
@@ -865,7 +874,7 @@ function KataBijakStudio({ userId }) {
         <label className="upload-button kata-upload-button">＋ {uploading ? "Mengunggah..." : "Upload Video Latar"}
           <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" disabled={uploading} onChange={uploadBackground} />
         </label>
-        <div className="studio-section-title"><span>04 / MUSIK LATAR (OPSIONAL)</span><strong>Tambahkan musik pelan</strong></div>
+        <div className="studio-section-title"><span>05 / MUSIK LATAR (OPSIONAL)</span><strong>Tambahkan musik pelan</strong></div>
         <label className="studio-label">Musik latar
           <select value={musicId} onChange={e=>setMusicId(e.target.value)}>
             <option value="">Tanpa musik latar</option>{assets.music.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
@@ -880,7 +889,7 @@ function KataBijakStudio({ userId }) {
         <div className="studio-render-panel">
           {rendering && <><div className="studio-render-track" role="progressbar" aria-label="Progres pembuatan video" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}><span className={progress <= 1 ? "is-indeterminate" : ""} style={progress > 1 ? {width:progress+"%"} : undefined} /></div><small>{progress < 15 ? "Membuat suara narasi..." : progress < 90 ? "Merender video dan menyinkronkan karaoke..." : "Menyimpan hasil MP4..."}</small></>}
           {renderedUrl && <div className="studio-render-result"><strong>Video Kata Bijak selesai</strong><video src={renderedUrl} controls playsInline /><button className="studio-render-button" type="button" onClick={()=>downloadMp4Direct(renderedUrl,renderedName).catch(err=>window.alert(err.message))}>Unduh MP4</button></div>}
-          <small>Suara perempuan Indonesia · Tenang dan berwibawa · Judul dibacakan lebih dahulu · Kata aktif berwarna kuning. Durasi mengikuti suara narasi.</small>
+          <small>Suara Indonesia · Judul dibacakan lebih dahulu · Kata aktif berwarna kuning. Durasi mengikuti suara narasi.</small>
         </div>
         <p className="studio-footnote">Video hasil otomatis masuk ke Hasil Video dan memakai playlist yang sama dengan Studio Video.</p>
       </form>
@@ -888,13 +897,13 @@ function KataBijakStudio({ userId }) {
         <div className="studio-section-title"><span>PRATINJAU KONSEP</span><strong>Ringkasan produksi</strong></div>
         <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}>
           <span>{ratio} · KATA BIJAK</span><strong>{title.trim() || "Judul kata bijak"}</strong>
-          <p><span className="karaoke-preview-word">Inilah</span> kenyataan yang sering kita lupakan.</p><small>SUARA PEREMPUAN · KARAOKE PER KATA</small>
+          <p><span className="karaoke-preview-word">Inilah</span> kenyataan yang sering kita lupakan.</p><small>{narrationVoice === "id-ID-GadisNeural" ? "SUARA PEREMPUAN" : "SUARA LAKI-LAKI"} · KARAOKE PER KATA</small>
         </div></div>
         {backgroundUrl && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span><video src={backgroundUrl} controls playsInline /></div>}
         <div className="studio-asset-summary">
           <div><span>♫ Musik latar</span><strong>{assets.music.find(x=>x.id===musicId)?.name || "Tanpa musik"}</strong></div>
           <div><span>▧ Video latar</span><strong>{assets.background.find(x=>x.id===backgroundId)?.name || "Belum dipilih"}</strong></div>
-          <div><span>◉ Narasi</span><strong>Perempuan · id-ID-GadisNeural</strong></div>
+          <div><span>◉ Narasi</span><strong>{narrationVoice === "id-ID-GadisNeural" ? "Perempuan · Gadis Neural" : "Laki-laki · Ardi Neural"}</strong></div>
           <div><span>▤ Playlist</span><strong>{category}</strong></div>
         </div>
       </aside>
