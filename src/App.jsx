@@ -48,6 +48,7 @@ const navigation = [
   { label: "Ringkasan", icon: "⌂" },
   { label: "Studio Video", icon: "▣" },
   { label: "Kata Bijak", icon: "✦" },
+  { label: "Buat Berkas", icon: "▤" },
   { label: "Hasil Video", icon: "▶" },
   { label: "Hasil Kata Bijak", icon: "✦" },
   { label: "Publikasi", icon: "↗" },
@@ -988,6 +989,274 @@ function KataBijakStudio({ userId }) {
 }
 
 
+function KataBijakBerkas({ userId }) {
+  const [assets, setAssets] = useState({ background: [], music: [] });
+  const [drafts, setDrafts] = useState([]);
+  const [title, setTitle] = useState("");
+  const [quote, setQuote] = useState("");
+  const [backgroundId, setBackgroundId] = useState("");
+  const [musicId, setMusicId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [activeRenderId, setActiveRenderId] = useState("");
+  const [renderStates, setRenderStates] = useState({});
+  const [voiceReady, setVoiceReady] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function loadData() {
+    setLoading(true);
+    setError("");
+    const [assetResult, draftResult, voiceResult] = await Promise.all([
+      supabase.from("gv_media_assets")
+        .select("id,name,asset_type,storage_path")
+        .eq("user_id", userId)
+        .in("asset_type", ["background", "music"])
+        .order("created_at", { ascending: false }),
+      supabase.from("gv_video_projects")
+        .select("id,title,quote_text,background_asset_id,music_asset_id,created_at,project_settings")
+        .eq("user_id", userId)
+        .contains("project_settings", { workflow_type: "kata_bijak", is_draft: true })
+        .order("created_at", { ascending: true }),
+      supabase.storage.from("gv-voice-samples").list(userId, {
+        limit: 100,
+        sortBy: { column: "created_at", order: "desc" }
+      })
+    ]);
+    if (assetResult.error) setError("Gagal memuat koleksi aset: " + assetResult.error.message);
+    else {
+      const rows = assetResult.data || [];
+      setAssets({
+        background: rows.filter(item => item.asset_type === "background"),
+        music: rows.filter(item => item.asset_type === "music")
+      });
+    }
+    if (draftResult.error) setError("Gagal memuat daftar berkas: " + draftResult.error.message);
+    else setDrafts(draftResult.data || []);
+    if (voiceResult.error) setError("Gagal memeriksa Suara Kloning Saya: " + voiceResult.error.message);
+    else setVoiceReady((voiceResult.data || []).some(item => item?.name && /\\.(mp3|wav)$/i.test(item.name)));
+    setLoading(false);
+  }
+
+  useEffect(() => { loadData(); }, [userId]);
+
+  async function addDraft(event) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    if (!title.trim()) { setError("Judul wajib diisi."); return; }
+    if (!quote.trim()) { setError("Isi kata bijak wajib diisi."); return; }
+    if (!backgroundId) { setError("Pilih video latar terlebih dahulu."); return; }
+    setSaving(true);
+    try {
+      const category = classifyCategory(title + " " + quote);
+      const values = {
+        user_id: userId,
+        title: title.trim(),
+        quote_text: quote.trim(),
+        category,
+        aspect_ratio: "9:16",
+        typing_speed_ms: 55,
+        text_size: 64,
+        text_color: "gold",
+        text_position: "lower",
+        music_asset_id: musicId || null,
+        background_asset_id: backgroundId,
+        thumbnail_asset_id: null,
+        project_settings: {
+          editor_version: 1,
+          canvas_ratio: "9:16",
+          workflow_type: "kata_bijak",
+          is_draft: true,
+          narration_voice: "laras-cloned",
+          narration_style: "calm_authoritative",
+          karaoke_mode: "word"
+        },
+        status: "queued"
+      };
+      const { data, error: insertError } = await supabase.from("gv_video_projects")
+        .insert(values)
+        .select("id,title,quote_text,background_asset_id,music_asset_id,created_at,project_settings")
+        .single();
+      if (insertError) throw insertError;
+      setDrafts(current => [...current, data]);
+      setTitle("");
+      setQuote("");
+      setBackgroundId("");
+      setMusicId("");
+      setMessage("Berkas berhasil disimpan. Tekan Buat pada barisnya untuk memproses satu video.");
+    } catch (saveError) {
+      setError(saveError?.message || "Gagal menyimpan berkas.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createOneVideo(project) {
+    if (activeRenderId) {
+      setError("Satu video sedang diproses. Tunggu sampai selesai sebelum membuat video berikutnya.");
+      return;
+    }
+    if (!voiceReady) {
+      setError("Suara Kloning Saya belum ditemukan. Simpan sampel suara di menu Kata Bijak terlebih dahulu.");
+      return;
+    }
+    setError("");
+    setMessage("");
+    setRenderStates(current => ({ ...current, [project.id]: "Menyiapkan..." }));
+    setActiveRenderId(project.id);
+    try {
+      const settings = {
+        ...(project.project_settings || {}),
+        workflow_type: "kata_bijak",
+        is_draft: false,
+        canvas_ratio: "9:16",
+        narration_voice: "laras-cloned",
+        narration_style: "calm_authoritative",
+        karaoke_mode: "word"
+      };
+      const { error: projectError } = await supabase.from("gv_video_projects")
+        .update({
+          aspect_ratio: "9:16",
+          project_settings: settings,
+          status: "queued",
+          render_error: null,
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", project.id)
+        .eq("user_id", userId);
+      if (projectError) throw projectError;
+
+      const { data: job, error: jobError } = await supabase.from("gv_render_jobs")
+        .insert({ project_id: project.id, user_id: userId, status: "queued", progress: 0 })
+        .select("id")
+        .single();
+      if (jobError) throw jobError;
+
+      const { error: dispatchError } = await supabase.functions.invoke("dispatch-render", {
+        body: { project_id: project.id, job_id: job.id }
+      });
+      if (dispatchError) throw dispatchError;
+
+      setDrafts(current => current.filter(item => item.id !== project.id));
+      setRenderStates(current => ({ ...current, [project.id]: "Sedang dibuat" }));
+      setMessage("Video untuk berkas nomor ini mulai diproses. Berkas lain tidak ikut dibuat.");
+    } catch (renderError) {
+      await supabase.from("gv_video_projects")
+        .update({
+          project_settings: { ...(project.project_settings || {}), workflow_type: "kata_bijak", is_draft: true, canvas_ratio: "9:16", narration_voice: "laras-cloned" },
+          status: "queued"
+        })
+        .eq("id", project.id)
+        .eq("user_id", userId);
+      setError(renderError?.message || "Gagal memulai render video.");
+      setRenderStates(current => ({ ...current, [project.id]: "Gagal — coba lagi" }));
+      setActiveRenderId("");
+    }
+  }
+
+  useEffect(() => {
+    if (!activeRenderId) return undefined;
+    let active = true;
+    const poll = async () => {
+      const { data: job, error: jobError } = await supabase.from("gv_render_jobs")
+        .select("status,progress,error_message")
+        .eq("project_id", activeRenderId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!active) return;
+      if (jobError) {
+        setError("Gagal memeriksa proses render: " + jobError.message);
+        return;
+      }
+      if (job) setRenderStates(current => ({
+        ...current,
+        [activeRenderId]: job.status === "completed" ? "Selesai" :
+          job.status === "failed" ? "Gagal — " + (job.error_message || "periksa Hasil Kata Bijak") :
+          "Sedang dibuat · " + Number(job.progress || 0) + "%"
+      }));
+      if (job?.status === "completed") {
+        setMessage("Selesai! Video sudah tersimpan di menu Hasil Kata Bijak.");
+        setActiveRenderId("");
+      } else if (job?.status === "failed") {
+        setError(job.error_message || "Render gagal. Periksa Hasil Kata Bijak.");
+        setActiveRenderId("");
+      }
+    };
+    poll();
+    const timer = window.setInterval(poll, 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [activeRenderId, userId]);
+
+  const assetName = (kind, id) => assets[kind].find(item => item.id === id)?.name || "—";
+
+  return <section className="content music-content kata-bijak-content berkas-content">
+    <div className="music-heading">
+      <div><div className="eyebrow">PERSIAPAN PRODUKSI</div><h1>Buat <em>Berkas.</em></h1>
+        <p>Simpan materi terlebih dahulu, lalu buat video satu per satu.</p></div>
+    </div>
+    <form className="berkas-create-form" onSubmit={addDraft}>
+      <div className="studio-section-title"><span>BERKAS BARU</span><strong>Siapkan materi kata bijak</strong></div>
+      <div className="berkas-form-grid">
+        <label className="studio-label">Judul
+          <input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} placeholder="Masukkan judul..." required />
+        </label>
+        <label className="studio-label">Isi kata bijak
+          <textarea value={quote} onChange={event => setQuote(event.target.value)} rows={4} maxLength={3000} placeholder="Masukkan isi kata bijak..." required />
+        </label>
+        <label className="studio-label">Video latar
+          <select value={backgroundId} onChange={event => setBackgroundId(event.target.value)} required>
+            <option value="">Pilih video latar...</option>
+            {assets.background.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <label className="studio-label">Musik latar (opsional)
+          <select value={musicId} onChange={event => setMusicId(event.target.value)}>
+            <option value="">Tanpa musik latar</option>
+            {assets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="berkas-fixed-settings">
+        <span>Rasio layar <strong>9:16</strong></span>
+        <span>Suara narasi <strong>Suara Kloning Saya</strong> {voiceReady ? "· Sampel tersedia" : "· Sampel belum ditemukan"}</span>
+        <span>Musik latar <strong>Opsional</strong></span>
+      </div>
+      <button className="studio-render-button berkas-save-button" type="submit" disabled={saving || loading}>
+        {saving ? "Menyimpan berkas..." : "＋ SIMPAN BERKAS"}
+      </button>
+    </form>
+
+    {error && <div className="music-message error">{error}</div>}
+    {message && <div className="music-message success">{message}</div>}
+
+    <div className="berkas-list-heading">
+      <div><div className="eyebrow">DAFTAR MATERI</div><h2>Antrean berkas</h2></div>
+      <span>{drafts.length} berkas tersimpan</span>
+    </div>
+    {loading ? <div className="music-empty">Memuat berkas...</div> :
+      drafts.length === 0 ? <div className="music-empty"><div className="empty-note">▤</div><strong>Belum ada berkas</strong><p>Isi formulir di atas untuk menambahkan materi pertama.</p></div> :
+      <div className="berkas-table-wrap"><table className="berkas-table">
+        <thead><tr><th>No</th><th>Judul</th><th>Kata Bijak</th><th>Video Latar</th><th>Musik Latar</th><th>Buat</th></tr></thead>
+        <tbody>{drafts.map((project, index) => <tr key={project.id}>
+          <td data-label="No">{index + 1}</td>
+          <td data-label="Judul"><strong>{project.title}</strong></td>
+          <td data-label="Kata Bijak"><span className="berkas-quote">{project.quote_text}</span></td>
+          <td data-label="Video Latar">{assetName("background", project.background_asset_id)}</td>
+          <td data-label="Musik Latar">{assetName("music", project.music_asset_id)}</td>
+          <td data-label="Buat"><button className="berkas-create-button" type="button"
+            onClick={() => createOneVideo(project)}
+            disabled={Boolean(activeRenderId) || !voiceReady}>
+            {activeRenderId === project.id ? "Memproses..." : "▶ Buat"}
+          </button></td>
+        </tr>)}</tbody>
+      </table></div>}
+    <p className="studio-footnote">Setiap tombol Buat hanya memproses baris yang dipilih. Saat satu video sedang dibuat, tombol baris lainnya dikunci sampai proses selesai.</p>
+  </section>;
+}
+
+
 function VideoResults({ userId, onEdit, resultType = "studio" }) {
   const isKataBijakResults = resultType === "kata_bijak";
   const [videos, setVideos] = useState([]);
@@ -1234,13 +1503,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={activePage===item.label ? "nav-item active" : "nav-item"} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Studio Video" && item.label!=="Kata Bijak" && item.label!=="Hasil Video" && item.label!=="Hasil Kata Bijak" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Studio Video" && item.label!=="Kata Bijak" && item.label!=="Hasil Video" && item.label!=="Hasil Kata Bijak" && item.label!=="Buat Berkas" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Studio Video" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Kata Bijak" ? <KataBijakStudio userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Studio Video"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Studio Video" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Kata Bijak" ? <KataBijakStudio userId={user.id}/> : activePage==="Buat Berkas" ? <KataBijakBerkas userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Studio Video"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
