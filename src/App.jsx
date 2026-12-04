@@ -1674,9 +1674,14 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       </button>
     </div>
     <div className="video-results-category-tabs" role="tablist" aria-label="Filter kategori video">
-      {["Semua", ...categories].map(category => <button key={category} type="button" role="tab"
-        aria-selected={activeCategory === category} className={activeCategory === category ? "active" : ""}
-        onClick={() => setActiveCategory(category)}>{category}</button>)}
+      {["Semua", ...categories].map(category => {
+        const count = category === "Semua"
+          ? videos.length
+          : videos.filter(video => displayCategory(video.category) === category).length;
+        return <button key={category} type="button" role="tab"
+          aria-selected={activeCategory === category} className={activeCategory === category ? "active" : ""}
+          onClick={() => setActiveCategory(category)}><strong>{category} ({count})</strong></button>;
+      })}
     </div>
     {error && <div className="music-message error">{error}</div>}
     {thumbnailMessage && <div className="music-message success">{thumbnailMessage}</div>}
