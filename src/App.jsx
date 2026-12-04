@@ -47,6 +47,7 @@ function classifyCategory(text) {
 const navigation = [
   { label: "Ringkasan", icon: "⌂" },
   { label: "Studio Video", icon: "▣" },
+  { label: "Kata Bijak", icon: "✦" },
   { label: "Hasil Video", icon: "▶" },
   { label: "Publikasi", icon: "↗" },
   { label: "Pengaturan", icon: "⚙" },
@@ -689,6 +690,218 @@ function VideoStudio({ userId, initialProject }) {
 }
 
 
+
+function KataBijakStudio({ userId }) {
+  const [title, setTitle] = useState("");
+  const [quote, setQuote] = useState("");
+  const [ratio, setRatio] = useState("9:16");
+  const [backgroundId, setBackgroundId] = useState("");
+  const [musicId, setMusicId] = useState("");
+  const [assets, setAssets] = useState({ background: [], music: [] });
+  const [backgroundUrl, setBackgroundUrl] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [projectId, setProjectId] = useState("");
+  const [renderedUrl, setRenderedUrl] = useState("");
+  const [renderedName, setRenderedName] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function loadAssets() {
+    setLoading(true);
+    const { data, error: loadError } = await supabase.from("gv_media_assets")
+      .select("id,name,asset_type,storage_path").eq("user_id", userId)
+      .in("asset_type", ["background", "music"]).order("created_at", { ascending: false });
+    if (loadError) setError("Gagal memuat aset: " + loadError.message);
+    else {
+      const rows = data || [];
+      setAssets({ background: rows.filter(x => x.asset_type === "background"), music: rows.filter(x => x.asset_type === "music") });
+    }
+    setLoading(false);
+  }
+  useEffect(() => { loadAssets(); }, [userId]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadPreview() {
+      const item = assets.background.find(x => x.id === backgroundId);
+      if (!item?.storage_path) { setBackgroundUrl(""); return; }
+      const { data, error: urlError } = await supabase.storage.from("gv-backgrounds").createSignedUrl(item.storage_path, 3600);
+      if (active) setBackgroundUrl(urlError ? "" : data?.signedUrl || "");
+    }
+    loadPreview();
+    return () => { active = false; };
+  }, [backgroundId, assets.background]);
+
+  async function uploadBackground(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!(file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v)$/i.test(file.name))) {
+      setError("Pilih video MP4, WEBM, MOV, atau M4V."); return;
+    }
+    if (file.size > 500 * 1024 * 1024) { setError("Ukuran video latar maksimal 500 MB."); return; }
+    setError(""); setMessage(""); setUploading(true);
+    const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "video";
+    const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+    const { error: storageError } = await supabase.storage.from("gv-backgrounds").upload(path, file, { contentType: file.type || "video/mp4", upsert: false });
+    if (storageError) { setError("Gagal mengunggah video latar: " + storageError.message); setUploading(false); return; }
+    const { data, error: insertError } = await supabase.from("gv_media_assets").insert({
+      user_id: userId, asset_type: "background", name: file.name, storage_path: path,
+      mime_type: file.type || null, size_bytes: file.size, metadata: { original_name: file.name }
+    }).select("id,name,asset_type,storage_path").single();
+    if (insertError) {
+      await supabase.storage.from("gv-backgrounds").remove([path]);
+      setError("Video gagal dicatat: " + insertError.message);
+    } else {
+      setAssets(current => ({ ...current, background: [data, ...current.background] }));
+      setBackgroundId(data.id);
+      setMessage("Video latar berhasil diunggah.");
+    }
+    setUploading(false);
+  }
+
+  async function createKataBijak(event) {
+    event.preventDefault();
+    setError(""); setMessage(""); setRenderedUrl(""); setProgress(0);
+    if (!title.trim()) { setError("Masukkan judul kata bijak."); return; }
+    if (!quote.trim()) { setError("Masukkan isi kata bijak yang akan dibacakan."); return; }
+    if (!backgroundId) { setError("Pilih atau unggah video latar terlebih dahulu."); return; }
+    setSaving(true);
+    try {
+      const category = classifyCategory(title + " " + quote);
+      const values = {
+        user_id: userId, title: title.trim(), quote_text: quote.trim(), category,
+        aspect_ratio: ratio, typing_speed_ms: 55, text_size: 64, text_color: "gold",
+        text_position: "lower", music_asset_id: musicId || null, background_asset_id: backgroundId,
+        thumbnail_asset_id: null,
+        project_settings: {
+          editor_version: 1, canvas_ratio: ratio, workflow_type: "kata_bijak",
+          narration_voice: "id-ID-GadisNeural", narration_style: "calm_authoritative",
+          karaoke_mode: "word"
+        },
+        status: "queued"
+      };
+      const { data: project, error: projectError } = await supabase.from("gv_video_projects")
+        .insert(values).select("id,title,quote_text,category,aspect_ratio,status").single();
+      if (projectError) throw projectError;
+      const { data: job, error: jobError } = await supabase.from("gv_render_jobs")
+        .insert({ project_id: project.id, user_id: userId, status: "queued", progress: 0 }).select("id").single();
+      if (jobError) throw jobError;
+      const { error: dispatchError } = await supabase.functions.invoke("dispatch-render", {
+        body: { project_id: project.id, job_id: job.id }
+      });
+      if (dispatchError) throw dispatchError;
+      setProjectId(project.id);
+      setRendering(true);
+      setProgress(1);
+      setMessage("Narasi sedang dibuat dan video mulai dirender. Suara perempuan akan membacakan judul lalu isi kata bijak.");
+    } catch (createError) {
+      setError(createError?.message || "Gagal memulai pembuatan video.");
+    } finally { setSaving(false); }
+  }
+
+  useEffect(() => {
+    if (!rendering || !projectId) return undefined;
+    let active = true;
+    const poll = async () => {
+      const { data: job, error: jobError } = await supabase.from("gv_render_jobs")
+        .select("status,progress,error_message").eq("project_id", projectId)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (!active) return;
+      if (jobError) { setError("Gagal memeriksa render: " + jobError.message); return; }
+      if (job) setProgress(Number(job.progress || 0));
+      if (job?.status === "failed") {
+        setRendering(false); setError(job.error_message || "Pembuatan video gagal."); return;
+      }
+      if (job?.status === "completed") {
+        const { data: project, error: projectError } = await supabase.from("gv_video_projects")
+          .select("output_bucket,output_path").eq("id", projectId).eq("user_id", userId).single();
+        if (!active) return;
+        if (projectError) { setRendering(false); setError(projectError.message); return; }
+        const { data: signed, error: signedError } = await supabase.storage.from(project.output_bucket || "gv-rendered-videos")
+          .createSignedUrl(project.output_path, 3600);
+        if (!active) return;
+        if (signedError) setError("MP4 selesai, tetapi tautan gagal dibuat: " + signedError.message);
+        else {
+          setRenderedUrl(signed.signedUrl);
+          setRenderedName(project.output_path?.split("/").pop() || "kata-bijak.mp4");
+        }
+        setRendering(false); setProgress(100);
+        setMessage("Selesai! Video Kata Bijak sudah tersimpan di Hasil Video.");
+      }
+    };
+    poll();
+    const timer = window.setInterval(poll, 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [rendering, projectId, userId]);
+
+  const category = classifyCategory(title + " " + quote);
+  return <section className="content music-content studio-content kata-bijak-content">
+    <div className="music-heading"><div><div className="eyebrow">RUANG PRODUKSI NARASI</div><h1>Kata <em>Bijak.</em></h1>
+      <p>Ubah tulisan menjadi narasi suara perempuan dengan teks karaoke per kata.</p></div></div>
+    <div className="studio-layout">
+      <form className="studio-form" onSubmit={createKataBijak}>
+        <div className="studio-section-title"><span>01 / TULISAN</span><strong>Siapkan kata bijak</strong></div>
+        <label className="studio-label">Judul<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} placeholder="Contoh: Perubahan Pun Akan Berubah" required /></label>
+        <label className="studio-label">Isi kata bijak<textarea value={quote} onChange={e=>setQuote(e.target.value)} rows={6} maxLength={3000} placeholder="Tuliskan kalimat yang akan dibacakan..." required /></label>
+        <div className="studio-category-hint">Playlist otomatis: <strong>{category}</strong></div>
+        <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Pilih rasio layar</strong></div>
+        <div className="ratio-options">
+          <button type="button" className={ratio==="9:16" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("9:16")}><span className="ratio-shape vertical-shape" /><strong>9:16</strong><small>Vertikal · Shorts</small></button>
+          <button type="button" className={ratio==="16:9" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("16:9")}><span className="ratio-shape horizontal-shape" /><strong>16:9</strong><small>Horizontal · Maks. 60 menit</small></button>
+        </div>
+        <div className="studio-section-title"><span>03 / VIDEO LATAR</span><strong>Video kamu sendiri</strong></div>
+        <label className="studio-label">Pilih video latar
+          <select value={backgroundId} onChange={e=>setBackgroundId(e.target.value)}>
+            <option value="">Pilih video latar...</option>{assets.background.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          <small>{assets.background.length} video tersedia di koleksi aset.</small>
+        </label>
+        <label className="upload-button kata-upload-button">＋ {uploading ? "Mengunggah..." : "Upload Video Latar"}
+          <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" disabled={uploading} onChange={uploadBackground} />
+        </label>
+        <div className="studio-section-title"><span>04 / MUSIK LATAR (OPSIONAL)</span><strong>Tambahkan musik pelan</strong></div>
+        <label className="studio-label">Musik latar
+          <select value={musicId} onChange={e=>setMusicId(e.target.value)}>
+            <option value="">Tanpa musik latar</option>{assets.music.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          <small>Jika dipilih, musik akan diputar lebih pelan di bawah suara narasi.</small>
+        </label>
+        {error && <div className="music-message error">{error}</div>}
+        {message && <div className="music-message success">{message}</div>}
+        <button className="studio-render-button" type="submit" disabled={saving || rendering || uploading}>
+          {saving ? "Menyiapkan..." : rendering ? "Sedang membuat video..." : "▶ BUAT VIDEO KATA BIJAK"}
+        </button>
+        <div className="studio-render-panel">
+          {rendering && <><div className="studio-render-track" role="progressbar" aria-label="Progres pembuatan video" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}><span className={progress <= 1 ? "is-indeterminate" : ""} style={progress > 1 ? {width:progress+"%"} : undefined} /></div><small>{progress < 15 ? "Membuat suara narasi..." : progress < 90 ? "Merender video dan menyinkronkan karaoke..." : "Menyimpan hasil MP4..."}</small></>}
+          {renderedUrl && <div className="studio-render-result"><strong>Video Kata Bijak selesai</strong><video src={renderedUrl} controls playsInline /><button className="studio-render-button" type="button" onClick={()=>downloadMp4Direct(renderedUrl,renderedName).catch(err=>window.alert(err.message))}>Unduh MP4</button></div>}
+          <small>Suara perempuan Indonesia · Tenang dan berwibawa · Judul dibacakan lebih dahulu · Kata aktif berwarna kuning. Durasi mengikuti suara narasi.</small>
+        </div>
+        <p className="studio-footnote">Video hasil otomatis masuk ke Hasil Video dan memakai playlist yang sama dengan Studio Video.</p>
+      </form>
+      <aside className="studio-summary">
+        <div className="studio-section-title"><span>PRATINJAU KONSEP</span><strong>Ringkasan produksi</strong></div>
+        <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}>
+          <span>{ratio} · KATA BIJAK</span><strong>{title.trim() || "Judul kata bijak"}</strong>
+          <p><span className="karaoke-preview-word">Inilah</span> kenyataan yang sering kita lupakan.</p><small>SUARA PEREMPUAN · KARAOKE PER KATA</small>
+        </div></div>
+        {backgroundUrl && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span><video src={backgroundUrl} controls playsInline /></div>}
+        <div className="studio-asset-summary">
+          <div><span>♫ Musik latar</span><strong>{assets.music.find(x=>x.id===musicId)?.name || "Tanpa musik"}</strong></div>
+          <div><span>▧ Video latar</span><strong>{assets.background.find(x=>x.id===backgroundId)?.name || "Belum dipilih"}</strong></div>
+          <div><span>◉ Narasi</span><strong>Perempuan · id-ID-GadisNeural</strong></div>
+          <div><span>▤ Playlist</span><strong>{category}</strong></div>
+        </div>
+      </aside>
+    </div>
+  </section>;
+}
+
+
 function VideoResults({ userId, onEdit }) {
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -936,7 +1149,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Studio Video" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Studio Video"); }}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Studio Video" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Kata Bijak" ? <KataBijakStudio userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Studio Video"); }}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
