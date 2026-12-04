@@ -43,3 +43,8 @@
 .berkas-empty-row td{background:#111722;border-top:1px dashed #46506a;color:#7f8aa1;font-style:italic}
 .berkas-empty-row td span{display:block;padding:3px 0}
 @media(max-width:700px){.berkas-row-actions{gap:4px}}
+
+/* Kata Bijak di Buat Berkas diketik langsung, bukan unggah berkas */
+.berkas-quote-field textarea{display:block;width:100%;min-height:112px;resize:vertical;padding:12px 13px;border:1px solid #394357;border-radius:8px;background:#111722;color:#edf0f7;font:500 12px/1.6 Manrope,sans-serif;outline:none}
+.berkas-quote-field textarea:focus{border-color:#8069df;box-shadow:0 0 0 2px rgba(128,105,223,.14)}
+.berkas-quote-field textarea::placeholder{color:#78849a}
