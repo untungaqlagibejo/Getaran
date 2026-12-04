@@ -32,4 +32,4 @@
  .berkas-list-heading{align-items:flex-start;flex-direction:column}
 }
 
-.berkas-content .nav-subitem{margin-left:16px;width:calc(100% - 16px);padding-left:13px;border-left:2px solid #8069df}
+.nav-subitem{margin-left:16px;width:calc(100% - 16px);padding-left:13px;border-left:2px solid #8069df}
