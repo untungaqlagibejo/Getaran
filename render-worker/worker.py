@@ -397,10 +397,11 @@ def transcribe_music_words(music_path, duration):
             words.append({"text": token, "start": start, "end": end})
 
     if not words:
-        raise RuntimeError(
-            "Lirik tidak berhasil dikenali dari MP3. Pastikan musik memiliki vokal "
-            "yang jelas; subtitle tidak akan diganti dengan teks utama."
+        print(
+            "[LYRICS] No vocals detected; continuing without subtitle text.",
+            flush=True,
         )
+        return []
     print(
         f"[LYRICS] Transcription OK: language={info.language} "
         f"probability={info.language_probability:.2f} words={len(words)}",
