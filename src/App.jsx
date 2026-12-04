@@ -994,6 +994,10 @@ function KataBijakBerkas({ userId }) {
   const [drafts, setDrafts] = useState([]);
   const [title, setTitle] = useState("");
   const [quote, setQuote] = useState("");
+  const [quoteFileName, setQuoteFileName] = useState("");
+  const [musicFile, setMusicFile] = useState(null);
+  const [editingId, setEditingId] = useState("");
+  const [openRowMenu, setOpenRowMenu] = useState("");
   const [backgroundId, setBackgroundId] = useState("");
   const [musicId, setMusicId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -1046,11 +1050,21 @@ function KataBijakBerkas({ userId }) {
     setError("");
     setMessage("");
     if (!title.trim()) { setError("Judul wajib diisi."); return; }
-    if (!quote.trim()) { setError("Isi kata bijak wajib diisi."); return; }
+    if (!quote.trim()) { setError("Upload file teks kata bijak terlebih dahulu."); return; }
     if (!backgroundId) { setError("Pilih video latar terlebih dahulu."); return; }
     setSaving(true);
     try {
       const category = classifyCategory(title + " " + quote);
+      let selectedMusicId = musicId || null;
+      if (musicFile) {
+        const safeName = musicFile.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-") || "musik.mp3";
+        const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+        const { error: uploadError } = await supabase.storage.from("gv-music").upload(path, musicFile, { contentType: musicFile.type || "audio/mpeg", upsert: false });
+        if (uploadError) throw uploadError;
+        const { data: asset, error: assetError } = await supabase.from("gv_media_assets").insert({ user_id:userId, asset_type:"music", name:musicFile.name, storage_path:path, mime_type:musicFile.type || null, size_bytes:musicFile.size, metadata:{original_name:musicFile.name} }).select("id").single();
+        if (assetError) { await supabase.storage.from("gv-music").remove([path]); throw assetError; }
+        selectedMusicId = asset.id;
+      }
       const values = {
         user_id: userId,
         title: title.trim(),
@@ -1061,7 +1075,7 @@ function KataBijakBerkas({ userId }) {
         text_size: 64,
         text_color: "gold",
         text_position: "lower",
-        music_asset_id: musicId || null,
+        music_asset_id: selectedMusicId,
         background_asset_id: backgroundId,
         thumbnail_asset_id: null,
         project_settings: {
@@ -1075,17 +1089,19 @@ function KataBijakBerkas({ userId }) {
         },
         status: "queued"
       };
-      const { data, error: insertError } = await supabase.from("gv_video_projects")
-        .insert(values)
-        .select("id,title,quote_text,background_asset_id,music_asset_id,created_at,project_settings")
-        .single();
+      const { data, error: insertError } = editingId
+        ? await supabase.from("gv_video_projects").update({ title:values.title, quote_text:values.quote_text, category:values.category, music_asset_id:values.music_asset_id, background_asset_id:values.background_asset_id }).eq("id",editingId).eq("user_id",userId).select("id,title,quote_text,background_asset_id,music_asset_id,created_at,project_settings").single()
+        : await supabase.from("gv_video_projects").insert(values).select("id,title,quote_text,background_asset_id,music_asset_id,created_at,project_settings").single();
       if (insertError) throw insertError;
-      setDrafts(current => [...current, data]);
+      setDrafts(current => editingId ? current.map(item => item.id === editingId ? data : item) : [...current, data]);
+      setEditingId("");
       setTitle("");
       setQuote("");
+      setQuoteFileName("");
+      setMusicFile(null);
       setBackgroundId("");
       setMusicId("");
-      setMessage("Berkas berhasil disimpan. Tekan Buat pada barisnya untuk memproses satu video.");
+      setMessage(editingId ? "Berkas berhasil diperbarui." : "Berkas berhasil disimpan. Baris kosong berikutnya siap diisi.");
     } catch (saveError) {
       setError(saveError?.message || "Gagal menyimpan berkas.");
     } finally {
@@ -1219,8 +1235,9 @@ function KataBijakBerkas({ userId }) {
         <label className="studio-label">Judul
           <input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} placeholder="Masukkan judul..." required />
         </label>
-        <label className="studio-label">Isi kata bijak
-          <textarea value={quote} onChange={event => setQuote(event.target.value)} rows={4} maxLength={3000} placeholder="Masukkan isi kata bijak..." required />
+        <label className="studio-label">Kata Bijak · Upload file TXT
+          <input type="file" accept=".txt,text/plain" onChange={async event => { const file=event.target.files?.[0]; event.target.value=""; if(!file)return; if(file.size>100000){setError("File teks maksimal 100 KB.");return;} const text=await file.text(); setQuote(text.trim()); setQuoteFileName(file.name); setError(""); }} />
+          <small>{quoteFileName || (quote ? "Teks sudah dimuat" : "Klik untuk memilih file .txt berisi kata bijak")}</small>
         </label>
         <label className="studio-label">Video latar
           <select value={backgroundId} onChange={event => setBackgroundId(event.target.value)} required>
@@ -1228,11 +1245,9 @@ function KataBijakBerkas({ userId }) {
             {assets.background.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
-        <label className="studio-label">Musik latar (opsional)
-          <select value={musicId} onChange={event => setMusicId(event.target.value)}>
-            <option value="">Tanpa musik latar</option>
-            {assets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
+        <label className="studio-label">Musik Latar · Upload audio (opsional)
+          <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file){setMusicFile(file);setMusicId("");} }} />
+          <small>{musicFile?.name || (musicId ? assetName("music",musicId) : "Klik untuk upload MP3 / WAV / M4A")}</small>
         </label>
       </div>
       <div className="berkas-fixed-settings">
@@ -1241,8 +1256,9 @@ function KataBijakBerkas({ userId }) {
         <span>Musik latar <strong>Opsional</strong></span>
       </div>
       <button className="studio-render-button berkas-save-button" type="submit" disabled={saving || loading}>
-        {saving ? "Menyimpan berkas..." : "＋ SIMPAN BERKAS"}
+        {saving ? "Menyimpan berkas..." : editingId ? "SIMPAN PERUBAHAN" : "＋ SIMPAN"}
       </button>
+      {editingId && <button className="preview-button" type="button" onClick={()=>{setEditingId("");setTitle("");setQuote("");setQuoteFileName("");setMusicFile(null);setBackgroundId("");setMusicId("");}}>Batal Edit</button>}
     </form>
 
     {error && <div className="music-message error">{error}</div>}
@@ -1262,12 +1278,12 @@ function KataBijakBerkas({ userId }) {
           <td data-label="Kata Bijak"><span className="berkas-quote">{project.quote_text}</span></td>
           <td data-label="Video Latar">{assetName("background", project.background_asset_id)}</td>
           <td data-label="Musik Latar">{assetName("music", project.music_asset_id)}</td>
-          <td data-label="Buat"><button className="berkas-create-button" type="button"
+          <td data-label="Buat"><div className="berkas-row-actions"><div className="berkas-row-menu-wrap"><button className="video-result-menu-trigger" type="button" aria-label="Menu berkas" onClick={()=>setOpenRowMenu(openRowMenu===project.id?"":project.id)}>⋮</button>{openRowMenu===project.id && <div className="video-result-menu"><button type="button" onClick={()=>{setEditingId(project.id);setTitle(project.title||"");setQuote(project.quote_text||"");setQuoteFileName("Materi tersimpan");setBackgroundId(project.background_asset_id||"");setMusicId(project.music_asset_id||"");setMusicFile(null);setOpenRowMenu("");window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button><button type="button" className="danger" onClick={async()=>{if(!window.confirm("Hapus berkas ini?"))return;const {error:e}=await supabase.from("gv_video_projects").delete().eq("id",project.id).eq("user_id",userId);if(e)setError("Gagal menghapus: "+e.message);else setDrafts(current=>current.filter(item=>item.id!==project.id));setOpenRowMenu("");}}>Hapus</button></div>}</div><button className="berkas-create-button" type="button"
             onClick={() => createOneVideo(project)}
             disabled={Boolean(activeRenderId) || !voiceReady || renderStates[project.id] === "Selesai"}>
             {renderStates[project.id] === "Selesai" ? "✓ Selesai" : activeRenderId === project.id ? "Memproses..." : renderStates[project.id]?.startsWith("Gagal") ? "↻ Coba lagi" : "▶ Buat"}
-          </button></td>
-        </tr>)}</tbody>
+          </button></div></td>
+        </tr>)}<tr className="berkas-empty-row"><td>{drafts.length+1}</td><td colSpan="5"><span>＋ Baris kosong — isi materi baru pada formulir di atas</span></td></tr></tbody>
       </table></div>}
     <p className="studio-footnote">Setiap tombol Buat hanya memproses baris yang dipilih. Saat satu video sedang dibuat, tombol baris lainnya dikunci sampai proses selesai.</p>
   </section>;
