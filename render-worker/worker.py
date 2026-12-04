@@ -636,10 +636,11 @@ def render_video(project, music_asset, background_asset, music_path, background_
                 f"Durasi audio {duration / 60:.1f} menit melewati batas maksimal 60 menit untuk video 16:9."
             )
     elif aspect_ratio == "9:16":
-        if not 40 <= duration <= 60:
-            raise RuntimeError(
-                f"Durasi audio {duration:.1f} detik di luar rentang 40–60 detik untuk video 9:16."
-            )
+        minimum_duration = 0 if is_narration else 40
+        if not minimum_duration <= duration <= 60:
+            if is_narration:
+                raise RuntimeError(f"Durasi narasi {duration:.1f} detik melewati batas maksimal 60 detik untuk video 9:16. Pilih format 16:9 untuk narasi yang lebih panjang.")
+            raise RuntimeError(f"Durasi musik {duration:.1f} detik di luar rentang 40–60 detik untuk video 9:16.")
     else:
         raise RuntimeError(f"Rasio video tidak didukung: {aspect_ratio}. Pilih 9:16 atau 16:9.")
 
