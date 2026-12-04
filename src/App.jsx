@@ -1040,6 +1040,9 @@ function KataBijakBerkas({ userId }) {
   const [voiceReady, setVoiceReady] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [importRows, setImportRows] = useState([]);
+  const [importing, setImporting] = useState(false);
+  const [importFileName, setImportFileName] = useState("");
 
   async function loadData() {
     setLoading(true);
