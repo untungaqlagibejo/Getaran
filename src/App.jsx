@@ -730,26 +730,32 @@ function KataBijakStudio({ userId }) {
 
   async function loadVoiceSample() {
     setVoiceSampleLoading(true);
-    const { data, error: listError } = await supabase.storage.from("gv-voice-samples")
-      .list(userId, { limit: 50, sortBy: { column: "created_at", order: "desc" } });
-    if (listError) {
-      setError("Gagal memuat sampel suara: " + listError.message);
+    try {
+      const { data, error: listError } = await supabase.storage.from("gv-voice-samples")
+        .list(userId, { limit: 100, sortBy: { column: "created_at", order: "desc" } });
+      if (listError) throw listError;
+      const files = (data || []).filter(item => item?.name && !item.name.endsWith("/")
+        && /\.(mp3|wav)$/i.test(item.name));
+      files.sort((a, b) => new Date(b.created_at || b.updated_at || 0).getTime()
+        - new Date(a.created_at || a.updated_at || 0).getTime());
+      if (!files.length) {
+        setVoiceSample(null);
+        setVoiceSampleLoading(false);
+        return;
+      }
+      const latest = files[0];
+      const path = latest.name.includes("/") ? latest.name : userId + "/" + latest.name;
+      const { data: signed, error: signedError } = await supabase.storage.from("gv-voice-samples")
+        .createSignedUrl(path, 3600);
+      if (signedError) throw signedError;
+      setVoiceSample({ name: latest.name.split("/").pop(), path, signedUrl: signed.signedUrl });
+      setError("");
+    } catch (loadError) {
       setVoiceSample(null);
+      setError("Sampel tersimpan, tetapi gagal ditampilkan: " + (loadError?.message || "Coba muat ulang."));
+    } finally {
       setVoiceSampleLoading(false);
-      return;
     }
-    const latest = (data || []).filter(item => item.id && item.name).sort((a,b) =>
-      new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
-    )[0];
-    if (!latest) {
-      setVoiceSample(null);
-      setVoiceSampleLoading(false);
-      return;
-    }
-    const path = userId + "/" + latest.name;
-    const { data: signed, error: signedError } = await supabase.storage.from("gv-voice-samples").createSignedUrl(path, 3600);
-    setVoiceSample(signedError ? { name: latest.name, path, signedUrl: "" } : { name: latest.name, path, signedUrl: signed.signedUrl });
-    setVoiceSampleLoading(false);
   }
   useEffect(() => { loadVoiceSample(); }, [userId]);
 
@@ -919,8 +925,10 @@ function KataBijakStudio({ userId }) {
             ＋ {voiceSampleUploading ? "Menyimpan sampel..." : "Simpan Sampel Suara"}
             <input type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" disabled={voiceSampleUploading} onChange={uploadVoiceSample} />
           </label>
-          <small>{voiceSampleLoading ? "Memeriksa sampel suara..." : voiceSample ? "Tersimpan privat: " + voiceSample.name : "Belum ada sampel suara. Pilih rekaman MP3/WAV maksimal 10 MB."}</small>
-          {voiceSample?.signedUrl && <audio className="audio-preview" src={voiceSample.signedUrl} controls preload="none" />}
+          <small>{voiceSampleLoading ? "Memeriksa sampel suara..." : voiceSample ? "Tersimpan privat: " + voiceSample.name : "Belum ada sampel suara yang terbaca. Coba muat ulang daftar."}</small>
+          <button type="button" className="preview-button" onClick={loadVoiceSample} disabled={voiceSampleLoading}>{voiceSampleLoading ? "Memeriksa..." : "↻ Periksa Sampel Tersimpan"}</button>
+          {voiceSample?.signedUrl && <audio className="audio-preview" src={voiceSample.signedUrl} controls preload="metadata" />}
+          {voiceSample && <small>Lokasi: penyimpanan privat GETARAN · Sampel siap diproses untuk kloning.</small>}
         </div>
         <label className="studio-label">Karakter suara
           <select value={narrationVoice} onChange={e=>setNarrationVoice(e.target.value)}>
