@@ -415,14 +415,21 @@ def transcribe_music_words(music_path, duration):
 
 
 
-async def _collect_kata_bijak_speech(text, destination):
+async def _collect_kata_bijak_speech(text, destination, voice):
     import edge_tts
 
+    voice_settings = {
+        "id-ID-GadisNeural": {"label": "perempuan", "pitch": "-6Hz"},
+        "id-ID-ArdiNeural": {"label": "laki-laki", "pitch": "-2Hz"},
+    }
+    if voice not in voice_settings:
+        raise RuntimeError("Pilihan suara KATA BIJAK tidak dikenal.")
+    selected = voice_settings[voice]
     communicator = edge_tts.Communicate(
         text,
-        voice="id-ID-GadisNeural",
+        voice=voice,
         rate="-8%",
-        pitch="-6Hz",
+        pitch=selected["pitch"],
         boundary="WordBoundary",
     )
     words = []
@@ -454,12 +461,18 @@ async def _collect_kata_bijak_speech(text, destination):
     return words
 
 
-def generate_kata_bijak_speech(title, quote, destination):
+def generate_kata_bijak_speech(title, quote, destination, voice="id-ID-GadisNeural"):
     narration = (title.strip() + ". " + quote.strip()).strip()
     if not narration:
         raise RuntimeError("Judul dan isi kata bijak tidak boleh kosong.")
-    print("[TTS] Membuat narasi perempuan Indonesia (id-ID-GadisNeural).", flush=True)
-    words = asyncio.run(_collect_kata_bijak_speech(narration, destination))
+    voice_labels = {
+        "id-ID-GadisNeural": "perempuan Indonesia",
+        "id-ID-ArdiNeural": "laki-laki Indonesia",
+    }
+    if voice not in voice_labels:
+        raise RuntimeError("Pilihan suara KATA BIJAK tidak didukung.")
+    print(f"[TTS] Membuat narasi {voice_labels[voice]} ({voice}).", flush=True)
+    words = asyncio.run(_collect_kata_bijak_speech(narration, destination, voice))
     print(f"[TTS] Narasi siap: {len(words)} kata.", flush=True)
     return words
 
@@ -826,7 +839,12 @@ def process_job(job):
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 15})
         if is_kata_bijak:
             narration_path = folder / "narration.mp3"
-            narration_words = generate_kata_bijak_speech(project.get("title") or "", project.get("quote_text") or "", narration_path)
+            narration_words = generate_kata_bijak_speech(
+                project.get("title") or "",
+                project.get("quote_text") or "",
+                narration_path,
+                voice=settings.get("narration_voice") or "id-ID-GadisNeural",
+            )
             duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder, job_id,
                                     narration_path=narration_path, narration_words=narration_words)
         else:
