@@ -17,6 +17,8 @@ SERVICE_KEY = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_RO
 if not SERVICE_KEY:
     raise RuntimeError("Set SUPABASE_SECRET_KEY (preferred) or SUPABASE_SERVICE_ROLE_KEY.")
 POLL_SECONDS = int(os.getenv("POLL_SECONDS", "5"))
+# Keep MP4s below Supabase Free global upload limit by default (48 MiB safety margin).
+MAX_RENDER_UPLOAD_BYTES = int(os.getenv("MAX_RENDER_UPLOAD_BYTES", str(48 * 1024 * 1024)))
 CROSSFADE_SECONDS = float(os.getenv("CROSSFADE_SECONDS", "0.6"))
 FONT_PATH = os.getenv("FONT_PATH", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
 WIDTH, HEIGHT, FPS = 1080, 1920, 30
@@ -643,10 +645,28 @@ def render_video(project, music_asset, background_asset, music_path, background_
     )
     filters.append("[background][karaoke]overlay=shortest=0:format=auto,format=yuv420p[vout]")
 
-    # Keep one-hour 16:9 output below the current 500 MiB Storage bucket cap.
-    # 850 kbps video + 96 kbps audio is approximately 426 MB per hour.
-    if aspect_ratio == "16:9" and duration > 300:
-        video_rate, max_rate, buffer_size, audio_rate = "850k", "1000k", "2000k", "96k"
+    if aspect_ratio == "16:9":
+        # Encode against the configured global upload ceiling, not only the bucket cap.
+        # Reserve 12% for MP4/container overhead and use 96 kbps AAC audio.
+        audio_bps = 96_000
+        target_total_bps = int(MAX_RENDER_UPLOAD_BYTES * 8 / duration * 0.88)
+        video_bps = min(2_000_000, target_total_bps - audio_bps)
+        minimum_video_bps = 300_000
+        if video_bps < minimum_video_bps:
+            required_limit_mb = math.ceil(
+                (duration * (minimum_video_bps + audio_bps) / 0.88) / (8 * 1024 * 1024)
+            )
+            raise RuntimeError(
+                f"Durasi {duration / 60:.1f} menit tidak dapat disimpan dengan kualitas minimum "
+                f"pada batas unggah {MAX_RENDER_UPLOAD_BYTES / (1024 * 1024):.0f} MiB. "
+                f"Naikkan Global file size limit Supabase menjadi setidaknya {required_limit_mb} MiB "
+                "pada Storage Settings (memerlukan paket yang mendukung), lalu sesuaikan "
+                "MAX_RENDER_UPLOAD_BYTES pada workflow GETARAN."
+            )
+        video_rate = f"{video_bps}"
+        max_rate = f"{int(video_bps * 1.12)}"
+        buffer_size = f"{int(video_bps * 2)}"
+        audio_rate = "96k"
     else:
         video_rate, max_rate, buffer_size, audio_rate = "2000k", "2400k", "4800k", "192k"
 
@@ -732,6 +752,18 @@ def process_job(job):
         storage_download(video_asset["storage_bucket"], video_asset["storage_path"], background_path)
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 15})
         duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder, job_id)
+        output_size = os.path.getsize(output_path)
+        print(
+            f"[RENDER] MP4 ready: {output_size / (1024 * 1024):.1f} MiB "
+            f"(upload ceiling {MAX_RENDER_UPLOAD_BYTES / (1024 * 1024):.0f} MiB)",
+            flush=True,
+        )
+        if output_size > MAX_RENDER_UPLOAD_BYTES:
+            raise RuntimeError(
+                f"Ukuran MP4 {output_size / (1024 * 1024):.1f} MiB melewati batas unggah "
+                f"GETARAN {MAX_RENDER_UPLOAD_BYTES / (1024 * 1024):.0f} MiB. "
+                "Periksa Global file size limit di Supabase Storage Settings."
+            )
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 90})
         existing_projects = db_rows(
             "gv_video_projects",
