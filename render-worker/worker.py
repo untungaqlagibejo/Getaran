@@ -671,7 +671,7 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project, words_ov
             draw_channel_logo(intro_image)
             intro_path = folder / "karaoke_intro.png"
             intro_image.save(intro_path, format="PNG", optimize=False, compress_level=1)
-            listing.write(f"file '{intro_path.as_posix()}'\\n")
+            listing.write(f"file '{intro_path.as_posix()}'\n")
             listing.write(f"duration {first_word_start:.6f}\n")
             print(
                 f"[KARAOKE] Intro preserved: first lyric highlight starts at {first_word_start:.2f}s",
