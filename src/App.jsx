@@ -758,8 +758,9 @@ function KataBijakStudio({ userId }) {
         && /\.(mp3|wav)$/i.test(item.name));
       files.sort((a, b) => new Date(b.created_at || b.updated_at || 0).getTime()
         - new Date(a.created_at || a.updated_at || 0).getTime());
-      const maleFile = files.find(item => /^male-/i.test(item.name));
-      const femaleFile = files.find(item => !/^male-/i.test(item.name));
+      const isMaleSample = name => /^male-/i.test(name) || /-pa2\\.(mp3|wav)$/i.test(name);
+      const maleFile = files.find(item => isMaleSample(item.name));
+      const femaleFile = files.find(item => !isMaleSample(item.name));
       async function resolveSample(item) {
         if (!item) return null;
         const path = item.name.includes("/") ? item.name : userId + "/" + item.name;
