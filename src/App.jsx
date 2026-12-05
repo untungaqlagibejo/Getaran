@@ -17,25 +17,24 @@ async function downloadMp4Direct(url, filename) {
   window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 60000);
 }
 
-const categoryLabels = {
-  "REALITA KEHIDUPAN": "REALITA KEHIDUPAN",
-  "CINTA DAN LUKA": "CINTA DAN LUKA",
-  "MOTIVASI DAN PERJUANGAN": "MOTIVASI DAN PERJUANGAN",
-  "KATA BIJAK KEHIDUPAN": "KATA BIJAK KEHIDUPAN",
-  Motivasi: "MOTIVASI DAN PERJUANGAN",
-  Kehidupan: "REALITA KEHIDUPAN",
-  Renungan: "KATA BIJAK KEHIDUPAN"
-};
+const PLAYLISTS = [
+  "LAGU GALAU & PATAH HATI",
+  "LAGU CINTA & ROMANTIS",
+  "MUSIK AKUSTIK & SANTAI",
+  "DANGDUT POP MODERN"
+];
+
+const categoryLabels = Object.fromEntries(PLAYLISTS.map(name => [name, name]));
 
 function classifyCategory(text) {
   const value = (text || "").toLocaleLowerCase("id-ID");
   const rules = [
-    ["CINTA DAN LUKA", ["cinta", "sayang", "rindu", "mantan", "patah hati", "luka", "kecewa", "selingkuh", "setia", "hubungan", "pasangan", "ditinggalkan", "perasaan", "jatuh hati"]],
-    ["MOTIVASI DAN PERJUANGAN", ["semangat", "menyerah", "bangkit", "gagal", "sukses", "mimpi", "usaha", "kerja keras", "berjuang", "perjuangan", "mencoba", "berani", "malas", "kesempatan", "target", "masa depan", "berhasil"]],
-    ["REALITA KEHIDUPAN", ["gaji", "tagihan", "dompet", "belanja", "istri", "suami", "rumah tangga", "uang", "tanggal tua", "diskon", "rekening", "pekerjaan", "kantor", "tetangga", "hp", "ponsel", "cicilan", "liburan", "warung", "makan"]],
-    ["KATA BIJAK KEHIDUPAN", ["syukur", "bersyukur", "sabar", "ikhlas", "waktu", "menghargai", "kehidupan", "pelajaran", "nasihat", "renungan", "hati", "tenang", "kesabaran", "masa lalu", "penyesalan", "kebaikan"]]
+    ["LAGU GALAU & PATAH HATI", ["galau", "patah hati", "kehilangan", "ditinggalkan", "perpisahan", "putus", "mantan", "luka", "kecewa", "air mata", "kesepian", "rindu yang menyakitkan", "tak kembali", "berpisah"]],
+    ["LAGU CINTA & ROMANTIS", ["cinta", "sayang", "rindu", "kasih", "romantis", "jatuh hati", "kekasih", "pasangan", "setia", "bersamamu", "selamanya", "pelukan", "janji", "bahagia"]],
+    ["DANGDUT POP MODERN", ["dangdut", "koplo", "goyang", "kendang", "sayang", "cinta", "rindu", "pesta", "joget", "bergoyang", "gembira", "ceria", "asik", "asyik"]],
+    ["MUSIK AKUSTIK & SANTAI", ["akustik", "acoustic", "gitar", "santai", "tenang", "damai", "relaks", "relax", "pagi", "senja", "kopi", "perjalanan", "menenangkan", "chill"]]
   ];
-  let winner = "KATA BIJAK KEHIDUPAN";
+  let winner = "MUSIK AKUSTIK & SANTAI";
   let highest = 0;
   for (const [category, keywords] of rules) {
     const score = keywords.reduce((total, keyword) => total + (value.includes(keyword) ? (keyword.includes(" ") ? 2 : 1) : 0), 0);
@@ -1047,8 +1046,8 @@ function parseBerkasCsv(text) {
   }));
 }
 function KataBijakBerkas({ userId }) {
-  const playlists = ["REALITA KEHIDUPAN", "CINTA DAN LUKA", "MOTIVASI DAN PERJUANGAN", "KATA BIJAK KEHIDUPAN"];
-  const [activePlaylist, setActivePlaylist] = useState("REALITA KEHIDUPAN");
+  const playlists = PLAYLISTS;
+  const [activePlaylist, setActivePlaylist] = useState(PLAYLISTS[0]);
   const [assets, setAssets] = useState({ background: [], music: [] });
   const [drafts, setDrafts] = useState([]);
   const [title, setTitle] = useState("");
@@ -1109,7 +1108,7 @@ function KataBijakBerkas({ userId }) {
         return settings.workflow_type === "kata_bijak" && settings.is_draft !== false;
       });
       setDrafts(loadedDrafts);
-      const playlistOrder = ["CINTA DAN LUKA", "MOTIVASI DAN PERJUANGAN", "REALITA KEHIDUPAN", "KATA BIJAK KEHIDUPAN"];
+      const playlistOrder = PLAYLISTS;
       if (loadedDrafts.length && !loadedDrafts.some(project => project.category === activePlaylist)) {
         const firstPopulated = playlistOrder.find(name => loadedDrafts.some(project => project.category === name));
         if (firstPopulated) setActivePlaylist(firstPopulated);
@@ -1560,7 +1559,7 @@ function KataBijakBerkas({ userId }) {
           <td data-label="Kata Bijak"><span className="berkas-quote">{project.quote_text}</span></td>
           <td data-label="Video Latar"><div className="berkas-row-upload-cell"><span className="berkas-row-asset-name">{assetName("background", project.background_asset_id)}</span><label style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,padding:"7px 10px",border:"1px solid var(--line, #ddd)",borderRadius:8,cursor:uploadingRowAsset===project.id+":background"?"wait":"pointer",fontSize:12,whiteSpace:"nowrap",opacity:uploadingRowAsset===project.id+":background"?0.55:1}}>{uploadingRowAsset===project.id+":background"?"Mengunggah…":"＋ Upload"}<input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" disabled={Boolean(uploadingRowAsset)} onChange={event=>uploadAssetForRow(project,"background",event)} style={{display:"none"}} /></label></div></td>
           <td data-label="Musik Latar"><div className="berkas-row-upload-cell"><span className="berkas-row-asset-name">{assetName("music", project.music_asset_id)}</span><label style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,padding:"7px 10px",border:"1px solid var(--line, #ddd)",borderRadius:8,cursor:uploadingRowAsset===project.id+":music"?"wait":"pointer",fontSize:12,whiteSpace:"nowrap",opacity:uploadingRowAsset===project.id+":music"?0.55:1}}>{uploadingRowAsset===project.id+":music"?"Mengunggah…":"＋ Upload"}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" disabled={Boolean(uploadingRowAsset)} onChange={event=>uploadAssetForRow(project,"music",event)} style={{display:"none"}} /></label></div></td>
-          <td data-label="Buat"><div className="berkas-row-actions"><div className="berkas-row-menu-wrap"><button className="video-result-menu-trigger" type="button" aria-label="Menu berkas" onClick={()=>setOpenRowMenu(openRowMenu===project.id?"":project.id)}>⋮</button>{openRowMenu===project.id && <div className="video-result-menu"><button type="button" onClick={()=>{setEditingId(project.id);setActivePlaylist(project.category || "KATA BIJAK KEHIDUPAN");setTitle(project.title||"");setQuote(project.quote_text||"");setRatio(project.aspect_ratio || project.project_settings?.canvas_ratio || "9:16");setNarrationVoice(project.project_settings?.narration_voice || "id-ID-GadisNeural");setBackgroundId(project.background_asset_id||"");setMusicId(project.music_asset_id||"");setMusicFile(null);setBackgroundFile(null);setOpenRowMenu("");window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button><button type="button" className="danger" onClick={async()=>{if(!window.confirm("Hapus berkas ini?"))return;const {error:e}=await supabase.from("gv_video_projects").delete().eq("id",project.id).eq("user_id",userId);if(e)setError("Gagal menghapus: "+e.message);else setDrafts(current=>current.filter(item=>item.id!==project.id));setOpenRowMenu("");}}>Hapus</button></div>}</div><button className="berkas-create-button" type="button"
+          <td data-label="Buat"><div className="berkas-row-actions"><div className="berkas-row-menu-wrap"><button className="video-result-menu-trigger" type="button" aria-label="Menu berkas" onClick={()=>setOpenRowMenu(openRowMenu===project.id?"":project.id)}>⋮</button>{openRowMenu===project.id && <div className="video-result-menu"><button type="button" onClick={()=>{setEditingId(project.id);setActivePlaylist(PLAYLISTS.includes(project.category) ? project.category : classifyCategory((project.title || "") + " " + (project.quote_text || "")));setTitle(project.title||"");setQuote(project.quote_text||"");setRatio(project.aspect_ratio || project.project_settings?.canvas_ratio || "9:16");setNarrationVoice(project.project_settings?.narration_voice || "id-ID-GadisNeural");setBackgroundId(project.background_asset_id||"");setMusicId(project.music_asset_id||"");setMusicFile(null);setBackgroundFile(null);setOpenRowMenu("");window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button><button type="button" className="danger" onClick={async()=>{if(!window.confirm("Hapus berkas ini?"))return;const {error:e}=await supabase.from("gv_video_projects").delete().eq("id",project.id).eq("user_id",userId);if(e)setError("Gagal menghapus: "+e.message);else setDrafts(current=>current.filter(item=>item.id!==project.id));setOpenRowMenu("");}}>Hapus</button></div>}</div><button className="berkas-create-button" type="button"
             onClick={() => createOneVideo(project)}
             disabled={Boolean(activeRenderId) || renderStates[project.id] === "Selesai"}>
             {renderStates[project.id] === "Selesai" ? "✓ Selesai" : activeRenderId === project.id ? "Memproses..." : renderStates[project.id]?.startsWith("Gagal") ? "↻ Coba lagi" : "▶ Buat"}
@@ -1594,14 +1593,9 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
   const [shortsCropCenter, setShortsCropCenter] = useState(50);
   const [shortsCropLoading, setShortsCropLoading] = useState(false);
 
-  const categories = [
-    "REALITA KEHIDUPAN",
-    "CINTA DAN LUKA",
-    "MOTIVASI DAN PERJUANGAN",
-    "KATA BIJAK KEHIDUPAN"
-  ];
+  const categories = PLAYLISTS;
 
-  const displayCategory = value => categoryLabels[value] || value || "KATA BIJAK KEHIDUPAN";
+  const displayCategory = value => categoryLabels[value] || value || "MUSIK AKUSTIK & SANTAI";
 
   async function loadVideos(isRefresh = false) {
     if (isRefresh) setRefreshing(true); else setLoading(true);
