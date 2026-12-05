@@ -52,6 +52,9 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: render-worker/requirements.txt
+      - name: Validate worker Python syntax
+        working-directory: render-worker
+        run: python -m py_compile worker.py shorts.py run_once.py
       - name: Install worker dependencies
         working-directory: render-worker
         run: pip install -r requirements.txt
