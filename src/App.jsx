@@ -1592,6 +1592,10 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
   const [shortsBusyId, setShortsBusyId] = useState("");
   const [expandedShortsId, setExpandedShortsId] = useState("");
   const [shortsMessage, setShortsMessage] = useState("");
+  const [shortsCropVideo, setShortsCropVideo] = useState(null);
+  const [shortsCropUrl, setShortsCropUrl] = useState("");
+  const [shortsCropCenter, setShortsCropCenter] = useState(50);
+  const [shortsCropLoading, setShortsCropLoading] = useState(false);
 
   const categories = [
     "REALITA KEHIDUPAN",
@@ -1671,7 +1675,30 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
     return () => window.clearInterval(timer);
   }, [videos, userId]);
 
-  async function createShortsBatch(video) {
+  async function openShortsCropModal(video) {
+    if (!video.background_asset_id) {
+      setError("Video latar proyek ini tidak ditemukan. Pasang video latar terlebih dahulu.");
+      return;
+    }
+    setShortsCropLoading(true);
+    setError("");
+    try {
+      const { data: asset, error: assetError } = await supabase.from("gv_media_assets")
+        .select("id,name,storage_path").eq("id", video.background_asset_id)
+        .eq("user_id", userId).eq("asset_type", "background").single();
+      if (assetError) throw assetError;
+      const { data: signed, error: signedError } = await supabase.storage.from("gv-backgrounds")
+        .createSignedUrl(asset.storage_path, 60 * 60);
+      if (signedError) throw signedError;
+      setShortsCropVideo(video);
+      setShortsCropUrl(signed.signedUrl);
+      setShortsCropCenter(50);
+    } catch (cropError) {
+      setError("Gagal membuka video latar: " + (cropError?.message || "Silakan coba lagi."));
+    } finally { setShortsCropLoading(false); }
+  }
+
+  async function createShortsBatch(video, cropCenter = 50) {
     const currentStatus = video.project_settings?.shorts_batch_status;
     if (["queued", "processing"].includes(currentStatus)) return;
     if (currentStatus === "completed") {
@@ -1694,7 +1721,10 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       shorts_batch_progress: 0,
       shorts_batch_completed_count: 0,
       shorts_batch_error: null,
-      shorts_child_ids: []
+      shorts_child_ids: [],
+      shorts_background_asset_id: video.background_asset_id,
+      shorts_background_crop_center: Math.max(0, Math.min(100, Number(cropCenter))) / 100,
+      shorts_subtitles_from_audio: true
     };
     let createdJobId = "";
     let previousChildrenCleaned = false;
@@ -1977,7 +2007,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           {(isKataBijakResults || isLandscapeResults) && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
             <button className="shorts-create-button" type="button"
               disabled={shortsBusyId === video.id || ["queued", "processing", "completed"].includes(video.project_settings?.shorts_batch_status) || Number(video.output_duration_seconds || 0) < 110}
-              onClick={() => createShortsBatch(video)}>
+              onClick={() => openShortsCropModal(video)}>
               {shortsBusyId === video.id ? "Menyiapkan..." :
                 video.project_settings?.shorts_batch_status === "queued" || video.project_settings?.shorts_batch_status === "processing"
                   ? "Sedang membuat " + Number(video.project_settings?.shorts_batch_completed_count || 0) + "/7 Shorts..."
@@ -1987,7 +2017,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
             </button>
             {Number(video.output_duration_seconds || 0) < 110
               ? <small>Minimal durasi video induk 1 menit 45 detik agar tujuh Shorts tidak mengulang bagian waktu.</small>
-              : <small>7 bagian hook berbeda · 15–30 detik · format vertikal 9:16.</small>}
+              : <small>Audio dari video induk · satu video latar dipotong manual untuk semua Shorts · subtitle dibuat ulang.</small>}
             {video.project_settings?.shorts_batch_error && video.project_settings?.shorts_batch_status === "failed"
               && <small className="shorts-folder-error">{video.project_settings.shorts_batch_error}</small>}
             {video.shorts?.length > 0 && <button className="shorts-folder-toggle" type="button"
@@ -2009,6 +2039,37 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           </div>}
         </div>
       </article>)}</div>}
+    {shortsCropVideo && <div className="shorts-crop-backdrop" role="presentation" onMouseDown={event => {
+      if (event.target === event.currentTarget) { setShortsCropVideo(null); setShortsCropUrl(""); }
+    }}>
+      <div className="shorts-crop-modal" role="dialog" aria-modal="true" aria-label="Potong video latar Shorts">
+        <div className="shorts-crop-heading">
+          <div><span>LANGKAH SEBELUM RENDER</span><h2>Potong video latar 9:16</h2><p>Satu video bergerak ini dipakai untuk ketujuh Shorts.</p></div>
+          <button type="button" aria-label="Tutup" onClick={() => { setShortsCropVideo(null); setShortsCropUrl(""); }}>×</button>
+        </div>
+        <div className="shorts-crop-workspace">
+          <div className="shorts-crop-preview-wrap"><div className="shorts-crop-preview">
+            <video src={shortsCropUrl} controls muted playsInline loop style={{ objectPosition: String(shortsCropCenter) + "% center" }} />
+            <span>PRATINJAU 9:16</span>
+          </div></div>
+          <div className="shorts-crop-controls">
+            <strong>{shortsCropVideo.title}</strong>
+            <p>Geser bingkai ke kiri atau kanan sampai subjek berada di posisi yang kamu inginkan. Gerakan video tetap dipertahankan.</p>
+            <label htmlFor="shorts-crop-position">Posisi potongan horizontal</label>
+            <input id="shorts-crop-position" type="range" min="0" max="100" value={shortsCropCenter} onChange={event => setShortsCropCenter(Number(event.target.value))} />
+            <div className="shorts-crop-range-labels"><span>Kiri</span><strong>{shortsCropCenter}%</strong><span>Kanan</span></div>
+            <small>Potongan yang sama digunakan pada semua 7 Shorts. Audio dan subtitle dibuat terpisah dari video induk.</small>
+          </div>
+        </div>
+        <div className="shorts-crop-actions">
+          <button type="button" className="shorts-crop-cancel" onClick={() => { setShortsCropVideo(null); setShortsCropUrl(""); }}>Batal</button>
+          <button type="button" className="shorts-crop-confirm" disabled={Boolean(shortsBusyId)} onClick={() => {
+            const selected = shortsCropVideo; const center = shortsCropCenter;
+            setShortsCropVideo(null); setShortsCropUrl(""); createShortsBatch(selected, center);
+          }}>Gunakan potongan ini & Buat 7 Shorts</button>
+        </div>
+      </div>
+    </div>}
   </section>;
 }
 
