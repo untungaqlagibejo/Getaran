@@ -190,95 +190,150 @@ def _probe_dimensions(path):
     return width, height
 
 
-def _score_crop(image, x, crop_width):
-    import numpy as np
-
-    width, height = image.size
-    left = max(0, min(width - crop_width, int(x)))
-    crop = image.crop((left, 0, left + crop_width, height)).resize((72, 128), Image.Resampling.BILINEAR)
-    pixels = np.asarray(crop, dtype=np.float32)
-    gray = pixels.mean(axis=2)
-    contrast = float(gray.std())
-    edges = float(abs(np.diff(gray, axis=0)).mean() + abs(np.diff(gray, axis=1)).mean())
-    saturation = float((pixels.max(axis=2) - pixels.min(axis=2)).mean())
-    return edges * 0.62 + contrast * 0.27 + saturation * 0.11
+def _smooth_values(values, radius=1):
+    if len(values) < 3:
+        return values
+    result = []
+    for index in range(len(values)):
+        nearby = values[max(0, index - radius):min(len(values), index + radius + 1)]
+        result.append(sum(nearby) / len(nearby))
+    return result
 
 
-def choose_best_blur_crop(video_path):
-    """Compare left/center/right vertical crops; choose the most visually informative zone."""
+def analyze_smart_crop(video_path, start, duration):
+    """Track the main face through a clip; fall back to visual saliency when no face is found."""
     import av
     import numpy as np
 
     width, height = _probe_dimensions(video_path)
     crop_width = min(width, max(1, round(height * 9 / 16)))
-    frames = []
+    max_x = max(0, width - crop_width)
     try:
-        container = av.open(str(video_path))
-        next_sample = 0.0
+        import cv2
+        face_detector = cv2.CascadeClassifier(
+            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        )
+        if face_detector.empty():
+            face_detector = None
+    except Exception:
+        face_detector = None
+
+    samples = []
+    container = av.open(str(video_path))
+    next_sample = float(start)
+    clip_end = float(start) + float(duration)
+    try:
         for frame in container.decode(video=0):
             timestamp = float(frame.time or 0.0)
-            if timestamp + 0.01 < next_sample:
+            if timestamp + 0.02 < next_sample:
                 continue
-            array = frame.to_ndarray(format="rgb24")
-            image = Image.fromarray(array).convert("RGB")
-            image.thumbnail((480, 480), Image.Resampling.BILINEAR)
-            frames.append(image)
-            next_sample = timestamp + 1.8
-            if len(frames) >= 6:
+            if timestamp > clip_end:
                 break
+            image = frame.to_image().convert("RGB")
+            image.thumbnail((640, 640), Image.Resampling.BILINEAR)
+            array = np.asarray(image, dtype=np.uint8)
+            sample_width, sample_height = image.size
+            sample_crop_width = min(sample_width, max(1, round(sample_height * 9 / 16)))
+            gray = np.asarray(image.convert("L"), dtype=np.uint8)
+            target_x = None
+            face_area = 0.0
+            if face_detector is not None:
+                try:
+                    faces = face_detector.detectMultiScale(
+                        gray, scaleFactor=1.1, minNeighbors=4, minSize=(24, 24)
+                    )
+                    if len(faces):
+                        centers = []
+                        weights = []
+                        for fx, fy, fw, fh in faces:
+                            area = float(fw * fh)
+                            centers.append(float(fx) + float(fw) / 2)
+                            weights.append(area)
+                        target_x = sum(x * weight for x, weight in zip(centers, weights)) / sum(weights)
+                        face_area = sum(weights)
+                except Exception:
+                    target_x = None
+
+            if target_x is None:
+                # Prefer the crop window with the most visual detail, not a blurred background.
+                gray_float = gray.astype(np.float32)
+                gx = np.abs(np.diff(gray_float, axis=1, prepend=gray_float[:, :1]))
+                gy = np.abs(np.diff(gray_float, axis=0, prepend=gray_float[:1, :]))
+                saturation = array.max(axis=2).astype(np.float32) - array.min(axis=2).astype(np.float32)
+                saliency = gx + gy + saturation * 0.18
+                column_energy = saliency.mean(axis=0)
+                window = max(1, sample_crop_width)
+                if window >= sample_width:
+                    target_x = sample_width / 2
+                else:
+                    cumulative = np.concatenate(([0.0], np.cumsum(column_energy)))
+                    energies = cumulative[window:] - cumulative[:-window]
+                    left = int(np.argmax(energies))
+                    target_x = left + window / 2
+
+            scale = width / sample_width
+            center_x = max(crop_width / 2, min(width - crop_width / 2, target_x * scale))
+            relative_time = max(0.0, min(float(duration), timestamp - float(start)))
+            samples.append((relative_time, center_x - crop_width / 2, face_area))
+            next_sample += 1.25
+            if relative_time >= duration:
+                break
+    finally:
         container.close()
-    except Exception as error:
-        print(f"[SHORTS] Background visual analysis fallback: {error}", flush=True)
 
-    if not frames:
-        fallback = subprocess.run([
-            "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(video_path),
-            "-frames:v", "1", "-vf", "scale=480:-1", "-f", "image2pipe", "-vcodec", "png", "pipe:1",
-        ], capture_output=True, timeout=60, check=False)
-        if fallback.stdout:
-            try:
-                frames = [Image.open(io.BytesIO(fallback.stdout)).convert("RGB")]
-            except Exception:
-                frames = []
-    if not frames:
-        return max(0, (width - crop_width) // 2), crop_width
+    if not samples:
+        return crop_width, [(0.0, max_x / 2), (float(duration), max_x / 2)]
 
-    scaled_width, scaled_height = frames[0].size
-    scaled_crop = min(scaled_width, max(1, round(scaled_height * 9 / 16)))
-    zone_width = scaled_width / 3
-    if scaled_crop <= zone_width:
-        positions = [round(i * zone_width + (zone_width - scaled_crop) / 2) for i in range(3)]
-    else:
-        positions = [0, (scaled_width - scaled_crop) // 2, scaled_width - scaled_crop]
-    scores = []
-    for position in positions:
-        score = sum(_score_crop(frame, position, scaled_crop) for frame in frames) / len(frames)
-        scores.append(score)
-    best_small_x = positions[max(range(3), key=lambda index: scores[index])]
-    scale = width / scaled_width
-    native_x = max(0, min(width - crop_width, round(best_small_x * scale)))
+    raw_x = _smooth_values([sample[1] for sample in samples], radius=2)
+    points = []
+    for sample, crop_x in zip(samples, raw_x):
+        x = max(0.0, min(float(max_x), crop_x))
+        if points and sample[0] - points[-1][0] < 0.15:
+            points[-1] = (sample[0], x)
+        else:
+            points.append((sample[0], x))
+    if points[0][0] > 0:
+        points.insert(0, (0.0, points[0][1]))
+    if points[-1][0] < duration:
+        points.append((float(duration), points[-1][1]))
+
+    face_samples = sum(1 for sample in samples if sample[2] > 0)
     print(
-        f"[SHORTS] Background crop analysis: left={scores[0]:.1f}, "
-        f"center={scores[1]:.1f}, right={scores[2]:.1f}; selected x={native_x}",
+        f"[SHORTS] Smart crop tracked {len(points)} positions; "
+        f"face detected in {face_samples}/{len(samples)} samples",
         flush=True,
     )
-    return native_x, crop_width
+    return crop_width, points
 
 
-def _render_short(background_path, source_path, output_path, start, duration, crop_x, crop_width):
+def _crop_x_expression(points):
+    if len(points) == 1:
+        return f"{points[0][1]:.2f}"
+    expression = f"{points[-1][1]:.2f}"
+    for index in range(len(points) - 2, -1, -1):
+        t0, x0 = points[index]
+        t1, x1 = points[index + 1]
+        if t1 <= t0:
+            continue
+        segment = (
+            f"({x0:.2f}+({x1 - x0:.2f})*(t-{t0:.3f})/"
+            f"{t1 - t0:.3f})"
+        )
+        expression = f"if(lt(t\\,{t1:.3f})\\,{segment}\\,{expression})"
+    return f"max(0\\,min(iw-ow\\,{expression}))"
+
+
+def _render_short(source_path, output_path, start, duration, crop_width, crop_points):
+    crop_expression = _crop_x_expression(crop_points)
     command = [
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-        "-stream_loop", "-1", "-i", str(background_path),
         "-ss", f"{start:.3f}", "-i", str(source_path),
         "-filter_complex",
         (
-            f"[0:v]crop={crop_width}:ih:{crop_x}:0,"
-            "scale=1080:1920:flags=lanczos,boxblur=28:10,"
-            "eq=brightness=-0.12:saturation=0.88[blur];"
-            "[1:v]scale=1080:-2:force_original_aspect_ratio=decrease:flags=lanczos[main];"
-            "[blur][main]overlay=(W-w)/2:(H-h)/2:shortest=1,format=yuv420p[vout]"
+            f"[0:v]crop={crop_width}:ih:'{crop_expression}':0,"
+            "scale=1080:1920:flags=lanczos,setsar=1,format=yuv420p[vout]"
         ),
-        "-map", "[vout]", "-map", "1:a:0",
+        "-map", "[vout]", "-map", "0:a:0",
         "-t", f"{duration:.3f}", "-shortest",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
         "-maxrate", "2500k", "-bufsize", "5000k",
@@ -338,18 +393,7 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
         if duration > 180.5:
             raise RuntimeError("Durasi video induk melebihi batas Kata Bijak 16:9, yaitu 3 menit.")
 
-        background_path = source_path
         background_id = project.get("background_asset_id")
-        if background_id:
-            assets = db_rows(
-                "gv_media_assets",
-                id=f"eq.{background_id}",
-                user_id=f"eq.{user_id}",
-                select="id,storage_path",
-            )
-            if assets:
-                background_path = folder / "background-source.mp4"
-                storage_download("gv-backgrounds", assets[0]["storage_path"], background_path)
 
         subprocess.run([
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
@@ -358,7 +402,12 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
         ], check=True, capture_output=True, text=True, timeout=300)
         words = transcribe_words(audio_path, duration)
         clips = select_seven_hook_segments(words, duration)
-        crop_x, crop_width = choose_best_blur_crop(background_path)
+        crop_plans = []
+        for clip in clips:
+            crop_width, crop_points = analyze_smart_crop(
+                source_path, clip["start"], clip["end"] - clip["start"]
+            )
+            crop_plans.append((crop_width, crop_points))
         print(
             "[SHORTS] Seven distinct hook windows selected: "
             + ", ".join(f"{clip['start']:.1f}-{clip['end']:.1f}s" for clip in clips),
@@ -371,9 +420,10 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
             short_folder.mkdir(parents=True, exist_ok=True)
             output_path = short_folder / "short.mp4"
             clip_duration = clip["end"] - clip["start"]
+            crop_width, crop_points = crop_plans[index - 1]
             _render_short(
-                background_path, source_path, output_path,
-                clip["start"], clip_duration, crop_x, crop_width,
+                source_path, output_path,
+                clip["start"], clip_duration, crop_width, crop_points,
             )
             output_object = (
                 f"{user_id}/shorts/{parent_id}/{batch_id}/short-{index:02d}.mp4"
@@ -391,8 +441,12 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
                 "source_start_seconds": round(clip["start"], 3),
                 "source_end_seconds": round(clip["end"], 3),
                 "hook_score": round(clip["score"], 3),
-                "background_crop_x": crop_x,
-                "background_crop_width": crop_width,
+                "smart_crop": True,
+                "smart_crop_points": [
+                    {"time": round(point_time, 3), "x": round(point_x, 2)}
+                    for point_time, point_x in crop_points
+                ],
+                "smart_crop_width": crop_width,
                 "source_video_path": project["output_path"],
             }
             child = {
