@@ -1691,6 +1691,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       shorts_child_ids: []
     };
     let createdJobId = "";
+    let previousChildrenCleaned = false;
     try {
       const previousChildIds = video.project_settings?.shorts_child_ids || [];
       if (previousChildIds.length) {
@@ -1711,6 +1712,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           .delete().in("id", previousChildIds).eq("user_id", userId);
         if (deleteChildrenError) throw deleteChildrenError;
       }
+      previousChildrenCleaned = true;
       const { error: updateError } = await supabase.from("gv_video_projects")
         .update({ project_settings: nextSettings })
         .eq("id", video.id).eq("user_id", userId);
@@ -1730,7 +1732,8 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       setShortsMessage("Analisis video dimulai. GETARAN sedang memilih tujuh hook dan merender Shorts satu per satu.");
     } catch (batchError) {
       const message = batchError?.message || "Gagal memulai proses tujuh Shorts.";
-      const failedSettings = { ...nextSettings, shorts_batch_status: "failed", shorts_batch_error: message };
+      const failedBaseSettings = previousChildrenCleaned ? nextSettings : (video.project_settings || {});
+      const failedSettings = { ...failedBaseSettings, shorts_batch_status: "failed", shorts_batch_error: message };
       await supabase.from("gv_video_projects").update({ project_settings: failedSettings })
         .eq("id", video.id).eq("user_id", userId);
       if (createdJobId) {
@@ -1738,7 +1741,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           .eq("id", createdJobId).eq("user_id", userId);
       }
       setVideos(current => current.map(item => item.id === video.id
-        ? { ...item, project_settings: failedSettings }
+        ? { ...item, project_settings: failedSettings, shorts: previousChildrenCleaned ? [] : item.shorts }
         : item));
       setError("Gagal memulai pembuatan 7 Shorts: " + message);
     } finally {
