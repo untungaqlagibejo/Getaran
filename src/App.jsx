@@ -1600,6 +1600,10 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
   const [shortsCropUrl, setShortsCropUrl] = useState("");
   const [shortsCropCenter, setShortsCropCenter] = useState(50);
   const [shortsCropLoading, setShortsCropLoading] = useState(false);
+  const [subtitleEditorVideo, setSubtitleEditorVideo] = useState(null);
+  const [subtitleDraft, setSubtitleDraft] = useState([]);
+  const [subtitleSaving, setSubtitleSaving] = useState(false);
+  const [subtitleProgress, setSubtitleProgress] = useState("");
 
   const categories = PLAYLISTS;
 
@@ -1963,7 +1967,96 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
     }
   }
 
+  function openSubtitleEditor(video) {
+    const words = video.project_settings?.subtitle_words || [];
+    if (!words.length) {
+      setError("Transkrip subtitle belum tersedia untuk video ini. Buat ulang video satu kali agar sistem menyimpan hasil deteksi lirik.");
+      return;
+    }
+    setSubtitleEditorVideo(video);
+    setSubtitleDraft(words.map(word => ({ ...word })));
+    setSubtitleProgress("");
+    setOpenMenuId("");
+  }
+
+  async function saveSubtitleAndRender() {
+    if (!subtitleEditorVideo || !subtitleDraft.length || subtitleSaving) return;
+    if (subtitleDraft.some(word => !String(word.text || "").trim())) {
+      setError("Teks subtitle tidak boleh kosong.");
+      return;
+    }
+    setSubtitleSaving(true);
+    setError("");
+    setSubtitleProgress("Menyimpan subtitle dan mengantrekan render ulang...");
+    try {
+      const nextSettings = { ...(subtitleEditorVideo.project_settings || {}), subtitle_words: subtitleDraft };
+      const { error: updateError } = await supabase.from("gv_video_projects")
+        .update({ project_settings: nextSettings, render_error: null })
+        .eq("id", subtitleEditorVideo.id).eq("user_id", userId);
+      if (updateError) throw updateError;
+      const { data: job, error: jobError } = await supabase.from("gv_render_jobs")
+        .insert({ project_id: subtitleEditorVideo.id, user_id: userId, status: "queued", progress: 0 })
+        .select("id").single();
+      if (jobError) throw jobError;
+      const { error: dispatchError } = await supabase.functions.invoke("dispatch-render", {
+        body: { project_id: subtitleEditorVideo.id, job_id: job.id }
+      });
+      if (dispatchError) {
+        await supabase.from("gv_render_jobs").update({ status: "failed", error_message: dispatchError.message }).eq("id", job.id);
+        throw dispatchError;
+      }
+      setVideos(current => current.map(item => item.id === subtitleEditorVideo.id
+        ? { ...item, project_settings: nextSettings } : item));
+      setSubtitleProgress("Render ulang berjalan. Video lama tetap tersimpan sampai hasil baru selesai.");
+      const projectId = subtitleEditorVideo.id;
+      const pollSubtitleJob = async () => {
+        const { data: currentJob, error: pollError } = await supabase.from("gv_render_jobs")
+          .select("status,error_message").eq("id", job.id).eq("user_id", userId).maybeSingle();
+        if (pollError) throw pollError;
+        if (currentJob?.status === "completed") {
+          setSubtitleProgress("Berhasil! MP4 baru dengan subtitle yang diperbaiki sudah tersimpan.");
+          setSubtitleEditorVideo(null);
+          await loadVideos(true);
+          return true;
+        }
+        if (currentJob?.status === "failed") throw new Error(currentJob.error_message || "Render ulang gagal.");
+        return false;
+      };
+      const pollTimer = window.setInterval(async () => {
+        try {
+          if (await pollSubtitleJob()) window.clearInterval(pollTimer);
+        } catch (pollError) {
+          window.clearInterval(pollTimer);
+          setSubtitleProgress("");
+          setError("Render ulang gagal: " + (pollError?.message || "Silakan coba lagi."));
+        }
+      }, 4000);
+    } catch (saveError) {
+      setSubtitleProgress("");
+      setError("Gagal memperbarui subtitle: " + (saveError?.message || "Silakan coba lagi."));
+    } finally {
+      setSubtitleSaving(false);
+    }
+  }
+
   return <section className="content video-results-content">
+    {subtitleEditorVideo && <div className="shorts-crop-modal" role="dialog" aria-modal="true" aria-label="Edit subtitle video">
+      <div className="shorts-crop-dialog">
+        <div className="studio-section-title"><span>PERBAIKAN SUBTITLE</span><strong>{subtitleEditorVideo.title}</strong></div>
+        <p>Edit teks pada setiap baris. Waktu karaoke tiap kata dipertahankan, jadi jangan menghapus atau menambah baris.</p>
+        <div className="subtitle-word-editor">
+          {subtitleDraft.map((word, index) => <label key={index}>
+            <small>{index + 1} · {Number(word.start).toFixed(2)}s</small>
+            <input value={word.text} onChange={event => setSubtitleDraft(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, text: event.target.value } : item))} />
+          </label>)}
+        </div>
+        {subtitleProgress && <div className="music-message success">{subtitleProgress}</div>}
+        <div className="shorts-crop-actions">
+          <button type="button" disabled={subtitleSaving} onClick={() => setSubtitleEditorVideo(null)}>Tutup</button>
+          <button type="button" className="studio-render-button" disabled={subtitleSaving || !subtitleDraft.length} onClick={saveSubtitleAndRender}>{subtitleSaving ? "Menyimpan..." : "Simpan & Perbarui MP4"}</button>
+        </div>
+      </div>
+    </div>}
     <div className="music-heading">
       <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>{isLandscapeResults ? <>Video <em>16:9.</em></> : isKataBijakResults ? <>Hasil <em>Kata Bijak.</em></> : <>Hasil <em>Video.</em></>}</h1>
         <p>{isLandscapeResults ? "Video utama 16:9 dan tujuh Shorts anaknya, dikelompokkan per playlist." : isKataBijakResults ? "Semua video hasil narasi Kata Bijak tersimpan khusus di sini." : "Semua video dari Studio Video tersimpan di sini."}</p></div>
@@ -2035,6 +2128,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
                   disabled={uploadingThumbnailId === video.id}
                   onChange={event => uploadVideoThumbnail(video, event)} />
                 {(video.project_settings || {}).workflow_type !== "kata_bijak" && <button type="button" onClick={() => { onEdit(video); setOpenMenuId(""); }}>✎ Edit video</button>}
+                {(video.project_settings || {}).workflow_type !== "kata_bijak" && <button type="button" onClick={() => openSubtitleEditor(video)}>字幕 Edit Subtitle</button>}
                 <button type="button" className="danger" disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)} onClick={() => deleteVideo(video)}>
                   {deletingId === video.id ? "Menghapus..." : "⌫ Hapus video"}
                 </button>
