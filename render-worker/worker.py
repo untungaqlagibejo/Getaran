@@ -716,8 +716,15 @@ def draw_main_quote(image, quote, project):
 
 
 def make_karaoke_sequence(duration, folder, music_path, quote, project, words_override=None):
-    """Render word-synchronized karaoke from TTS timing or Whisper music transcription."""
-    words = words_override if words_override is not None else transcribe_music_words(music_path, duration)
+    """Render word-synchronized karaoke from saved timing or fresh Whisper transcription."""
+    saved_words = (project.get("project_settings") or {}).get("subtitle_words")
+    words = words_override if words_override is not None else (saved_words if saved_words else transcribe_music_words(music_path, duration))
+    if words and not saved_words and project.get("id"):
+        settings = dict(project.get("project_settings") or {})
+        settings["subtitle_words"] = words
+        db_patch("gv_video_projects", {"id": project["id"]}, {"project_settings": settings})
+        project["project_settings"] = settings
+        print(f"[LYRICS] Saved editable word transcript: {len(words)} words.", flush=True)
     corrections = (project.get("project_settings") or {}).get("subtitle_corrections") or {}
     if corrections:
         import re
@@ -892,7 +899,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
     quote = (project.get("quote_text") or "").strip()
     karaoke_list = make_karaoke_sequence(
         duration, workdir, music_path or narration_path, quote, project,
-        words_override=narration_words if is_narration else None,
+        words_override=(narration_words if is_narration else ((project.get("project_settings") or {}).get("subtitle_words") or None)),
     )
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     filters = []
@@ -1189,6 +1196,10 @@ def fail_job(job, error):
             if project_rows and project_rows[0].get("output_path"):
                 restore_fields.update({"status": "completed", "render_error": None})
             db_patch("gv_video_projects", {"id": job["project_id"]}, restore_fields)
+        elif project_rows and project_rows[0].get("output_path"):
+            db_patch("gv_video_projects", {"id": job["project_id"]}, {
+                "status": "completed", "render_error": message,
+            })
         else:
             db_patch("gv_video_projects", {"id": job["project_id"]}, {
                 "status": "failed", "render_error": message,
