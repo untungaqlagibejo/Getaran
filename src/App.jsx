@@ -1649,10 +1649,10 @@ function SongProduction({ userId }) {
     const raw=(value||"").trim();
     if(!raw.includes("LYRICS:"))return raw;
     const identityStart=raw.indexOf("SINGER IDENTITY — KEEP CONSISTENT:");
-    const lyricsStart=raw.indexOf("\\nLYRICS:");
+    const lyricsStart=raw.indexOf("\nLYRICS:");
     if(identityStart<0||lyricsStart<0)return raw;
     let style=raw.slice(identityStart,lyricsStart).trim();
-    style=style.replace(/\\nSONG STRUCTURE:[\\s\\S]*?(?=\\nPRODUCTION NOTES:|$)/,"");
+    style=style.replace(/\nSONG STRUCTURE:[\s\S]*?(?=\nPRODUCTION NOTES:|$)/,"");
     return style.trim();
   }
   function change(field,value){setForm(current=>({...current,[field]:value}));setMessage("");}
@@ -1673,7 +1673,7 @@ function SongProduction({ userId }) {
       singer,
       "VOCAL PERFORMANCE: Clear Indonesian pronunciation, expressive storytelling, natural phrasing, memorable melodic hooks, polished studio recording. Keep the same singer identity, vocal tone, timbre and singing personality throughout the entire song.",
       "PRODUCTION NOTES: Balanced modern arrangement, warm bass, tight koplo percussion, melodic keyboard and guitar accents, clean mix, vocals upfront. Keep the arrangement musical and supportive of the lyrics. Avoid changing the singer's voice identity."
-    ].join("\\n");
+    ].join("\n");
     change("music_prompt",prompt);setError("");setMessage("Style musik AceMusic berhasil disusun. Salin Style ke kolom Style dan salin lirik ke kolom Lyrics di AceMusic.");
   }
   async function copyText(value,label){
