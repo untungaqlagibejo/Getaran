@@ -1575,6 +1575,7 @@ function KataBijakBerkas({ userId }) {
 
 
 function VideoResults({ userId, onEdit, resultType = "studio" }) {
+  // Kata Bijak 16:9 cards own their automatically generated Shorts folder.
   const isKataBijakResults = resultType === "kata_bijak";
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
