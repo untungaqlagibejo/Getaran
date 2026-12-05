@@ -428,8 +428,6 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
             raise RuntimeError(
                 f"Durasi video induk hanya {duration:.1f} detik. Minimal 110 detik diperlukan untuk tujuh Shorts tanpa potongan waktu berulang."
             )
-        if duration > 180.5:
-            raise RuntimeError("Durasi video induk melebihi batas Kata Bijak 16:9, yaitu 3 menit.")
 
         background_id = settings.get("shorts_background_asset_id") or project.get("background_asset_id")
         background_rows = db_rows("gv_media_assets", id=f"eq.{background_id}", user_id=f"eq.{user_id}", select="*") if background_id else []
