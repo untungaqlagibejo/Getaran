@@ -549,27 +549,88 @@ async def _collect_kata_bijak_speech(text, destination, voice):
     return words
 
 
+def split_narration_chunks(text, max_chars=320):
+    """Split long narration into sentence-aware chunks to avoid provider text limits."""
+    import re
+
+    sentences = re.split(r"(?<=[.!?…])\\s+", (text or "").strip())
+    chunks = []
+    current = ""
+
+    def append_piece(piece):
+        nonlocal current
+        piece = piece.strip()
+        if not piece:
+            return
+        candidate = f"{current} {piece}".strip()
+        if len(candidate) <= max_chars:
+            current = candidate
+            return
+        if current:
+            chunks.append(current)
+            current = ""
+        if len(piece) <= max_chars:
+            current = piece
+            return
+        words = piece.split()
+        for word in words:
+            candidate = f"{current} {word}".strip()
+            if len(candidate) > max_chars and current:
+                chunks.append(current)
+                current = word
+            else:
+                current = candidate
+
+    for sentence in sentences:
+        append_piece(sentence)
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 def generate_kata_bijak_speech(title, quote, destination, voice="id-ID-GadisNeural"):
     narration = (title.strip() + ". " + quote.strip()).strip()
     if not narration:
         raise RuntimeError("Judul dan isi kata bijak tidak boleh kosong.")
     if voice in ("laras-cloned", "laras-female-cloned", "laras-male-cloned"):
-        print("[TTS] Membuat narasi menggunakan suara kloning pribadi.", flush=True)
-        response = HTTP.post(
-            f"{LARAS_TTS_URL}/tts",
-            json={"text": narration, "takes": 1},
-            timeout=(30, 300),
-        )
-        if not response.ok:
-            raise RuntimeError(f"Laras gagal membuat narasi ({response.status_code}): {response.text[:800]}")
-        destination.write_bytes(response.content)
+        chunks = split_narration_chunks(narration)
+        print(f"[TTS] Narasi kloning dibagi menjadi {len(chunks)} bagian agar tidak terpotong.", flush=True)
+        with tempfile.TemporaryDirectory(prefix="getaran-tts-") as temp_dir:
+            temp_dir = Path(temp_dir)
+            chunk_paths = []
+            for index, chunk in enumerate(chunks, start=1):
+                print(f"[TTS] Membuat bagian {index}/{len(chunks)} ({len(chunk)} karakter).", flush=True)
+                response = HTTP.post(
+                    f"{LARAS_TTS_URL}/tts",
+                    json={"text": chunk, "takes": 1},
+                    timeout=(30, 300),
+                )
+                if not response.ok:
+                    raise RuntimeError(f"Laras gagal membuat bagian {index}/{len(chunks)} ({response.status_code}): {response.text[:800]}")
+                if not response.content:
+                    raise RuntimeError(f"Laras tidak menghasilkan audio pada bagian {index}/{len(chunks)}.")
+                chunk_path = temp_dir / f"narration-{index:03d}.wav"
+                chunk_path.write_bytes(response.content)
+                chunk_paths.append(chunk_path)
+
+            concat_list = temp_dir / "narration_concat.txt"
+            with concat_list.open("w", encoding="utf-8") as listing:
+                for chunk_path in chunk_paths:
+                    listing.write(f"file '{chunk_path.as_posix()}'\\n")
+            subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                 "-f", "concat", "-safe", "0", "-i", str(concat_list),
+                 "-vn", "-acodec", "pcm_s16le", str(destination)],
+                check=True, capture_output=True, text=True, timeout=600,
+            )
+
         if not os.path.getsize(destination):
-            raise RuntimeError("Laras tidak menghasilkan audio narasi.")
+            raise RuntimeError("Penggabungan audio Laras tidak menghasilkan narasi.")
         duration = probe_duration(destination)
         words = transcribe_music_words(destination, duration)
         if not words:
             raise RuntimeError("Audio Laras berhasil dibuat, tetapi sinkronisasi kata karaoke tidak terbaca.")
-        print(f"[TTS] Narasi kloning siap: {len(words)} kata, {duration:.1f} detik.", flush=True)
+        print(f"[TTS] Narasi kloning lengkap: {len(words)} kata, {duration:.1f} detik dari {len(chunks)} bagian.", flush=True)
         return words
 
     voice_labels = {
