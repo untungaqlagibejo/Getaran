@@ -853,15 +853,15 @@ function KataBijakStudio({ userId }) {
   async function createKataBijak(event) {
     event.preventDefault();
     setError(""); setMessage(""); setRenderedUrl(""); setProgress(0);
-    if (!title.trim()) { setError("Masukkan judul kata bijak."); return; }
     if (!quote.trim()) { setError("Masukkan isi kata bijak yang akan dibacakan."); return; }
     if (narrationVoice === "laras-female-cloned" && !voiceSample?.path) { setError("Sampel kloning perempuan belum tersedia."); return; }
     if (narrationVoice === "laras-male-cloned" && !voiceSampleMale?.path) { setError("Sampel kloning laki-laki belum tersedia. Simpan sampel laki-laki terlebih dahulu."); return; }
     setSaving(true);
     try {
-      const category = classifyCategory(title + " " + quote);
+      const projectTitle = title.trim() || quote.trim().split(/\\s+/).slice(0, 6).join(" ").slice(0, 160);
+      const category = classifyCategory(projectTitle + " " + quote);
       const values = {
-        user_id: userId, title: title.trim(), quote_text: quote.trim(), category,
+        user_id: userId, title: projectTitle, quote_text: quote.trim(), category,
         aspect_ratio: ratio, typing_speed_ms: 55, text_size: 64, text_color: "gold",
         text_position: "lower", music_asset_id: musicId || null, background_asset_id: backgroundId || null,
         thumbnail_asset_id: null,
@@ -933,7 +933,7 @@ function KataBijakStudio({ userId }) {
     <div className="studio-layout">
       <form className="studio-form" onSubmit={createKataBijak}>
         <div className="studio-section-title"><span>01 / TULISAN</span><strong>Siapkan kata bijak</strong></div>
-        <label className="studio-label">Judul<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} placeholder="Contoh: Perubahan Pun Akan Berubah" required /></label>
+        <label className="studio-label">Judul<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} placeholder="Opsional — kosongkan untuk judul otomatis" /></label>
         <label className="studio-label">Isi kata bijak<textarea value={quote} onChange={e=>setQuote(e.target.value)} rows={6} maxLength={3000} placeholder="Tuliskan kalimat yang akan dibacakan..." required /></label>
         <div className="studio-category-hint">Playlist otomatis: <strong>{category}</strong></div>
         <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Pilih rasio layar</strong></div>
@@ -1001,7 +1001,7 @@ function KataBijakStudio({ userId }) {
       <aside className="studio-summary">
         <div className="studio-section-title"><span>PRATINJAU KONSEP</span><strong>Ringkasan produksi</strong></div>
         <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}>
-          <span>{ratio} · KATA BIJAK</span><strong>{title.trim() || "Judul kata bijak"}</strong>
+          <span>{ratio} · KATA BIJAK</span><strong>{title.trim() || "Judul dibuat otomatis"}</strong>
           <p><span className="karaoke-preview-word">Inilah</span> kenyataan yang sering kita lupakan.</p><small>{narrationVoice === "laras-cloned" ? "SUARA KLONING SAYA" : narrationVoice === "id-ID-GadisNeural" ? "SUARA PEREMPUAN" : "SUARA LAKI-LAKI"} · KARAOKE PER KATA</small>
         </div></div>
         {backgroundUrl && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span><video src={backgroundUrl} controls playsInline /></div>}
