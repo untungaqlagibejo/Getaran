@@ -1734,7 +1734,7 @@ function SongProduction({ userId }) {
 
 
 function MusicVideoProduction({ userId }) {
-  const blank = { title:"", song_asset_id:"", visual_concept:"", visual_style:"Cinematic realistis", aspect_ratio:"16:9", target_platform:"YouTube", video_prompt:"" };
+  const blank = { title:"", song_asset_id:"", lyrics:"", visual_concept:"", visual_style:"Cinematic realistis", aspect_ratio:"16:9", target_platform:"YouTube", video_prompt:"" };
   const [form,setForm]=useState(blank);
   const [songs,setSongs]=useState([]);
   const [projects,setProjects]=useState([]);
@@ -1746,6 +1746,7 @@ function MusicVideoProduction({ userId }) {
   const [error,setError]=useState("");
   const [previewUrl,setPreviewUrl]=useState("");
   const [previewProject,setPreviewProject]=useState("");
+  const [scenePrompts,setScenePrompts]=useState([]);
 
   async function loadAll(){
     setLoading(true);setError("");
@@ -1764,26 +1765,55 @@ function MusicVideoProduction({ userId }) {
   function makePrompt(){
     if(!form.title.trim()){setError("Isi judul video musik terlebih dahulu.");return;}
     if(!form.song_asset_id){setError("Pilih lagu dari Koleksi Lagu terlebih dahulu.");return;}
+    if(!form.lyrics.trim()){setError("Masukkan lirik lagu agar adegan dapat dibagi mengikuti struktur lagu.");return;}
     if(!form.visual_concept.trim()){setError("Ceritakan konsep visual video musiknya terlebih dahulu.");return;}
     const song=songs.find(item=>item.id===form.song_asset_id);
-    const ratio=form.aspect_ratio==="16:9"?"horizontal widescreen 16:9 landscape composition":"vertical 9:16 portrait composition";
-    const prompt=[
-      "Create an original music video for the song titled \""+form.title.trim()+"\".",
-      "Audio reference: use the provided song \""+(song?.name||"selected original song")+"\" as the exact soundtrack. Match visual cuts, pacing, emotion and transitions to the music. Do not create or replace the song audio.",
+    const rawSections=form.lyrics.split(/\n\s*\n/).map(part=>part.trim()).filter(Boolean);
+    const sections=[];
+    rawSections.forEach((part,index)=>{
+      const lines=part.split("\n").map(line=>line.trim()).filter(Boolean);
+      const heading=lines[0]?.match(/^\[(.+)\]$/);
+      if(heading){
+        const body=lines.slice(1).join(" ").trim();
+        if(body) sections.push({name:heading[1],text:body});
+      } else {
+        const prior=sections[sections.length-1];
+        if(prior) prior.text += " " + lines.join(" ");
+        else sections.push({name:"Bagian "+(index+1),text:lines.join(" ")});
+      }
+    });
+    if(!sections.length){
+      const lines=form.lyrics.split("\n").map(line=>line.trim()).filter(Boolean);
+      for(let i=0;i<lines.length;i+=4) sections.push({name:"Adegan "+(sections.length+1),text:lines.slice(i,i+4).join(" ")});
+    }
+    const visualBase=[
+      "Song: \""+form.title.trim()+"\". Audio file to attach manually in Flow: \""+(song?.name||"selected song")+"\".",
       "Visual concept: "+form.visual_concept.trim(),
       "Visual style: "+form.visual_style+".",
-      "Frame and composition: "+ratio+". Keep the main subject and important action safely inside the frame. Avoid cropped faces, hands or important objects.",
-      "Storytelling: create a coherent visual sequence with a clear opening, emotional development and satisfying ending. Use varied cinematic shots, natural movement, consistent characters, realistic lighting and polished color grading.",
-      "If people appear, portray Indonesian people with natural Indonesian appearance, wardrobe and environments appropriate to the story.",
-      "Continuity: keep character appearance, wardrobe, location and lighting consistent between shots. Avoid flicker, warped anatomy, duplicate people, random text, logos, watermarks and abrupt unrelated scene changes.",
-      "Deliver a clean, high-quality music video suitable for "+form.target_platform+". The visuals must support the lyrics and emotion without displaying unrequested subtitles or captions."
-    ].join("\n\n");
-    change("video_prompt",prompt);setError("");setMessage("Prompt video musik berhasil disusun. Salin prompt ini ke aplikasi video AI pilihanmu.");
+      "Aspect ratio: 16:9 horizontal landscape, cinematic widescreen composition.",
+      "Character continuity: use the same Indonesian lead characters, facial features, age range, hairstyle and wardrobe in every clip. Keep the same visual identity and cinematic color grade throughout.",
+      "Make one standalone 8-second clip for this scene only. No montage of unrelated scenes, no generated music, no dialogue, no subtitles, no captions, no logos and no watermark.",
+      "Keep faces and important actions inside the 16:9 frame. Natural realistic movement, expressive acting, cinematic camera movement and believable lighting."
+    ];
+    const generated=sections.map((section,index)=>{
+      const prompt=[
+        "Create scene "+(index+1)+" of the original music video \""+form.title.trim()+"\".",
+        "Song section: "+section.name+".",
+        "Lyric reference for this scene (use as story guidance, do not render as text): "+section.text,
+        ...visualBase,
+        "Scene direction: create a visual moment that clearly expresses this lyric section. Continue the same story and character continuity from the other clips. End with a composition or movement that can transition naturally into the next scene.",
+        "Flow note: generate this clip separately. The user will attach the song audio in the editing stage and synchronize the finished clips to the full MP3."
+      ].join("\n\n");
+      return {id:index+1,name:section.name,lyrics:section.text,prompt};
+    });
+    setScenePrompts(generated);
+    const combined=generated.map(scene=>"SCENE "+scene.id+" — "+scene.name+"\n"+scene.prompt).join("\n\n==============================\n\n");
+    change("video_prompt",combined);setError("");setMessage(generated.length+" prompt adegan berhasil dibuat dalam format 16:9. Salin setiap prompt ke Flow secara terpisah.");
   }
   async function saveProject(){
     if(!form.title.trim()){setError("Judul proyek wajib diisi.");return;}
     setSaving(true);setError("");setMessage("");
-    const payload={user_id:userId,title:form.title.trim(),song_asset_id:form.song_asset_id||null,visual_concept:form.visual_concept,visual_style:form.visual_style,aspect_ratio:form.aspect_ratio,target_platform:form.target_platform,video_prompt:form.video_prompt,status:editingId?(projects.find(p=>p.id===editingId)?.status||"draft"):"draft",updated_at:new Date().toISOString()};
+    const payload={user_id:userId,title:form.title.trim(),song_asset_id:form.song_asset_id||null,visual_concept:form.visual_concept+"\\n\\n---LYRICS---\\n"+form.lyrics,visual_style:form.visual_style,aspect_ratio:"16:9",target_platform:"YouTube",video_prompt:form.video_prompt,status:editingId?(projects.find(p=>p.id===editingId)?.status||"draft"):"draft",updated_at:new Date().toISOString()};
     const result=editingId
       ? await supabase.from("gv_music_video_projects").update(payload).eq("id",editingId).eq("user_id",userId).select().single()
       : await supabase.from("gv_music_video_projects").insert(payload).select().single();
@@ -1793,12 +1823,22 @@ function MusicVideoProduction({ userId }) {
   }
   function openProject(project){
     setEditingId(project.id);
-    setForm({title:project.title||"",song_asset_id:project.song_asset_id||"",visual_concept:project.visual_concept||"",visual_style:project.visual_style||"Cinematic realistis",aspect_ratio:project.aspect_ratio||"16:9",target_platform:project.target_platform||"YouTube",video_prompt:project.video_prompt||""});
+    const storedConcept=project.visual_concept||"";
+    const lyricMarker="\\n\\n---LYRICS---\\n";
+    const markerIndex=storedConcept.indexOf(lyricMarker);
+    const concept=markerIndex>=0?storedConcept.slice(0,markerIndex):storedConcept;
+    const lyrics=markerIndex>=0?storedConcept.slice(markerIndex+lyricMarker.length):"";
+    setForm({title:project.title||"",song_asset_id:project.song_asset_id||"",lyrics,visual_concept:concept,visual_style:project.visual_style||"Cinematic realistis",aspect_ratio:"16:9",target_platform:project.target_platform||"YouTube",video_prompt:project.video_prompt||""});
+    setScenePrompts([]);
     setPreviewUrl("");setPreviewProject("");setError("");setMessage("Proyek dibuka untuk diedit.");
   }
   async function copyPrompt(){
     if(!form.video_prompt.trim()){setError("Susun prompt terlebih dahulu.");return;}
-    try{await navigator.clipboard.writeText(form.video_prompt);setMessage("Prompt berhasil disalin.");}catch(e){setError("Clipboard tidak tersedia di browser ini.");}
+    try{await navigator.clipboard.writeText(form.video_prompt);setMessage("Semua prompt adegan berhasil disalin.");}catch(e){setError("Clipboard tidak tersedia di browser ini.");}
+  }
+  async function copyScenePrompt(scene){
+    try{await navigator.clipboard.writeText(scene.prompt);setMessage("Prompt Adegan "+scene.id+" berhasil disalin.");}
+    catch(e){setError("Clipboard tidak tersedia di browser ini.");}
   }
   async function uploadVideo(event){
     const file=event.target.files?.[0];event.target.value="";
@@ -1831,8 +1871,8 @@ function MusicVideoProduction({ userId }) {
   }
   const selectedSong=songs.find(song=>song.id===form.song_asset_id);
   return <section className="content music-video-content">
-    <div className="music-video-heading"><div><div className="eyebrow">TAHAP 04 / VISUALISASI LAGU</div><h1>Produksi Video <em>Musik.</em></h1><p>Pilih lagu, rancang konsep visual, susun prompt, lalu unggah hasil video dari aplikasi AI pilihanmu.</p></div><div className="music-video-mark">▰</div></div>
-    <div className="music-video-steps"><span className="active">01 Pilih lagu</span><span>02 Konsep visual</span><span>03 Buat di AI video</span><span>04 Unggah hasil</span></div>
+    <div className="music-video-heading"><div><div className="eyebrow">TAHAP 04 / VISUALISASI LAGU</div><h1>Produksi Video <em>Musik.</em></h1><p>Pilih lagu, masukkan lirik dan konsep visual, lalu buat prompt Flow terpisah untuk setiap adegan dalam format 16:9.</p></div><div className="music-video-mark">▰</div></div>
+    <div className="music-video-steps"><span className="active">01 Pilih lagu</span><span>02 Bagi adegan</span><span>03 Buat klip di Flow</span><span>04 Susun video musik</span></div>
     {message&&<div className="music-video-message success">{message}</div>}{error&&<div className="music-video-message error">{error}</div>}
     <div className="music-video-grid">
       <div className="music-video-editor">
@@ -1842,19 +1882,24 @@ function MusicVideoProduction({ userId }) {
           <label>Lagu dari Koleksi Lagu</label><select className="song-field" value={form.song_asset_id} onChange={e=>change("song_asset_id",e.target.value)}><option value="">Pilih lagu...</option>{songs.map(song=><option key={song.id} value={song.id}>{song.name}</option>)}</select>
           {!songs.length&&<div className="music-video-help">Koleksi lagu masih kosong. Unggah hasil audio dari AceMusic melalui menu Koleksi Lagu terlebih dahulu.</div>}
           {selectedSong&&<div className="music-video-selected-song">♫ <span>{selectedSong.name}</span><small>{(selectedSong.size_bytes/1024/1024).toFixed(1)} MB</small></div>}
-          <label>Konsep cerita / visual</label><textarea className="song-field music-video-concept" value={form.visual_concept} onChange={e=>change("visual_concept",e.target.value)} placeholder="Ceritakan suasana, alur cerita, lokasi, karakter, dan adegan yang ingin ditampilkan..."/>
+          <label>Lirik lagu</label><textarea className="song-field music-video-concept" value={form.lyrics} onChange={e=>change("lyrics",e.target.value)} placeholder="Tempel lirik lengkap di sini, termasuk penanda [Intro], [Verse], [Chorus], [Bridge], dan [Outro]..."/>
+          <div className="music-video-help">GETARAN membagi lirik berdasarkan bagian lagu dan membuat prompt Flow terpisah untuk setiap bagian. MP3 tetap perlu dilampirkan sendiri di Flow atau disinkronkan saat editing.</div>
+          <label>Konsep cerita / visual</label><textarea className="song-field music-video-concept" value={form.visual_concept} onChange={e=>change("visual_concept",e.target.value)} placeholder="Ceritakan alur, suasana, lokasi, dan karakter video musik..."/>
           <div className="song-field-pair">
             <div><label>Gaya visual</label><select className="song-field" value={form.visual_style} onChange={e=>change("visual_style",e.target.value)}>{["Cinematic realistis","Romantis sinematik","Kehidupan pedesaan Indonesia","Storytelling film pendek","Performance panggung musik","Animasi 3D artistik"].map(v=><option key={v}>{v}</option>)}</select></div>
-            <div><label>Rasio video</label><select className="song-field" value={form.aspect_ratio} onChange={e=>change("aspect_ratio",e.target.value)}><option>16:9</option><option>9:16</option></select></div>
+            <div><label>Format video</label><div className="song-field" style={{display:"flex",alignItems:"center",minHeight:44}}>16:9 · Landscape YouTube</div></div>
           </div>
-          <label>Platform tujuan</label><select className="song-field" value={form.target_platform} onChange={e=>change("target_platform",e.target.value)}><option>YouTube</option><option>YouTube Shorts</option><option>TikTok</option><option>Instagram Reels</option></select>
-          <div className="music-video-actions"><button type="button" className="music-video-save" disabled={saving} onClick={saveProject}>{saving?"Menyimpan...":"Simpan proyek"}</button><button type="button" className="music-video-generate" onClick={makePrompt}>Susun prompt video</button></div>
+          <div className="music-video-actions"><button type="button" className="music-video-save" disabled={saving} onClick={saveProject}>{saving?"Menyimpan...":"Simpan proyek"}</button><button type="button" className="music-video-generate" onClick={makePrompt}>Buat prompt per adegan</button></div>
         </div>
         <div className="music-video-card music-video-output-card">
           <div className="music-video-card-title"><div><span>PROMPT VIDEO AI</span><h2>Prompt siap digunakan</h2></div><span className="music-video-ai-tag">FLOW / AI VIDEO</span></div>
-          <p className="music-video-intro">Prompt ini bisa disalin ke Flow atau aplikasi video AI lain. GETARAN menyiapkan prompt dan menyimpan proyek; proses render dilakukan di aplikasi video AI.</p>
-          <textarea className="song-field music-video-prompt" value={form.video_prompt} onChange={e=>change("video_prompt",e.target.value)} placeholder="Klik Susun prompt video setelah mengisi judul, lagu, dan konsep visual..."/>
-          <button type="button" className="music-video-copy" onClick={copyPrompt}>Salin prompt video</button>
+          <p className="music-video-intro">Setiap adegan menghasilkan satu prompt terpisah untuk klip Flow. Flow membuat klip pendek, bukan video musik penuh. Lampirkan MP3 secara manual bila ingin memakai audio sebagai referensi; sinkronisasi akhir dilakukan saat editing.</p>
+          <button type="button" className="music-video-copy" onClick={copyPrompt}>Salin semua prompt</button>
+          {scenePrompts.length>0 ? <div className="music-video-project-list">{scenePrompts.map(scene=><article className="music-video-project" key={scene.id}>
+            <div className="music-video-project-open"><strong>Adegan {scene.id} · {scene.name}</strong><span>{scene.lyrics}</span></div>
+            <textarea className="song-field music-video-prompt" readOnly value={scene.prompt}/>
+            <button type="button" className="music-video-copy" onClick={()=>copyScenePrompt(scene)}>Salin prompt adegan {scene.id}</button>
+          </article>)}</div> : <textarea className="song-field music-video-prompt" value={form.video_prompt} onChange={e=>change("video_prompt",e.target.value)} placeholder="Masukkan lirik dan konsep, lalu klik Susun prompt per adegan..."/>}
         </div>
       </div>
       <aside className="music-video-library">
