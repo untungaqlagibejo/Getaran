@@ -834,7 +834,6 @@ function KataBijakStudio({ userId }) {
     setError(""); setMessage(""); setRenderedUrl(""); setProgress(0);
     if (!title.trim()) { setError("Masukkan judul kata bijak."); return; }
     if (!quote.trim()) { setError("Masukkan isi kata bijak yang akan dibacakan."); return; }
-    if (!backgroundId) { setError("Pilih atau unggah video latar terlebih dahulu."); return; }
     if (narrationVoice === "laras-cloned" && !voiceSample?.path) { setError("Sampel suara kloning belum tersedia. Periksa sampel tersimpan terlebih dahulu."); return; }
     setSaving(true);
     try {
@@ -941,12 +940,12 @@ function KataBijakStudio({ userId }) {
           </select>
           <small>{narrationVoice === "laras-cloned" ? "Narasi menggunakan suara kloning dari sampel privat kamu." : "Suara kloning menggunakan sampel privat dan hanya berlaku untuk Kata Bijak."}</small>
         </label>
-        <div className="studio-section-title"><span>04 / VIDEO LATAR</span><strong>Video kamu sendiri</strong></div>
+        <div className="studio-section-title"><span>04 / VIDEO LATAR (OPSIONAL)</span><strong>Video atau background polos</strong></div>
         <label className="studio-label">Pilih video latar
           <select value={backgroundId} onChange={e=>setBackgroundId(e.target.value)}>
-            <option value="">Pilih video latar...</option>{assets.background.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+            <option value="">Tanpa video latar — polos hitam</option>{assets.background.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-          <small>{assets.background.length} video tersedia. Gunakan klip 7–10 detik; sistem mengulangnya sampai narasi selesai.</small>
+          <small>{assets.background.length} video tersedia. Jika tidak memilih video, sistem memakai background hitam polos. Klip video latar berdurasi 7–15 detik akan diulang sampai narasi selesai.</small>
         </label>
         <label className="upload-button kata-upload-button">＋ {uploading ? "Mengunggah..." : "Upload Video Latar"}
           <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" disabled={uploading} onChange={uploadBackground} />
@@ -1249,10 +1248,6 @@ function KataBijakBerkas({ userId }) {
     }
   }
   async function createOneVideo(project) {
-    if (!project.background_asset_id) {
-      setError("Video Latar wajib diunggah untuk berkas ini sebelum membuat video.");
-      return;
-    }
     if (activeRenderLock.current || activeRenderId) {
       setError("Satu video sedang diproses. Tunggu sampai selesai sebelum membuat video berikutnya.");
       return;
@@ -1469,7 +1464,7 @@ function KataBijakBerkas({ userId }) {
         <label className="studio-label berkas-quote-field">Kata Bijak
           <textarea value={quote} onChange={event => setQuote(event.target.value)} rows={4} maxLength={5000} placeholder="Ketik atau tempel kata bijak di sini..." required />
         </label>
-        <label className="studio-label">Video Latar · Upload video
+        <label className="studio-label">Video Latar · Opsional, upload video
           <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file){setBackgroundFile(file);setBackgroundId("");} }} />
           <small>{backgroundFile?.name || (backgroundId ? assetName("background",backgroundId) : "Klik untuk upload video MP4 / WEBM / MOV · Maksimal 500 MB")}</small>
         </label>
@@ -1508,7 +1503,7 @@ function KataBijakBerkas({ userId }) {
           <td data-label="Musik Latar"><div className="berkas-row-upload-cell"><span className="berkas-row-asset-name">{assetName("music", project.music_asset_id)}</span><label style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,padding:"7px 10px",border:"1px solid var(--line, #ddd)",borderRadius:8,cursor:uploadingRowAsset===project.id+":music"?"wait":"pointer",fontSize:12,whiteSpace:"nowrap",opacity:uploadingRowAsset===project.id+":music"?0.55:1}}>{uploadingRowAsset===project.id+":music"?"Mengunggah…":"＋ Upload"}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" disabled={Boolean(uploadingRowAsset)} onChange={event=>uploadAssetForRow(project,"music",event)} style={{display:"none"}} /></label></div></td>
           <td data-label="Buat"><div className="berkas-row-actions"><div className="berkas-row-menu-wrap"><button className="video-result-menu-trigger" type="button" aria-label="Menu berkas" onClick={()=>setOpenRowMenu(openRowMenu===project.id?"":project.id)}>⋮</button>{openRowMenu===project.id && <div className="video-result-menu"><button type="button" onClick={()=>{setEditingId(project.id);setActivePlaylist(project.category || "KATA BIJAK KEHIDUPAN");setTitle(project.title||"");setQuote(project.quote_text||"");setBackgroundId(project.background_asset_id||"");setMusicId(project.music_asset_id||"");setMusicFile(null);setBackgroundFile(null);setOpenRowMenu("");window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button><button type="button" className="danger" onClick={async()=>{if(!window.confirm("Hapus berkas ini?"))return;const {error:e}=await supabase.from("gv_video_projects").delete().eq("id",project.id).eq("user_id",userId);if(e)setError("Gagal menghapus: "+e.message);else setDrafts(current=>current.filter(item=>item.id!==project.id));setOpenRowMenu("");}}>Hapus</button></div>}</div><button className="berkas-create-button" type="button"
             onClick={() => createOneVideo(project)}
-            disabled={Boolean(activeRenderId) || !voiceReady || !project.background_asset_id || renderStates[project.id] === "Selesai"}>
+            disabled={Boolean(activeRenderId) || !voiceReady || renderStates[project.id] === "Selesai"}>
             {renderStates[project.id] === "Selesai" ? "✓ Selesai" : activeRenderId === project.id ? "Memproses..." : renderStates[project.id]?.startsWith("Gagal") ? "↻ Coba lagi" : "▶ Buat"}
           </button></div></td>
         </tr>)}<tr className="berkas-empty-row"><td>{drafts.filter(item => item.category === activePlaylist).length+1}</td><td colSpan="5"><span>＋ Baris kosong — isi materi baru pada formulir di atas</span></td></tr></tbody>
