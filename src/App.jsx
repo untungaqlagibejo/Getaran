@@ -934,7 +934,7 @@ function KataBijakStudio({ userId }) {
       <form className="studio-form" onSubmit={createKataBijak}>
         <div className="studio-section-title"><span>01 / TULISAN</span><strong>Siapkan kata bijak</strong></div>
         <label className="studio-label">Judul<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} placeholder="Opsional — kosongkan untuk judul otomatis" /></label>
-        <label className="studio-label">Isi kata bijak<textarea value={quote} onChange={e=>setQuote(e.target.value)} rows={6} maxLength={3000} placeholder="Tuliskan kalimat yang akan dibacakan..." required /></label>
+        <label className="studio-label">Isi kata bijak<textarea value={quote} onChange={e=>setQuote(e.target.value)} rows={6} maxLength={10000} placeholder="Tuliskan kalimat yang akan dibacakan..." required /></label>
         <div className="studio-category-hint">Playlist otomatis: <strong>{category}</strong></div>
         <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Pilih rasio layar</strong></div>
         <div className="ratio-options">
@@ -1510,7 +1510,7 @@ function KataBijakBerkas({ userId }) {
           <input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} placeholder="Masukkan judul... (opsional)" />
         </label>
         <label className="studio-label berkas-quote-field">Kata Bijak
-          <textarea value={quote} onChange={event => setQuote(event.target.value)} rows={4} maxLength={5000} placeholder="Ketik atau tempel kata bijak di sini..." required />
+          <textarea value={quote} onChange={event => setQuote(event.target.value)} rows={4} maxLength={10000} placeholder="Ketik atau tempel kata bijak di sini..." required />
         </label>
         <label className="studio-label">Video Latar · Opsional, upload video
           <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file){setBackgroundFile(file);setBackgroundId("");} }} />
