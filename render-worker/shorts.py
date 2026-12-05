@@ -484,7 +484,7 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
             })
             print(
                 f"[SHORTS] {index}/7 ready: {clip['start']:.1f}-{clip['end']:.1f}s "
-                f"({clip_duration:.1f}s), crop_x={crop_x}",
+                f"({clip_duration:.1f}s), crop_x={crop_points[0][1]:.1f}->{crop_points[-1][1]:.1f}",
                 flush=True,
             )
 
