@@ -45,11 +45,13 @@ function classifyCategory(text) {
 }
 
 const navigation = [
-  { label: "Dashboard", icon: "⌂" },
-  { label: "Produksi Lagu", icon: "♫" },
-  { label: "Koleksi Lagu", icon: "▤" },
-  { label: "Thumbnail", icon: "▧" },
-  { label: "Publikasi YouTube", icon: "↗" },
+  { label: "Ringkasan", icon: "⌂" },
+  { label: "Produksi Musik", icon: "▣" },
+  { label: "Produksi Kata", icon: "✦" },
+  { label: "Buat Berkas", icon: "▤" },
+  { label: "Video 16:9", icon: "▰" },
+  { label: "Publikasi", icon: "↗" },
+  { label: "Pengaturan", icon: "⚙" },
 ];
 
 function LoginScreen() {
@@ -113,7 +115,7 @@ function MusicLibrary({ userId }) {
     let success = 0;
     for (const file of allowed) {
       const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "audio";
-      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
       const { error: storageError } = await supabase.storage.from("gv-music").upload(path, file, { contentType: file.type || "audio/mpeg", upsert: false });
       if (storageError) { setError("Gagal mengunggah " + file.name + ": " + storageError.message); continue; }
       const { error: insertError } = await supabase.from("gv_media_assets").insert({
@@ -227,7 +229,7 @@ function BackgroundLibrary({ userId }) {
     let failed = 0;
     for (const file of allowed) {
       const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "video";
-      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
       const { error: storageError } = await supabase.storage.from("gv-backgrounds").upload(path, file, {
         contentType: file.type || "video/mp4", upsert: false
       });
@@ -337,7 +339,7 @@ function ThumbnailLibrary({ userId }) {
     let success = 0, failed = 0;
     for (const file of allowed) {
       const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "thumbnail";
-      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
       const { error: storageError } = await supabase.storage.from("gv-thumbnails").upload(path, file, {
         contentType: file.type || "image/jpeg", upsert: false
       });
@@ -498,7 +500,7 @@ function VideoStudio({ userId, initialProject }) {
     if (file.size > config.max) { setError("Ukuran file " + config.label + " melebihi batas."); return; }
     setError(""); setMessage(""); setUploadingAsset(type);
     const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || type;
-    const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+    const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
     const { error: storageError } = await supabase.storage.from(config.bucket).upload(path, file, { contentType: file.type || undefined, upsert: false });
     if (storageError) { setError("Gagal mengunggah " + config.label + ": " + storageError.message); setUploadingAsset(""); return; }
     const { data, error: insertError } = await supabase.from("gv_media_assets").insert({
@@ -1015,6 +1017,562 @@ function KataBijakStudio({ userId }) {
 
 
 
+function parseBerkasCsv(text) {
+  const rows = [];
+  let row = [], cell = "", quoted = false;
+  const source = String(text || "").replace(/^\uFEFF/, "");
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (quoted) {
+      if (ch === '"' && source[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell.length === 0) quoted = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && source[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some(value => value.trim())) rows.push(row);
+  if (rows.length < 2) throw new Error("CSV belum berisi baris data.");
+  const headers = rows[0].map(value => value.trim().toLocaleLowerCase("id-ID").replace(/\s+/g, " "));
+  const titleIndex = headers.findIndex(value => ["judul", "title"].includes(value));
+  const quoteIndex = headers.findIndex(value => ["kata bijak", "kata_bijak", "quote", "quote_text"].includes(value));
+  if (quoteIndex < 0) throw new Error('Kolom "Kata Bijak" tidak ditemukan. Gunakan header Judul,Kata Bijak.');
+  return rows.slice(1).map((values, index) => ({
+    line: index + 2,
+    title: titleIndex < 0 ? "" : (values[titleIndex] || "").trim().slice(0, 160),
+    quote: (values[quoteIndex] || "").trim().slice(0, 5000)
+  }));
+}
+function KataBijakBerkas({ userId }) {
+  const playlists = ["REALITA KEHIDUPAN", "CINTA DAN LUKA", "MOTIVASI DAN PERJUANGAN", "KATA BIJAK KEHIDUPAN"];
+  const [activePlaylist, setActivePlaylist] = useState("REALITA KEHIDUPAN");
+  const [assets, setAssets] = useState({ background: [], music: [] });
+  const [drafts, setDrafts] = useState([]);
+  const [title, setTitle] = useState("");
+  const [quote, setQuote] = useState("");
+  const [ratio, setRatio] = useState("9:16");
+  const [narrationVoice, setNarrationVoice] = useState("id-ID-GadisNeural");
+  const [voiceAvailability, setVoiceAvailability] = useState({ female: false, male: false });
+  const [musicFile, setMusicFile] = useState(null);
+  const [backgroundFile, setBackgroundFile] = useState(null);
+  const [editingId, setEditingId] = useState("");
+  const [openRowMenu, setOpenRowMenu] = useState("");
+  const [backgroundId, setBackgroundId] = useState("");
+  const [musicId, setMusicId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [activeRenderId, setActiveRenderId] = useState("");
+  const activeRenderLock = useRef(false);
+  const [renderStates, setRenderStates] = useState({});
+  const [uploadingRowAsset, setUploadingRowAsset] = useState("");
+  const [voiceReady, setVoiceReady] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [importRows, setImportRows] = useState([]);
+  const [importing, setImporting] = useState(false);
+  const [importFileName, setImportFileName] = useState("");
+
+  async function loadData() {
+    setLoading(true);
+    setError("");
+    const [assetResult, draftResult, voiceResult] = await Promise.all([
+      supabase.from("gv_media_assets")
+        .select("id,name,asset_type,storage_path")
+        .eq("user_id", userId)
+        .in("asset_type", ["background", "music"])
+        .order("created_at", { ascending: false }),
+      supabase.from("gv_video_projects")
+        .select("id,title,quote_text,category,background_asset_id,music_asset_id,created_at,project_settings")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: true }),
+      supabase.storage.from("gv-voice-samples").list(userId, {
+        limit: 100,
+        sortBy: { column: "created_at", order: "desc" }
+      })
+    ]);
+    if (assetResult.error) setError("Gagal memuat koleksi aset: " + assetResult.error.message);
+    else {
+      const rows = assetResult.data || [];
+      setAssets({
+        background: rows.filter(item => item.asset_type === "background"),
+        music: rows.filter(item => item.asset_type === "music")
+      });
+    }
+    if (draftResult.error) setError("Gagal memuat daftar berkas: " + draftResult.error.message);
+    else {
+      const loadedDrafts = (draftResult.data || []).filter(project => {
+        let settings = project.project_settings || {};
+        if (typeof settings === "string") { try { settings = JSON.parse(settings); } catch { settings = {}; } }
+        return settings.workflow_type === "kata_bijak" && settings.is_draft !== false;
+      });
+      setDrafts(loadedDrafts);
+      const playlistOrder = ["CINTA DAN LUKA", "MOTIVASI DAN PERJUANGAN", "REALITA KEHIDUPAN", "KATA BIJAK KEHIDUPAN"];
+      if (loadedDrafts.length && !loadedDrafts.some(project => project.category === activePlaylist)) {
+        const firstPopulated = playlistOrder.find(name => loadedDrafts.some(project => project.category === name));
+        if (firstPopulated) setActivePlaylist(firstPopulated);
+      }
+    }
+    if (voiceResult.error) setError("Gagal memeriksa sampel suara narasi: " + voiceResult.error.message);
+    else {
+      const samples = (voiceResult.data || []).filter(item => item?.name && /\.(mp3|wav)$/i.test(item.name));
+      const male = samples.some(item => /(^male-|\-pa2\.(mp3|wav)$)/i.test(item.name));
+      const female = samples.some(item => !/(^male-|\-pa2\.(mp3|wav)$)/i.test(item.name));
+      setVoiceAvailability({ female, male });
+      setVoiceReady(samples.length > 0);
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => { loadData(); }, [userId]);
+
+  async function addDraft(event) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    if (!quote.trim()) { setError("Kata Bijak wajib diisi."); return; }
+    setSaving(true);
+    try {
+      const category = activePlaylist;
+      let selectedBackgroundId = backgroundId || null;
+      if (backgroundFile) {
+        if (!(backgroundFile.type.startsWith("video/") || /\\.(mp4|webm|mov|m4v)$/i.test(backgroundFile.name))) throw new Error("Pilih video MP4, WEBM, MOV, atau M4V.");
+        if (backgroundFile.size > 500 * 1024 * 1024) throw new Error("Ukuran video latar maksimal 500 MB.");
+        const safeName = backgroundFile.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "video";
+        const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+        const { error: uploadError } = await supabase.storage.from("gv-backgrounds").upload(path, backgroundFile, { contentType: backgroundFile.type || "video/mp4", upsert: false });
+        if (uploadError) throw uploadError;
+        const { data: asset, error: assetError } = await supabase.from("gv_media_assets").insert({ user_id:userId, asset_type:"background", name:backgroundFile.name, storage_path:path, mime_type:backgroundFile.type || null, size_bytes:backgroundFile.size, metadata:{original_name:backgroundFile.name} }).select("id,name,asset_type,storage_path").single();
+        if (assetError) { await supabase.storage.from("gv-backgrounds").remove([path]); throw assetError; }
+        selectedBackgroundId = asset.id;
+        setAssets(current => ({ ...current, background: [asset, ...current.background] }));
+      }
+      let selectedMusicId = musicId || null;
+      if (musicFile) {
+        const safeName = musicFile.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-") || "musik.mp3";
+        const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+        const { error: uploadError } = await supabase.storage.from("gv-music").upload(path, musicFile, { contentType: musicFile.type || "audio/mpeg", upsert: false });
+        if (uploadError) throw uploadError;
+        const { data: asset, error: assetError } = await supabase.from("gv_media_assets").insert({ user_id:userId, asset_type:"music", name:musicFile.name, storage_path:path, mime_type:musicFile.type || null, size_bytes:musicFile.size, metadata:{original_name:musicFile.name} }).select("id").single();
+        if (assetError) { await supabase.storage.from("gv-music").remove([path]); throw assetError; }
+        selectedMusicId = asset.id;
+      }
+      const values = {
+        user_id: userId,
+        title: title.trim(),
+        quote_text: quote.trim(),
+        category,
+        aspect_ratio: ratio,
+        typing_speed_ms: 55,
+        text_size: 64,
+        text_color: "gold",
+        text_position: "lower",
+        music_asset_id: selectedMusicId,
+        background_asset_id: selectedBackgroundId,
+        thumbnail_asset_id: null,
+        project_settings: {
+          editor_version: 1,
+          canvas_ratio: ratio,
+          workflow_type: "kata_bijak",
+          is_draft: true,
+          narration_voice: narrationVoice,
+          narration_style: "calm_authoritative",
+          karaoke_mode: "word"
+        },
+        status: "queued"
+      };
+      const wasEditing = Boolean(editingId);
+      const { data, error: insertError } = editingId
+        ? await supabase.from("gv_video_projects").update({ title:values.title, quote_text:values.quote_text, category:values.category, aspect_ratio:values.aspect_ratio, music_asset_id:values.music_asset_id, background_asset_id:values.background_asset_id, project_settings:values.project_settings }).eq("id",editingId).eq("user_id",userId).select("id,title,quote_text,category,aspect_ratio,background_asset_id,music_asset_id,created_at,project_settings").single()
+        : await supabase.from("gv_video_projects").insert(values).select("id,title,quote_text,category,aspect_ratio,background_asset_id,music_asset_id,created_at,project_settings").single();
+      if (insertError) throw insertError;
+      setDrafts(current => editingId ? current.map(item => item.id === editingId ? data : item) : [...current, data]);
+      setEditingId("");
+      setTitle("");
+      setQuote("");
+      setRatio("9:16");
+      setMusicFile(null);
+      setBackgroundFile(null);
+      setBackgroundId("");
+      setMusicId("");
+      setMessage(wasEditing ? "Berkas berhasil diperbarui." : "Berkas berhasil disimpan. Baris kosong berikutnya siap diisi.");
+    } catch (saveError) {
+      setError(saveError?.message || "Gagal menyimpan berkas.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+
+  function exportDraftsCsv() {
+    const quoteCell = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const playlistDrafts = drafts.filter(item => item.category === activePlaylist);
+    const lines = [["Judul", "Kata Bijak"], ...playlistDrafts.map(item => [item.title || "", item.quote_text || ""])]
+      .map(row => row.map(quoteCell).join(","));
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "getaran-berkas-kata-bijak.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setMessage(playlistDrafts.length + " berkas playlist " + activePlaylist + " berhasil diekspor ke CSV.");
+    setError("");
+  }
+
+  async function previewImportCsv(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError(""); setMessage(""); setImportRows([]); setImportFileName("");
+    if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") {
+      setError("Pilih file CSV."); return;
+    }
+    if (file.size > 10 * 1024 * 1024) { setError("Ukuran CSV maksimal 10 MB."); return; }
+    try {
+      const parsed = parseBerkasCsv(await file.text());
+      const valid = parsed.filter(row => row.quote);
+      const skipped = parsed.length - valid.length;
+      if (!valid.length) throw new Error("Tidak ada baris dengan Kata Bijak yang terisi.");
+      setImportRows(valid);
+      setImportFileName(file.name);
+      setMessage("CSV terbaca: " + valid.length + " baris siap ditambahkan" + (skipped ? ", " + skipped + " baris kosong akan dilewati." : "."));
+    } catch (parseError) {
+      setError(parseError?.message || "Gagal membaca CSV.");
+    }
+  }
+
+  async function importDraftsCsv() {
+    if (!importRows.length || importing) return;
+    setImporting(true); setError(""); setMessage("");
+    try {
+      const values = importRows.map(row => ({
+        user_id: userId,
+        title: row.title,
+        quote_text: row.quote,
+        category: activePlaylist,
+        aspect_ratio: "9:16",
+        typing_speed_ms: 55,
+        text_size: 64,
+        text_color: "gold",
+        text_position: "lower",
+        music_asset_id: null,
+        background_asset_id: null,
+        thumbnail_asset_id: null,
+        project_settings: {
+          editor_version: 1, canvas_ratio: "9:16", workflow_type: "kata_bijak",
+          is_draft: true, narration_voice: narrationVoice,
+          narration_style: "calm_authoritative", karaoke_mode: "word"
+        },
+        status: "queued"
+      }));
+      const { data, error: insertError } = await supabase.from("gv_video_projects")
+        .insert(values)
+        .select("id,title,quote_text,category,background_asset_id,music_asset_id,created_at,project_settings");
+      if (insertError) throw insertError;
+      setDrafts(current => [...current, ...(data || [])]);
+      setMessage((data || []).length + " berkas baru berhasil diimpor. Berkas lama tetap tidak berubah.");
+      setImportRows([]);
+      setImportFileName("");
+    } catch (importError) {
+      setError("Impor CSV gagal: " + (importError?.message || "Silakan coba lagi."));
+    } finally {
+      setImporting(false);
+    }
+  }
+  async function createOneVideo(project) {
+    if (activeRenderLock.current || activeRenderId) {
+      setError("Satu video sedang diproses. Tunggu sampai selesai sebelum membuat video berikutnya.");
+      return;
+    }
+    const chosenVoice = project.project_settings?.narration_voice || "id-ID-GadisNeural";
+    if (chosenVoice === "laras-female-cloned" && !voiceAvailability.female) {
+      setError("Sampel kloning perempuan belum tersedia. Edit berkas dan pilih suara bawaan atau unggah sampel perempuan.");
+      return;
+    }
+    if (chosenVoice === "laras-male-cloned" && !voiceAvailability.male) {
+      setError("Sampel kloning laki-laki belum tersedia. Edit berkas dan pilih suara bawaan atau unggah sampel laki-laki.");
+      return;
+    }
+    if (chosenVoice === "laras-cloned" && !voiceReady) {
+      setError("Sampel suara kloning belum tersedia. Edit berkas dan pilih suara bawaan atau unggah sampel kloning.");
+      return;
+    }
+    activeRenderLock.current = true;
+    setError("");
+    setMessage("");
+    setRenderStates(current => ({ ...current, [project.id]: "Menyiapkan..." }));
+    setActiveRenderId(project.id);
+    let createdJobId = "";
+    try {
+      const settings = {
+        ...(project.project_settings || {}),
+        workflow_type: "kata_bijak",
+        is_draft: false,
+        canvas_ratio: project.aspect_ratio || "9:16",
+        narration_voice: chosenVoice,
+        narration_style: "calm_authoritative",
+        karaoke_mode: "word"
+      };
+      const { error: projectError } = await supabase.from("gv_video_projects")
+        .update({
+          aspect_ratio: project.aspect_ratio || "9:16",
+          project_settings: settings,
+          status: "queued",
+          render_error: null,
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", project.id)
+        .eq("user_id", userId);
+      if (projectError) throw projectError;
+
+      const { data: job, error: jobError } = await supabase.from("gv_render_jobs")
+        .insert({ project_id: project.id, user_id: userId, status: "queued", progress: 0 })
+        .select("id")
+        .single();
+      if (jobError) throw jobError;
+      createdJobId = job.id;
+
+      const { error: dispatchError } = await supabase.functions.invoke("dispatch-render", {
+        body: { project_id: project.id, job_id: job.id }
+      });
+      if (dispatchError) throw dispatchError;
+
+      setRenderStates(current => ({ ...current, [project.id]: "Sedang dibuat" }));
+      setMessage("Video untuk berkas nomor ini mulai diproses. Berkas lain tidak ikut dibuat.");
+    } catch (renderError) {
+      if (createdJobId) {
+        await supabase.from("gv_render_jobs")
+          .update({ status: "failed", error_message: renderError?.message || "Dispatch gagal." })
+          .eq("id", createdJobId).eq("user_id", userId);
+      }
+      await supabase.from("gv_video_projects")
+        .update({
+          project_settings: { ...(project.project_settings || {}), workflow_type: "kata_bijak", is_draft: true, canvas_ratio: project.aspect_ratio || "9:16", narration_voice: chosenVoice },
+          status: "queued"
+        })
+        .eq("id", project.id)
+        .eq("user_id", userId);
+      setError(renderError?.message || "Gagal memulai render video.");
+      setRenderStates(current => ({ ...current, [project.id]: "Gagal — coba lagi" }));
+      setActiveRenderId("");
+      activeRenderLock.current = false;
+    }
+  }
+
+  useEffect(() => {
+    if (!activeRenderId) return undefined;
+    let active = true;
+    const poll = async () => {
+      const { data: job, error: jobError } = await supabase.from("gv_render_jobs")
+        .select("status,progress,error_message")
+        .eq("project_id", activeRenderId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!active) return;
+      if (jobError) {
+        setError("Gagal memeriksa proses render: " + jobError.message);
+        return;
+      }
+      if (job) setRenderStates(current => ({
+        ...current,
+        [activeRenderId]: job.status === "completed" ? "Selesai" :
+          job.status === "failed" ? "Gagal — " + (job.error_message || "periksa Hasil Kata Bijak") :
+          "Sedang dibuat · " + Number(job.progress || 0) + "%"
+      }));
+      if (job?.status === "completed") {
+        setRenderStates(current => ({ ...current, [activeRenderId]: "Selesai" }));
+        setMessage("Selesai! Video sudah tersimpan di menu Hasil Kata Bijak.");
+        setActiveRenderId("");
+        activeRenderLock.current = false;
+      } else if (job?.status === "failed") {
+        await supabase.from("gv_video_projects")
+          .update({ project_settings: { ...(drafts.find(item => item.id === activeRenderId)?.project_settings || {}), workflow_type: "kata_bijak", is_draft: true, canvas_ratio: drafts.find(item => item.id === activeRenderId)?.aspect_ratio || "9:16", narration_style: "calm_authoritative", karaoke_mode: "word" }, status: "queued" })
+          .eq("id", activeRenderId).eq("user_id", userId);
+        setRenderStates(current => ({ ...current, [activeRenderId]: "Gagal — coba lagi" }));
+        setError(job.error_message || "Render gagal. Berkas dapat dicoba kembali.");
+        setActiveRenderId("");
+        activeRenderLock.current = false;
+        await loadData();
+      }
+    };
+    poll();
+    const timer = window.setInterval(poll, 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [activeRenderId, userId]);
+
+  const assetName = (kind, id) => assets[kind].find(item => item.id === id)?.name || "—";
+
+  async function uploadAssetForRow(project, kind, event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const isBackground = kind === "background";
+    const valid = isBackground
+      ? (file.type.startsWith("video/") || /\\.(mp4|webm|mov|m4v)$/i.test(file.name))
+      : (file.type.startsWith("audio/") || /\\.(mp3|wav|m4a|aac|ogg)$/i.test(file.name));
+    if (!valid) {
+      setError(isBackground ? "Pilih video MP4, WEBM, MOV, atau M4V." : "Pilih audio MP3, WAV, M4A, AAC, atau OGG.");
+      return;
+    }
+    if (isBackground && file.size > 500 * 1024 * 1024) {
+      setError("Ukuran video latar maksimal 500 MB.");
+      return;
+    }
+    const field = isBackground ? "background_asset_id" : "music_asset_id";
+    const bucket = isBackground ? "gv-backgrounds" : "gv-music";
+    const key = project.id + ":" + kind;
+    setError("");
+    setMessage("");
+    setUploadingRowAsset(key);
+    let path = "";
+    let assetId = "";
+    try {
+      const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || (isBackground ? "video" : "musik");
+      path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const { error: uploadError } = await supabase.storage.from(bucket).upload(path, file, {
+        contentType: file.type || (isBackground ? "video/mp4" : "audio/mpeg"),
+        upsert: false
+      });
+      if (uploadError) throw uploadError;
+      const { data: asset, error: assetError } = await supabase.from("gv_media_assets").insert({
+        user_id: userId,
+        asset_type: kind,
+        name: file.name,
+        storage_path: path,
+        mime_type: file.type || null,
+        size_bytes: file.size,
+        metadata: { original_name: file.name }
+      }).select("id,name,asset_type,storage_path").single();
+      if (assetError) throw assetError;
+      assetId = asset.id;
+      const { error: projectError } = await supabase.from("gv_video_projects")
+        .update({ [field]: assetId })
+        .eq("id", project.id)
+        .eq("user_id", userId);
+      if (projectError) throw projectError;
+      setAssets(current => ({ ...current, [kind]: [asset, ...current[kind]] }));
+      setDrafts(current => current.map(item => item.id === project.id ? { ...item, [field]: assetId } : item));
+      setMessage((isBackground ? "Video latar" : "Musik latar") + " berhasil diunggah untuk berkas nomor " + (drafts.findIndex(item => item.id === project.id) + 1) + ".");
+    } catch (uploadError) {
+      if (assetId) await supabase.from("gv_media_assets").delete().eq("id", assetId).eq("user_id", userId);
+      if (path) await supabase.storage.from(bucket).remove([path]);
+      setError(uploadError?.message || "Gagal mengunggah aset.");
+    } finally {
+      setUploadingRowAsset("");
+    }
+  }
+
+  return <section className="content music-content kata-bijak-content berkas-content">
+    <div className="music-heading">
+      <div><div className="eyebrow">PERSIAPAN PRODUKSI</div><h1>Buat <em>Berkas.</em></h1>
+        <p>Simpan materi terlebih dahulu, lalu buat video satu per satu.</p></div>
+    </div>
+    <div className="berkas-playlist-tabs" style={{display:"flex",flexWrap:"wrap",gap:8,margin:"18px 0 12px"}}>
+      {playlists.map(name => {
+        const count = drafts.filter(item => item.category === name).length;
+        const active = activePlaylist === name;
+        return <button key={name} type="button" onClick={() => {setActivePlaylist(name);setImportRows([]);setImportFileName("");setError("");setMessage("");}} aria-pressed={active} style={{padding:"10px 14px",borderRadius:10,border:active?"1px solid var(--accent, #b58a45)":"1px solid var(--line, #ddd)",background:active?"var(--surface-2, rgba(181,138,69,.14))":"transparent",color:"inherit",fontWeight:active?700:500,cursor:"pointer"}}>
+          <strong>{name} ({count})</strong>
+        </button>;
+      })}
+    </div>
+    <div className="berkas-csv-tools" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:10,margin:"18px 0",padding:16,border:"1px solid var(--line, #ddd)",borderRadius:12}}>
+      <div style={{flex:"1 1 220px"}}><strong>Kelola berkas dengan CSV</strong><div style={{fontSize:12,opacity:.72,marginTop:4}}>Ekspor untuk cadangan atau impor baris baru tanpa menimpa berkas lama.</div></div>
+      <button className="preview-button" type="button" onClick={exportDraftsCsv} disabled={!drafts.some(item => item.category === activePlaylist)}>↓ Ekspor CSV ({drafts.filter(item => item.category === activePlaylist).length})</button>
+      <label className="upload-button" style={{cursor:"pointer"}}>↑ Pilih CSV
+        <input type="file" accept=".csv,text/csv" onChange={previewImportCsv} style={{display:"none"}} />
+      </label>
+    </div>
+    {importRows.length > 0 && <div className="music-message" style={{marginBottom:16}}>
+      <strong>{importFileName}</strong><div>{importRows.length} baris valid siap ditambahkan. Baris tanpa Kata Bijak dilewati.</div>
+      <div style={{maxHeight:180,overflow:"auto",marginTop:8,fontSize:12}}>
+        {importRows.slice(0,8).map((row,index)=><div key={row.line} style={{padding:"5px 0",borderTop:"1px solid var(--line, #ddd)"}}>{index+1}. {row.title || "(Tanpa judul)"} — {row.quote.slice(0,120)}{row.quote.length>120?"…":""}</div>)}
+        {importRows.length>8 && <div>…dan {importRows.length-8} baris lainnya.</div>}
+      </div>
+      <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
+        <button className="studio-render-button" type="button" onClick={importDraftsCsv} disabled={importing}>{importing?"Mengimpor...":"＋ Tambahkan "+importRows.length+" Berkas Baru"}</button>
+        <button className="preview-button" type="button" onClick={()=>{setImportRows([]);setImportFileName("");}}>Batal</button>
+      </div>
+      <small>Impor selalu membuat baris baru; tidak mengubah atau menghapus berkas yang sudah tersimpan.</small>
+    </div>}
+    <form className="berkas-create-form" onSubmit={addDraft}>
+      <div className="studio-section-title"><span>PLAYLIST TUJUAN</span><strong>{activePlaylist}</strong><small>Berkas baru akan disimpan ke playlist ini.</small></div>
+      <div className="berkas-form-grid">
+        <label className="studio-label">Judul
+          <input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} placeholder="Masukkan judul... (opsional)" />
+        </label>
+        <label className="studio-label berkas-quote-field">Kata Bijak
+          <textarea value={quote} onChange={event => setQuote(event.target.value)} rows={4} maxLength={10000} placeholder="Ketik atau tempel kata bijak di sini..." required />
+        </label>
+        <label className="studio-label">Video Latar · Opsional, upload video
+          <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file){setBackgroundFile(file);setBackgroundId("");} }} />
+          <small>{backgroundFile?.name || (backgroundId ? assetName("background",backgroundId) : "Klik untuk upload video MP4 / WEBM / MOV · Maksimal 500 MB")}</small>
+        </label>
+        <label className="studio-label">Musik Latar · Upload audio (opsional)
+          <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file){setMusicFile(file);setMusicId("");} }} />
+          <small>{musicFile?.name || (musicId ? assetName("music",musicId) : "Klik untuk upload MP3 / WAV / M4A")}</small>
+        </label>
+      </div>
+      <div className="berkas-fixed-settings">
+        <label className="studio-label">Rasio layar
+          <select value={ratio} onChange={event => setRatio(event.target.value)}>
+            <option value="9:16">9:16 · Vertikal (Shorts)</option>
+            <option value="16:9">16:9 · Horizontal (YouTube)</option>
+          </select>
+        </label>
+        <label className="studio-label">Suara narasi
+          <select value={narrationVoice} onChange={event => setNarrationVoice(event.target.value)}>
+            <option value="id-ID-GadisNeural">Perempuan — tenang dan lembut (bawaan)</option>
+            <option value="id-ID-ArdiNeural">Laki-laki — tenang dan tegas (bawaan)</option>
+            <option value="laras-female-cloned" disabled={!voiceAvailability.female}>Kloning suara perempuan{voiceAvailability.female ? "" : " — sampel belum tersedia"}</option>
+            <option value="laras-male-cloned" disabled={!voiceAvailability.male}>Kloning suara laki-laki{voiceAvailability.male ? "" : " — sampel belum tersedia"}</option>
+          </select>
+          <small>{voiceAvailability.female || voiceAvailability.male ? "Sampel kloning tersedia sesuai pilihan." : "Belum ada sampel kloning. Suara bawaan tetap bisa digunakan."}</small>
+        </label>
+        <span>Musik latar <strong>Opsional</strong></span>
+      </div>
+      <button className="studio-render-button berkas-save-button" type="submit" disabled={saving || loading}>
+        {saving ? "Menyimpan berkas..." : editingId ? "SIMPAN PERUBAHAN" : "＋ SIMPAN"}
+      </button>
+      {editingId && <button className="preview-button" type="button" onClick={()=>{setEditingId("");setTitle("");setQuote("");setRatio("9:16");setNarrationVoice("id-ID-GadisNeural");setMusicFile(null);setBackgroundFile(null);setBackgroundId("");setMusicId("");}}>Batal Edit</button>}
+    </form>
+
+    {error && <div className="music-message error">{error}</div>}
+    {message && <div className="music-message success">{message}</div>}
+
+    <div className="berkas-list-heading">
+      <div><div className="eyebrow">DAFTAR MATERI</div><h2>Antrean berkas</h2></div>
+      <div style={{display:"flex",alignItems:"center",gap:12}}><span>{drafts.length} berkas tersimpan</span><button className="upload-button" type="button" onClick={loadData} disabled={loading}>{loading ? "Memuat..." : "↻ Muat Ulang"}</button></div>
+    </div>
+    {loading ? <div className="music-empty">Memuat berkas...</div> :
+      drafts.filter(item => item.category === activePlaylist).length === 0 ? <div className="music-empty"><div className="empty-note">▤</div><strong>Belum ada berkas di playlist ini</strong><p>Pilih playlist lain atau isi formulir di atas untuk menambahkan materi.</p></div> :
+      <div className="berkas-table-wrap"><table className="berkas-table">
+        <thead><tr><th>No</th><th>Judul</th><th>Kata Bijak</th><th>Video Latar</th><th>Musik Latar</th><th>Buat</th></tr></thead>
+        <tbody>{drafts.filter(item => item.category === activePlaylist).map((project, index) => <tr key={project.id}>
+          <td data-label="No">{index + 1}</td>
+          <td data-label="Judul"><strong>{project.title}</strong></td>
+          <td data-label="Kata Bijak"><span className="berkas-quote">{project.quote_text}</span></td>
+          <td data-label="Video Latar"><div className="berkas-row-upload-cell"><span className="berkas-row-asset-name">{assetName("background", project.background_asset_id)}</span><label style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,padding:"7px 10px",border:"1px solid var(--line, #ddd)",borderRadius:8,cursor:uploadingRowAsset===project.id+":background"?"wait":"pointer",fontSize:12,whiteSpace:"nowrap",opacity:uploadingRowAsset===project.id+":background"?0.55:1}}>{uploadingRowAsset===project.id+":background"?"Mengunggah…":"＋ Upload"}<input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" disabled={Boolean(uploadingRowAsset)} onChange={event=>uploadAssetForRow(project,"background",event)} style={{display:"none"}} /></label></div></td>
+          <td data-label="Musik Latar"><div className="berkas-row-upload-cell"><span className="berkas-row-asset-name">{assetName("music", project.music_asset_id)}</span><label style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,padding:"7px 10px",border:"1px solid var(--line, #ddd)",borderRadius:8,cursor:uploadingRowAsset===project.id+":music"?"wait":"pointer",fontSize:12,whiteSpace:"nowrap",opacity:uploadingRowAsset===project.id+":music"?0.55:1}}>{uploadingRowAsset===project.id+":music"?"Mengunggah…":"＋ Upload"}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" disabled={Boolean(uploadingRowAsset)} onChange={event=>uploadAssetForRow(project,"music",event)} style={{display:"none"}} /></label></div></td>
+          <td data-label="Buat"><div className="berkas-row-actions"><div className="berkas-row-menu-wrap"><button className="video-result-menu-trigger" type="button" aria-label="Menu berkas" onClick={()=>setOpenRowMenu(openRowMenu===project.id?"":project.id)}>⋮</button>{openRowMenu===project.id && <div className="video-result-menu"><button type="button" onClick={()=>{setEditingId(project.id);setActivePlaylist(project.category || "KATA BIJAK KEHIDUPAN");setTitle(project.title||"");setQuote(project.quote_text||"");setRatio(project.aspect_ratio || project.project_settings?.canvas_ratio || "9:16");setNarrationVoice(project.project_settings?.narration_voice || "id-ID-GadisNeural");setBackgroundId(project.background_asset_id||"");setMusicId(project.music_asset_id||"");setMusicFile(null);setBackgroundFile(null);setOpenRowMenu("");window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button><button type="button" className="danger" onClick={async()=>{if(!window.confirm("Hapus berkas ini?"))return;const {error:e}=await supabase.from("gv_video_projects").delete().eq("id",project.id).eq("user_id",userId);if(e)setError("Gagal menghapus: "+e.message);else setDrafts(current=>current.filter(item=>item.id!==project.id));setOpenRowMenu("");}}>Hapus</button></div>}</div><button className="berkas-create-button" type="button"
+            onClick={() => createOneVideo(project)}
+            disabled={Boolean(activeRenderId) || renderStates[project.id] === "Selesai"}>
+            {renderStates[project.id] === "Selesai" ? "✓ Selesai" : activeRenderId === project.id ? "Memproses..." : renderStates[project.id]?.startsWith("Gagal") ? "↻ Coba lagi" : "▶ Buat"}
+          </button></div></td>
+        </tr>)}<tr className="berkas-empty-row"><td>{drafts.filter(item => item.category === activePlaylist).length+1}</td><td colSpan="5"><span>＋ Baris kosong — isi materi baru pada formulir di atas</span></td></tr></tbody>
+      </table></div>}
+    <p className="studio-footnote">Setiap tombol Buat hanya memproses baris yang dipilih. Saat satu video sedang dibuat, tombol baris lainnya dikunci sampai proses selesai.</p>
+  </section>;
+}
+
+
 function VideoResults({ userId, onEdit, resultType = "studio" }) {
   // Kata Bijak 16:9 cards own their automatically generated Shorts folder.
   const isLandscapeResults = resultType === "landscape";
@@ -1513,680 +2071,12 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
   </section>;
 }
 
-
-const ACE_STEP_MODEL = "ACE-Step v1.5 XL";
-const aceModelConfig = { styleLimit: 512, lyricsLimit: 2000 };
-
-function SongProduction({ userId }) {
-  const blank = {
-    title:"", theme:"", mood:"Romantis", tempo:"Menengah",
-    arrangement:"Modern Indonesian dangdut koplo",
-    language:"Bahasa Indonesia", lyrics:"", music_prompt:"",
-    ace_model:ACE_STEP_MODEL,
-    advanced_settings:{
-      duration:"180", step_duration:"Auto", step_tempo:"Auto",
-      time_signature:"Auto", musical_key:"Auto", negative_styles:"", thinking:"Auto"
-    }
-  };
-  const [form,setForm]=useState(blank);
-  const [drafts,setDrafts]=useState([]);
-  const [loading,setLoading]=useState(true);
-  const [saving,setSaving]=useState(false);
-  const [editingId,setEditingId]=useState(null);
-  const [message,setMessage]=useState("");
-  const [error,setError]=useState("");
-  const [copyState,setCopyState]=useState("");
-  const [advancedOpen,setAdvancedOpen]=useState(false);
-  const [aiEnabled,setAiEnabled]=useState(false);
-  const [generating,setGenerating]=useState(false);
-
-  const modelConfig=aceModelConfig;
-  const isAceStep=true;
-  const isAceV1=false;
-
-  useEffect(()=>{
-    let active=true;
-    async function load(){
-      setLoading(true);setError("");
-      const {data,error:queryError}=await supabase.from("gv_song_drafts")
-        .select("id,title,theme,mood,tempo,arrangement,language,lyrics,music_prompt,status,ace_model,advanced_settings,created_at,updated_at")
-        .eq("user_id",userId).order("updated_at",{ascending:false});
-      if(!active)return;
-      if(queryError)setError("Gagal memuat draft lagu: "+queryError.message);
-      else setDrafts(data||[]);
-      setLoading(false);
-    }
-    load();
-    return ()=>{active=false;};
-  },[userId]);
-
-  function change(field,value){
-    setForm(current=>({...current,[field]:value}));
-    setMessage("");
-  }
-  function changeAdvanced(field,value){
-    setForm(current=>({...current,advanced_settings:{...current.advanced_settings,[field]:value}}));
-    setMessage("");
-  }
-  function generateTemplateLyrics(){
-    const title=form.title.trim();
-    const theme=form.theme.trim() || title;
-    const choose=items=>items[Math.floor(Math.random()*items.length)];
-    const opening=choose(["Di bawah langit malam yang membisu","Saat senja perlahan menghilang","Di antara sunyi dan bayang-bayang","Malam ini hatiku kembali bertanya"]);
-    const feeling=choose(["rindu yang tak pernah reda","janji yang masih kujaga","kenangan yang tinggal di dada","cinta yang tetap menyala"]);
-    const verseA=choose([
-      ["Pernah kita merangkai cerita","Menjaga mimpi berdua","Kini jalan tak lagi sama","Namun hatiku tetap percaya"],
-      ["Kau hadir membawa cahaya","Menghangatkan hari-hariku","Meski waktu mengubah cerita","Tak berubah rasa di hatiku"],
-      ["Langkah kita pernah seirama","Melewati suka dan duka","Walau kini terbentang jarak","Namamu tetap yang kujaga"]
-    ]);
-    const verseB=choose([
-      ["Bila malam datang menyapa","Doaku terbang mencari dirimu","Tak ada yang mampu menggantikan","Tempatmu di dalam kalbu"],
-      ["Kusimpan semua yang tersisa","Dalam ruang paling istimewa","Biar waktu terus berjalan","Rasa ini tak akan hilang"],
-      ["Andai kau dengar suara hati","Ada namamu di setiap sepi","Bukan sekadar cerita lalu","Kaulah harap yang kutuju"]
-    ]);
-    const chorus=choose([
-      [title,"Kan kujaga sampai akhir waktu","Walau badai datang menghadang","Cinta ini tak akan menyerah"],
-      [title,"Tetap terukir di dalam dada","Biar dunia berubah warna","Rasa ini takkan berbeda"],
-      [title,"Menjadi lagu di setiap doa","Ke mana pun langkah membawa","Hatiku tetap menuju cinta"]
-    ]);
-    const bridge=choose(["Jika esok memberi jawaban, kan kusambut dengan senyuman","Sebab semua yang kuperjuangkan berawal dari rasa yang bertahan","Bila takdir membuka jalan, kita bertemu dalam harapan"]);
-    const lyrics=[
-      "# "+title,"","[Intro]",opening+",",feeling+" menyapa jiwa.","","[Verse 1]",...verseA,"",
-      "[Pre-Chorus]","Meski tak mudah kujalani","Ada satu yang tetap pasti","",
-      "[Chorus]",...chorus,"",
-      "[Verse 2]",...verseB,"",
-      "[Chorus]",...chorus,"",
-      "[Bridge]",bridge,"",
-      "[Instrumental Koplo]","",
-      "[Final Chorus]",...chorus,"",
-      "[Outro]","Selama napas masih berlagu","Kan kujaga rasa untukmu",""
-    ].join("\n");
-    const parts=[
-      form.arrangement.trim() || "Modern Indonesian dangdut koplo",
-      form.mood.trim() ? form.mood+" mood" : "",
-      form.tempo.trim() ? form.tempo+" tempo" : "",
-      "Song theme: "+theme,
-      "Male Indonesian lead vocal, soft, deep, warm and romantic, expressive delivery, clear Indonesian diction",
-      "Warm keyboard melody, acoustic guitar, rounded bass, flowing dangdut koplo kendang and emotional string accents",
-      "Catchy melodic chorus, polished studio production"
-    ].filter(Boolean);
-    const style=parts.join(". ").replace(/\s+/g," ").slice(0,modelConfig.styleLimit);
-    setForm(current=>({...current,lyrics:lyrics.slice(0,modelConfig.lyricsLimit),music_prompt:style}));
-    setError("");
-    setMessage("Draf template lokal berhasil dibuat. Mode ini tidak menggunakan API dan tidak menimbulkan biaya OpenAI.");
-  }
-  async function generateLyrics(){
-    const title=form.title.trim();
-    if(!title){setError("Isi judul lagu terlebih dahulu.");return;}
-    if(!aiEnabled){generateTemplateLyrics();return;}
-    setGenerating(true);setError("");setMessage("");
-    try{
-      const {data,error:invokeError}=await supabase.functions.invoke("generate-song",{
-        body:{
-          title,
-          theme:form.theme.trim() || title,
-          mood:form.mood,
-          tempo:form.tempo,
-          arrangement:form.arrangement,
-          language:form.language
-        }
-      });
-      if(invokeError){
-        let detail=invokeError.message || "Permintaan ke GPT-6 Luna gagal.";
-        try{
-          const response=invokeError.context;
-          if(response && typeof response.clone==="function"){
-            const payload=await response.clone().json();
-            if(payload?.error)detail=String(payload.error);
-          }
-        }catch{}
-        throw new Error(detail);
-      }
-      if(!data?.lyrics || !data?.style)throw new Error(data?.error || "Respons AI tidak lengkap. Silakan coba lagi.");
-      setForm(current=>({...current,lyrics:String(data.lyrics).slice(0,modelConfig.lyricsLimit),music_prompt:String(data.style).slice(0,modelConfig.styleLimit)}));
-      setMessage("Lirik original dan Style berhasil dibuat oleh GPT-6 Luna. Periksa hasilnya sebelum disalin ke ACE Music.");
-    }catch(err){
-      setError("AI Generator gagal: "+(err?.message || "Terjadi kesalahan. Periksa koneksi dan pengaturan API."));
-    }finally{
-      setGenerating(false);
-    }
-  }
-  async function copyText(value,label){
-    if(!value){setError("Belum ada teks yang bisa disalin.");return;}
-    try{await navigator.clipboard.writeText(value);setCopyState(label);setTimeout(()=>setCopyState(""),1800);}
-    catch(e){setError("Clipboard tidak tersedia di browser ini. Pilih dan salin teks secara manual.");}
-  }
-  async function saveDraft(){
-    if(!form.title.trim()){setError("Judul lagu wajib diisi.");return;}
-    setSaving(true);setError("");setMessage("");
-    const payload={
-      title:form.title.trim(),theme:form.theme,mood:form.mood,tempo:form.tempo,
-      arrangement:form.arrangement,language:form.language,lyrics:form.lyrics,
-      music_prompt:form.music_prompt,ace_model:form.ace_model,
-      advanced_settings:form.advanced_settings,user_id:userId,updated_at:new Date().toISOString()
-    };
-    const query=editingId
-      ?supabase.from("gv_song_drafts").update(payload).eq("id",editingId).eq("user_id",userId).select("id").single()
-      :supabase.from("gv_song_drafts").insert(payload).select("id").single();
-    const {data,error:saveError}=await query;
-    if(saveError)setError("Draft gagal disimpan: "+saveError.message);
-    else{
-      setEditingId(data.id);setMessage("Draft lagu berhasil disimpan.");
-      const {data:rows,error:loadError}=await supabase.from("gv_song_drafts")
-        .select("id,title,theme,mood,tempo,arrangement,language,lyrics,music_prompt,status,ace_model,advanced_settings,created_at,updated_at")
-        .eq("user_id",userId).order("updated_at",{ascending:false});
-      if(!loadError)setDrafts(rows||[]);
-    }
-    setSaving(false);
-  }
-  function openDraft(draft){
-    setForm({
-      title:draft.title||"",theme:draft.theme||"",mood:draft.mood||"Romantis",
-      tempo:draft.tempo||"Menengah",arrangement:draft.arrangement||"",
-      language:draft.language||"Bahasa Indonesia",lyrics:draft.lyrics||"",
-      music_prompt:draft.music_prompt||"",ace_model:ACE_STEP_MODEL,
-      advanced_settings:{...blank.advanced_settings,...(draft.advanced_settings||{})}
-    });
-    setEditingId(draft.id);setMessage("Draft "+draft.title+" dibuka.");setError("");
-  }
-  async function deleteDraft(draft){
-    if(!window.confirm('Hapus draft lagu "'+draft.title+'" ?'))return;
-    const {error:deleteError}=await supabase.from("gv_song_drafts").delete().eq("id",draft.id).eq("user_id",userId);
-    if(deleteError)setError("Draft gagal dihapus: "+deleteError.message);
-    else{setDrafts(current=>current.filter(item=>item.id!==draft.id));if(editingId===draft.id){setForm(blank);setEditingId(null);}setMessage("Draft lagu berhasil dihapus.");}
-  }
-  function newDraft(){setForm(blank);setEditingId(null);setMessage("");setError("");}
-
-  return <section className="content song-production-content">
-    <div className="music-heading song-production-heading">
-      <div><div className="eyebrow">GETARAN VIRTUAL / PRODUKSI MUSIK</div><h1>Produksi <em>Lagu.</em></h1>
-        <p>Masukkan judul lagu, lalu buat lirik dan Style untuk ACE Music.</p></div>
-      <div className="song-heading-mark">♫</div>
-    </div>
-    {error&&<div className="music-message error">{error}</div>}
-    {message&&<div className="music-message success">{message}</div>}
-    {loading?<div className="music-empty">Memuat ruang produksi...</div>:<>
-      <div className="song-editor-card" style={{maxWidth:"920px",margin:"0 auto"}}>
-        <label>Judul lagu</label>
-        <input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta yang Tak Pernah Usai"/>
-        <div className="song-ai-toggle" style={{margin:"16px 0",padding:"14px",border:"1px solid #d8d5cf",borderRadius:"12px",background:"#faf9f6"}}>
-          <label style={{display:"flex",alignItems:"center",gap:"10px",fontWeight:700,cursor:"pointer"}}>
-            <input type="checkbox" checked={aiEnabled} onChange={e=>{setAiEnabled(e.target.checked);setError("");setMessage("");}} />
-            Gunakan AI Generator GPT-6 Luna
-          </label>
-          <small style={{display:"block",marginTop:"7px",lineHeight:1.5,color:"#68645e"}}>{aiEnabled?"ON — Generate memakai OpenAI API dan dapat menimbulkan biaya sesuai pemakaian.":"OFF — Generate memakai template lokal tanpa pemanggilan API dan tanpa biaya OpenAI. Default OFF."}</small>
-        </div>
-        <button type="button" className="song-build-prompt" style={{width:"100%",marginBottom:"22px"}} onClick={generateLyrics} disabled={generating}>
-          {generating?"Menghubungi GPT-6 Luna...":aiEnabled?"✦ Generate dengan GPT-6 Luna":"✦ Generate Lirik & Style"}
-        </button>
-        <label>Lyrics</label>
-        <textarea className="song-field song-lyrics-field" rows="14" maxLength={modelConfig.lyricsLimit} value={form.lyrics} onChange={e=>change("lyrics",e.target.value.slice(0,modelConfig.lyricsLimit))} placeholder="Lirik lagu akan muncul di sini setelah Generate. Kamu juga bisa menyuntingnya."/>
-        <div className="song-lyrics-footer"><span>{form.lyrics.length}/{modelConfig.lyricsLimit} karakter</span><button type="button" onClick={()=>copyText(form.lyrics,"Lirik tersalin")}>{copyState==="Lirik tersalin"?"✓ Lirik tersalin":"Salin Lyrics"}</button></div>
-        <label style={{marginTop:"22px"}}>Style</label>
-        <textarea className="song-field song-prompt-output" rows="6" maxLength={modelConfig.styleLimit} value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value.slice(0,modelConfig.styleLimit))} placeholder="Arahan musik akan muncul di sini setelah Generate. Kamu juga bisa menyuntingnya."/>
-        <div className="song-lyrics-footer"><span>{form.music_prompt.length}/{modelConfig.styleLimit} karakter · Batas Style ACE-Step v1.5 XL</span><button type="button" onClick={()=>copyText(form.music_prompt,"Style tersalin")}>{copyState==="Style tersalin"?"✓ Style tersalin":"Salin Style"}</button></div>
-        <div className="music-video-help" style={{marginTop:"18px"}}>Salin Lyrics dan Style ke ACE Music Custom. Model produksi GETARAN tetap dikunci ke ACE-Step v1.5 XL.</div>
-      </div>
-    </>}
-  </section>;
-}
-
-
-function MusicVideoProduction({ userId }) {
-  const blank = { title:"", song_asset_id:"", lyrics:"", visual_concept:"", visual_style:"Cinematic realistis", aspect_ratio:"16:9", target_platform:"YouTube", video_prompt:"" };
-  const [form,setForm]=useState(blank);
-  const [songs,setSongs]=useState([]);
-  const [projects,setProjects]=useState([]);
-  const [loading,setLoading]=useState(true);
-  const [saving,setSaving]=useState(false);
-  const [uploading,setUploading]=useState(false);
-  const [editingId,setEditingId]=useState(null);
-  const [message,setMessage]=useState("");
-  const [error,setError]=useState("");
-  const [previewUrl,setPreviewUrl]=useState("");
-  const [previewProject,setPreviewProject]=useState("");
-  const [scenePrompts,setScenePrompts]=useState([]);
-
-  async function loadAll(){
-    setLoading(true);setError("");
-    const [songResult,projectResult]=await Promise.all([
-      supabase.from("gv_media_assets").select("id,name,storage_path,mime_type,size_bytes,created_at").eq("user_id",userId).eq("asset_type","music").order("created_at",{ascending:false}),
-      supabase.from("gv_music_video_projects").select("*").eq("user_id",userId).order("updated_at",{ascending:false})
-    ]);
-    if(songResult.error)setError("Gagal memuat koleksi lagu: "+songResult.error.message);else setSongs(songResult.data||[]);
-    if(projectResult.error)setError("Gagal memuat proyek video: "+projectResult.error.message);else setProjects(projectResult.data||[]);
-    setLoading(false);
-  }
-  useEffect(()=>{loadAll();},[userId]);
-
-  function change(field,value){setForm(current=>({...current,[field]:value}));setMessage("");}
-  function newProject(){setForm(blank);setEditingId(null);setScenePrompts([]);setPreviewUrl("");setPreviewProject("");setError("");setMessage("");}
-  function makePrompt(){
-    if(!form.title.trim()){setError("Isi judul video musik terlebih dahulu.");return;}
-    if(!form.song_asset_id){setError("Pilih lagu dari Koleksi Lagu terlebih dahulu.");return;}
-    if(!form.lyrics.trim()){setError("Masukkan lirik lagu agar adegan dapat dibagi mengikuti struktur lagu.");return;}
-    if(!form.visual_concept.trim()){setError("Ceritakan konsep visual video musiknya terlebih dahulu.");return;}
-    const song=songs.find(item=>item.id===form.song_asset_id);
-    const parsedSections=[];
-    let currentName="Intro";
-    let currentLines=[];
-    form.lyrics.split("\n").map(line=>line.trim()).filter(Boolean).forEach(line=>{
-      const heading=line.match(/^\[(.+)\]$/);
-      if(heading){
-        if(currentLines.length) parsedSections.push({name:currentName,text:currentLines});
-        currentName=heading[1];
-        currentLines=[];
-      } else currentLines.push(line);
-    });
-    if(currentLines.length) parsedSections.push({name:currentName,text:currentLines});
-    const sections=[];
-    parsedSections.forEach(section=>{
-      for(let i=0;i<section.text.length;i+=2){
-        sections.push({name:section.name,text:section.text.slice(i,i+2).join(" ")});
-      }
-    });
-    const visualBase=[
-      "Song: \""+form.title.trim()+"\". Audio file to attach manually in Flow: \""+(song?.name||"selected song")+"\".",
-      "Visual concept: "+form.visual_concept.trim(),
-      "Visual style: "+form.visual_style+".",
-      "Aspect ratio: 16:9 horizontal landscape, cinematic widescreen composition.",
-      "Character continuity: use the same Indonesian lead characters, facial features, age range, hairstyle and wardrobe in every clip. Keep the same visual identity and cinematic color grade throughout.",
-      "Make one standalone 8-second clip for this scene only. No montage of unrelated scenes, no generated music, no dialogue, no subtitles, no captions, no logos and no watermark.",
-      "Keep faces and important actions inside the 16:9 frame. Natural realistic movement, expressive acting, cinematic camera movement and believable lighting."
-    ];
-    const generated=sections.map((section,index)=>{
-      const prompt=[
-        "Create scene "+(index+1)+" of the original music video \""+form.title.trim()+"\".",
-        "Song section: "+section.name+".",
-        "Lyric reference for this scene (use as story guidance, do not render as text): "+section.text,
-        ...visualBase,
-        "Scene direction: create a visual moment that clearly expresses this lyric section. Continue the same story and character continuity from the other clips. End with a composition or movement that can transition naturally into the next scene.",
-        "Flow note: generate this clip separately. The user will attach the song audio in the editing stage and synchronize the finished clips to the full MP3."
-      ].join("\n\n");
-      return {id:index+1,name:section.name,lyrics:section.text,prompt};
-    });
-    setScenePrompts(generated);
-    const combined=generated.map(scene=>"SCENE "+scene.id+" — "+scene.name+"\n"+scene.prompt).join("\n\n==============================\n\n");
-    change("video_prompt",combined);setError("");setMessage(generated.length+" prompt adegan berhasil dibuat dalam format 16:9. Salin setiap prompt ke Flow secara terpisah.");
-  }
-  async function saveProject(){
-    if(!form.title.trim()){setError("Judul proyek wajib diisi.");return;}
-    setSaving(true);setError("");setMessage("");
-    const payload={user_id:userId,title:form.title.trim(),song_asset_id:form.song_asset_id||null,visual_concept:form.visual_concept+"\n\n---LYRICS---\n"+form.lyrics,visual_style:form.visual_style,aspect_ratio:"16:9",target_platform:"YouTube",video_prompt:form.video_prompt,status:editingId?(projects.find(p=>p.id===editingId)?.status||"draft"):"draft",updated_at:new Date().toISOString()};
-    const result=editingId
-      ? await supabase.from("gv_music_video_projects").update(payload).eq("id",editingId).eq("user_id",userId).select().single()
-      : await supabase.from("gv_music_video_projects").insert(payload).select().single();
-    if(result.error)setError("Gagal menyimpan proyek: "+result.error.message);
-    else{setEditingId(result.data.id);setMessage("Proyek video musik berhasil disimpan.");await loadAll();}
-    setSaving(false);
-  }
-  function openProject(project){
-    setEditingId(project.id);
-    const storedConcept=project.visual_concept||"";
-    const lyricMarker="\n\n---LYRICS---\n";
-    const markerIndex=storedConcept.indexOf(lyricMarker);
-    const concept=markerIndex>=0?storedConcept.slice(0,markerIndex):storedConcept;
-    const lyrics=markerIndex>=0?storedConcept.slice(markerIndex+lyricMarker.length):"";
-    setForm({title:project.title||"",song_asset_id:project.song_asset_id||"",lyrics,visual_concept:concept,visual_style:project.visual_style||"Cinematic realistis",aspect_ratio:"16:9",target_platform:project.target_platform||"YouTube",video_prompt:project.video_prompt||""});
-    setScenePrompts([]);
-    setPreviewUrl("");setPreviewProject("");setError("");setMessage("Proyek dibuka untuk diedit.");
-  }
-  async function copyPrompt(){
-    if(!form.video_prompt.trim()){setError("Susun prompt terlebih dahulu.");return;}
-    try{await navigator.clipboard.writeText(form.video_prompt);setMessage("Semua prompt adegan berhasil disalin.");}catch(e){setError("Clipboard tidak tersedia di browser ini.");}
-  }
-  async function copyScenePrompt(scene){
-    try{await navigator.clipboard.writeText(scene.prompt);setMessage("Prompt Adegan "+scene.id+" berhasil disalin.");}
-    catch(e){setError("Clipboard tidak tersedia di browser ini.");}
-  }
-  async function uploadVideo(event){
-    const file=event.target.files?.[0];event.target.value="";
-    if(!file)return;
-    if(!editingId){setError("Simpan proyek terlebih dahulu sebelum mengunggah hasil video.");return;}
-    if(!(file.type.startsWith("video/")||/\.(mp4|mov|webm|m4v)$/i.test(file.name))){setError("Pilih video MP4, MOV, WEBM, atau M4V.");return;}
-    if(file.size>2*1024*1024*1024){setError("Ukuran video maksimal 2 GB.");return;}
-    setUploading(true);setError("");setMessage("");
-    const path=userId+"/"+crypto.randomUUID()+"-"+file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"-");
-    const {error:uploadError}=await supabase.storage.from("gv-videos").upload(path,file,{contentType:file.type||"video/mp4",upsert:false});
-    if(uploadError){setError("Gagal mengunggah video: "+uploadError.message);setUploading(false);return;}
-    const {data:updateData,error:updateError}=await supabase.from("gv_music_video_projects").update({video_storage_path:path,video_file_name:file.name,video_mime_type:file.type||"video/mp4",video_size_bytes:file.size,status:"uploaded",updated_at:new Date().toISOString()}).eq("id",editingId).eq("user_id",userId).select().single();
-    if(updateError){await supabase.storage.from("gv-videos").remove([path]);setError("Video terunggah tetapi catatan proyek gagal diperbarui: "+updateError.message);}
-    else{const old=projects.find(p=>p.id===editingId)?.video_storage_path;if(old)await supabase.storage.from("gv-videos").remove([old]);setMessage("Hasil video berhasil diunggah dan ditautkan ke proyek.");await loadAll();}
-    setUploading(false);
-  }
-  async function previewVideo(project){
-    if(!project.video_storage_path)return;
-    const {data,error:signError}=await supabase.storage.from("gv-videos").createSignedUrl(project.video_storage_path,3600);
-    if(signError){setError("Tidak dapat membuka video: "+signError.message);return;}
-    setPreviewUrl(data.signedUrl);setPreviewProject(project.id);
-  }
-  async function deleteProject(project){
-    if(!window.confirm('Hapus proyek "'+project.title+'" beserta video hasil unggahannya?'))return;
-    setError("");setMessage("");
-    if(project.video_storage_path){const {error:removeError}=await supabase.storage.from("gv-videos").remove([project.video_storage_path]);if(removeError){setError("Gagal menghapus file video: "+removeError.message);return;}}
-    const {error:deleteError}=await supabase.from("gv_music_video_projects").delete().eq("id",project.id).eq("user_id",userId);
-    if(deleteError)setError("Gagal menghapus proyek: "+deleteError.message);
-    else{if(editingId===project.id)newProject();setMessage("Proyek berhasil dihapus.");await loadAll();}
-  }
-  const selectedSong=songs.find(song=>song.id===form.song_asset_id);
-  return <section className="content music-video-content">
-    <div className="music-video-heading"><div><div className="eyebrow">TAHAP 04 / VISUALISASI LAGU</div><h1>Produksi Video <em>Musik.</em></h1><p>Pilih lagu, masukkan lirik dan konsep visual, lalu buat prompt Flow terpisah untuk setiap adegan dalam format 16:9.</p></div><div className="music-video-mark">▰</div></div>
-    <div className="music-video-steps"><span className="active">01 Pilih lagu</span><span>02 Bagi adegan</span><span>03 Buat klip di Flow</span><span>04 Susun video musik</span></div>
-    {message&&<div className="music-video-message success">{message}</div>}{error&&<div className="music-video-message error">{error}</div>}
-    <div className="music-video-grid">
-      <div className="music-video-editor">
-        <div className="music-video-card">
-          <div className="music-video-card-title"><div><span>EDITOR PROYEK</span><h2>{editingId?"Edit proyek video":"Proyek video baru"}</h2></div><button type="button" onClick={newProject}>＋ Proyek baru</button></div>
-          <label>Judul proyek video</label><input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta di Ujung Senja"/>
-          <label>Lagu dari Koleksi Lagu</label><select className="song-field" value={form.song_asset_id} onChange={e=>change("song_asset_id",e.target.value)}><option value="">Pilih lagu...</option>{songs.map(song=><option key={song.id} value={song.id}>{song.name}</option>)}</select>
-          {!songs.length&&<div className="music-video-help">Koleksi lagu masih kosong. Unggah hasil audio dari AceMusic melalui menu Koleksi Lagu terlebih dahulu.</div>}
-          {selectedSong&&<div className="music-video-selected-song">♫ <span>{selectedSong.name}</span><small>{(selectedSong.size_bytes/1024/1024).toFixed(1)} MB</small></div>}
-          <label>Lirik lagu</label><textarea className="song-field music-video-concept" value={form.lyrics} onChange={e=>change("lyrics",e.target.value)} placeholder="Tempel lirik lengkap di sini, termasuk penanda [Intro], [Verse], [Chorus], [Bridge], dan [Outro]..."/>
-          <div className="music-video-help">GETARAN membagi lirik berdasarkan bagian lagu dan membuat prompt Flow terpisah untuk setiap bagian. MP3 tetap perlu dilampirkan sendiri di Flow atau disinkronkan saat editing.</div>
-          <label>Konsep cerita / visual</label><textarea className="song-field music-video-concept" value={form.visual_concept} onChange={e=>change("visual_concept",e.target.value)} placeholder="Ceritakan alur, suasana, lokasi, dan karakter video musik..."/>
-          <div className="song-field-pair">
-            <div><label>Gaya visual</label><select className="song-field" value={form.visual_style} onChange={e=>change("visual_style",e.target.value)}>{["Cinematic realistis","Romantis sinematik","Kehidupan pedesaan Indonesia","Storytelling film pendek","Performance panggung musik","Animasi 3D artistik"].map(v=><option key={v}>{v}</option>)}</select></div>
-            <div><label>Format video</label><div className="song-field" style={{display:"flex",alignItems:"center",minHeight:44}}>16:9 · Landscape YouTube</div></div>
-          </div>
-          <div className="music-video-actions"><button type="button" className="music-video-save" disabled={saving} onClick={saveProject}>{saving?"Menyimpan...":"Simpan proyek"}</button><button type="button" className="music-video-generate" onClick={makePrompt}>Buat prompt per adegan</button></div>
-        </div>
-        <div className="music-video-card music-video-output-card">
-          <div className="music-video-card-title"><div><span>PROMPT VIDEO AI</span><h2>Prompt siap digunakan</h2></div><span className="music-video-ai-tag">FLOW / AI VIDEO</span></div>
-          <p className="music-video-intro">Setiap adegan menghasilkan satu prompt terpisah untuk klip Flow. Flow membuat klip pendek, bukan video musik penuh. Lampirkan MP3 secara manual bila ingin memakai audio sebagai referensi; sinkronisasi akhir dilakukan saat editing.</p>
-          <button type="button" className="music-video-copy" onClick={copyPrompt}>Salin semua prompt</button>
-          {scenePrompts.length>0 ? <div className="music-video-project-list">{scenePrompts.map(scene=><article className="music-video-project" key={scene.id}>
-            <div className="music-video-project-open"><strong>Adegan {scene.id} · {scene.name}</strong><span>{scene.lyrics}</span></div>
-            <textarea className="song-field music-video-prompt" readOnly value={scene.prompt}/>
-            <button type="button" className="music-video-copy" onClick={()=>copyScenePrompt(scene)}>Salin prompt adegan {scene.id}</button>
-          </article>)}</div> : <textarea className="song-field music-video-prompt" value={form.video_prompt} onChange={e=>change("video_prompt",e.target.value)} placeholder="Masukkan lirik dan konsep, lalu klik Susun prompt per adegan..."/>}
-        </div>
-      </div>
-      <aside className="music-video-library">
-        <div className="music-video-card">
-          <div className="music-video-card-title"><div><span>ARSIP PRODUKSI</span><h2>Proyek tersimpan</h2></div><strong>{projects.length}</strong></div>
-          {loading?<div className="music-video-empty">Memuat proyek...</div>:!projects.length?<div className="music-video-empty">Belum ada proyek video musik. Simpan proyek pertamamu di sini.</div>:
-            <div className="music-video-project-list">{projects.map(project=><article className={"music-video-project "+(editingId===project.id?"selected":"")} key={project.id}>
-              <button type="button" className="music-video-project-open" onClick={()=>openProject(project)}><strong>{project.title}</strong><span>{project.aspect_ratio} · {project.target_platform}</span><small>{project.status==="uploaded"?"Video sudah diunggah":"Draft proyek"}</small></button>
-              {project.video_storage_path&&<button type="button" className="music-video-mini" onClick={()=>previewVideo(project)}>▶</button>}
-              <button type="button" className="music-video-delete" onClick={()=>deleteProject(project)}>×</button>
-              {previewProject===project.id&&previewUrl&&<video className="music-video-preview" src={previewUrl} controls playsInline/>}
-            </article>)}</div>}
-          {editingId&&<div className="music-video-upload-area"><label className={uploading?"disabled":""}>＋ {uploading?"Mengunggah video...":"Unggah hasil video"}<input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" disabled={uploading} onChange={uploadVideo}/></label><small>Simpan proyek terlebih dahulu. MP4, MOV, WEBM, atau M4V · Maksimal 2 GB.</small></div>}
-          <button type="button" className="music-video-refresh" onClick={loadAll}>Muat ulang daftar</button>
-        </div>
-      </aside>
-    </div>
-    <div className="music-video-note"><strong>Catatan alur kerja</strong><p>Audio lagu tetap berasal dari AceMusic. Gunakan prompt di atas pada Flow atau alat video AI lain, lalu unggah hasil akhirnya ke proyek ini. File video disimpan privat di akunmu.</p></div>
-  </section>;
-}
-
-
-
-function MusicThumbnailStudio({ userId }) {
-  const blank={title:"",video_project_id:"",overlay_text:"",visual_concept:"",visual_style:"Cinematic realistis",aspect_ratio:"16:9",image_prompt:""};
-  const [form,setForm]=useState(blank);
-  const [projects,setProjects]=useState([]);
-  const [items,setItems]=useState([]);
-  const [loading,setLoading]=useState(true);
-  const [saving,setSaving]=useState(false);
-  const [uploading,setUploading]=useState(false);
-  const [editingId,setEditingId]=useState(null);
-  const [message,setMessage]=useState("");
-  const [error,setError]=useState("");
-
-  async function loadAll(){
-    setLoading(true);setError("");
-    const [projectResult,itemResult]=await Promise.all([
-      supabase.from("gv_music_video_projects").select("id,title,aspect_ratio").eq("user_id",userId).order("updated_at",{ascending:false}),
-      supabase.from("gv_music_thumbnails").select("*").eq("user_id",userId).order("updated_at",{ascending:false})
-    ]);
-    if(projectResult.error)setError("Gagal memuat proyek video: "+projectResult.error.message);else setProjects(projectResult.data||[]);
-    if(itemResult.error)setError("Gagal memuat thumbnail: "+itemResult.error.message);
-    else{
-      const rows=await Promise.all((itemResult.data||[]).map(async item=>{
-        if(!item.image_storage_path)return {...item,preview_url:""};
-        const {data}=await supabase.storage.from("gv-thumbnails").createSignedUrl(item.image_storage_path,3600);
-        return {...item,preview_url:data?.signedUrl||""};
-      }));
-      setItems(rows);
-    }
-    setLoading(false);
-  }
-  useEffect(()=>{loadAll();},[userId]);
-  function change(field,value){setForm(current=>({...current,[field]:value}));setMessage("");}
-  function newItem(){setForm(blank);setEditingId(null);setError("");setMessage("");}
-  function buildPrompt(){
-    if(!form.title.trim()){setError("Isi judul thumbnail terlebih dahulu.");return;}
-    if(!form.visual_concept.trim()){setError("Isi konsep visual thumbnail terlebih dahulu.");return;}
-    const ratio=form.aspect_ratio==="16:9"?"16:9 landscape YouTube thumbnail, 1280x720 composition":"9:16 vertical portrait cover, 1080x1920 composition";
-    const prompt=[
-      "Create a striking, professional music thumbnail for an original Indonesian song titled \""+form.title.trim()+"\".",
-      "Visual concept: "+form.visual_concept.trim(),
-      "Art direction: "+form.visual_style+". "+ratio+".",
-      "Composition: one clear dominant focal subject, expressive emotion, cinematic lighting, rich but tasteful contrast, premium color grading, clean background separation, carefully balanced negative space and strong visual hierarchy. Make the subject large and instantly recognizable even at small mobile preview size.",
-      form.overlay_text.trim()?"Include the exact Indonesian title text \""+form.overlay_text.trim()+"\" as a large, highly legible typographic element. Spell every character exactly. Use bold elegant typography with strong contrast; do not add any other words.":"Do not include any text, letters, logos, labels, watermarks or typography.",
-      "If people appear, portray Indonesian people with natural Indonesian appearance and wardrobe suitable for the story. Keep anatomy realistic and facial expressions natural.",
-      "Avoid clutter, tiny details, excessive decorative elements, distorted faces, extra fingers, duplicate subjects, misspelled text, platform logos and watermarks. The finished image should look like an eye-catching official music release artwork."
-    ].join("\n\n");
-    change("image_prompt",prompt);setError("");setMessage("Prompt thumbnail berhasil disusun. Salin prompt ke aplikasi pembuat gambar pilihanmu.");
-  }
-  async function saveItem(){
-    if(!form.title.trim()){setError("Judul thumbnail wajib diisi.");return;}
-    setSaving(true);setError("");setMessage("");
-    const payload={user_id:userId,video_project_id:form.video_project_id||null,title:form.title.trim(),overlay_text:form.overlay_text,visual_concept:form.visual_concept,visual_style:form.visual_style,aspect_ratio:form.aspect_ratio,image_prompt:form.image_prompt,updated_at:new Date().toISOString()};
-    const result=editingId
-      ?await supabase.from("gv_music_thumbnails").update(payload).eq("id",editingId).eq("user_id",userId).select().single()
-      :await supabase.from("gv_music_thumbnails").insert(payload).select().single();
-    if(result.error)setError("Gagal menyimpan thumbnail: "+result.error.message);
-    else{setEditingId(result.data.id);setMessage("Proyek thumbnail berhasil disimpan.");await loadAll();}
-    setSaving(false);
-  }
-  async function copyPrompt(){
-    if(!form.image_prompt.trim()){setError("Susun prompt thumbnail terlebih dahulu.");return;}
-    try{await navigator.clipboard.writeText(form.image_prompt);setMessage("Prompt thumbnail berhasil disalin.");}catch(e){setError("Clipboard tidak tersedia di browser ini.");}
-  }
-  async function uploadImage(event){
-    const file=event.target.files?.[0];event.target.value="";
-    if(!file)return;
-    if(!editingId){setError("Simpan proyek thumbnail terlebih dahulu sebelum mengunggah gambar.");return;}
-    if(!file.type.startsWith("image/")){setError("Pilih file gambar JPG, PNG, atau WEBP.");return;}
-    if(file.size>10*1024*1024){setError("Ukuran gambar maksimal 10 MB.");return;}
-    setUploading(true);setError("");setMessage("");
-    const ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
-    const path=userId+"/"+crypto.randomUUID()+"."+ext;
-    const {error:uploadError}=await supabase.storage.from("gv-thumbnails").upload(path,file,{contentType:file.type,upsert:false});
-    if(uploadError){setError("Gagal mengunggah gambar: "+uploadError.message);setUploading(false);return;}
-    const old=items.find(item=>item.id===editingId)?.image_storage_path;
-    const {error:updateError}=await supabase.from("gv_music_thumbnails").update({image_storage_path:path,image_file_name:file.name,image_mime_type:file.type,image_size_bytes:file.size,updated_at:new Date().toISOString()}).eq("id",editingId).eq("user_id",userId);
-    if(updateError){await supabase.storage.from("gv-thumbnails").remove([path]);setError("Gambar terunggah tetapi catatan gagal diperbarui: "+updateError.message);}
-    else{if(old)await supabase.storage.from("gv-thumbnails").remove([old]);setMessage("Thumbnail berhasil diunggah.");await loadAll();}
-    setUploading(false);
-  }
-  function openItem(item){
-    setEditingId(item.id);
-    setForm({title:item.title||"",video_project_id:item.video_project_id||"",overlay_text:item.overlay_text||"",visual_concept:item.visual_concept||"",visual_style:item.visual_style||"Cinematic realistis",aspect_ratio:item.aspect_ratio||"16:9",image_prompt:item.image_prompt||""});
-    setError("");setMessage("Thumbnail dibuka untuk diedit.");
-  }
-  async function deleteItem(item){
-    if(!window.confirm('Hapus thumbnail "'+item.title+'" beserta file gambarnya?'))return;
-    setError("");setMessage("");
-    if(item.image_storage_path){const {error:removeError}=await supabase.storage.from("gv-thumbnails").remove([item.image_storage_path]);if(removeError){setError("Gagal menghapus file gambar: "+removeError.message);return;}}
-    const {error:deleteError}=await supabase.from("gv_music_thumbnails").delete().eq("id",item.id).eq("user_id",userId);
-    if(deleteError)setError("Gagal menghapus thumbnail: "+deleteError.message);
-    else{if(editingId===item.id)newItem();setMessage("Thumbnail berhasil dihapus.");await loadAll();}
-  }
-  const selectedProject=projects.find(project=>project.id===form.video_project_id);
-  return <section className="content thumbnail-content">
-    <div className="thumbnail-heading"><div><div className="eyebrow">TAHAP 05 / VISUAL RILIS MUSIK</div><h1>Studio <em>Thumbnail.</em></h1><p>Siapkan artwork yang menarik, simpan prompt, dan kelola gambar thumbnail untuk setiap rilisan musik.</p></div><div className="thumbnail-mark">▧</div></div>
-    <div className="thumbnail-flow"><span className="active">01 Rancang konsep</span><span>02 Susun prompt</span><span>03 Buat gambar AI</span><span>04 Unggah & simpan</span></div>
-    {message&&<div className="thumbnail-message success">{message}</div>}{error&&<div className="thumbnail-message error">{error}</div>}
-    <div className="thumbnail-grid">
-      <div className="thumbnail-editor">
-        <div className="thumbnail-card">
-          <div className="thumbnail-card-title"><div><span>EDITOR THUMBNAIL</span><h2>{editingId?"Edit thumbnail":"Buat thumbnail baru"}</h2></div><button type="button" onClick={newItem}>＋ Baru</button></div>
-          <label>Judul thumbnail / lagu</label><input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta di Ujung Senja"/>
-          <label>Hubungkan ke proyek video (opsional)</label><select className="song-field" value={form.video_project_id} onChange={e=>change("video_project_id",e.target.value)}><option value="">Tidak dihubungkan</option>{projects.map(project=><option key={project.id} value={project.id}>{project.title}</option>)}</select>
-          {selectedProject&&<div className="thumbnail-linked-project">▰ Terhubung: {selectedProject.title}</div>}
-          <label>Teks yang tampil di gambar (opsional)</label><input className="song-field" value={form.overlay_text} onChange={e=>change("overlay_text",e.target.value)} placeholder="Contoh: CINTA DI UJUNG SENJA"/>
-          <label>Konsep visual</label><textarea className="song-field thumbnail-concept" value={form.visual_concept} onChange={e=>change("visual_concept",e.target.value)} placeholder="Ceritakan objek utama, suasana, latar, warna, karakter, dan emosi yang ingin ditampilkan..."/>
-          <div className="song-field-pair">
-            <div><label>Gaya gambar</label><select className="song-field" value={form.visual_style} onChange={e=>change("visual_style",e.target.value)}>{["Cinematic realistis","Romantis sinematik","Dangdut koplo modern","Kehidupan pedesaan Indonesia","Portrait artist / penyanyi","Ilustrasi artistik"].map(v=><option key={v}>{v}</option>)}</select></div>
-            <div><label>Rasio gambar</label><select className="song-field" value={form.aspect_ratio} onChange={e=>change("aspect_ratio",e.target.value)}><option>16:9</option><option>9:16</option></select></div>
-          </div>
-          <div className="thumbnail-actions"><button type="button" className="thumbnail-save" disabled={saving} onClick={saveItem}>{saving?"Menyimpan...":"Simpan proyek"}</button><button type="button" className="thumbnail-build" onClick={buildPrompt}>Susun prompt gambar</button></div>
-        </div>
-        <div className="thumbnail-card">
-          <div className="thumbnail-card-title"><div><span>PROMPT GAMBAR AI</span><h2>Artwork siap dibuat</h2></div><span className="thumbnail-ai-tag">IMAGE AI</span></div>
-          <p className="thumbnail-intro">Gunakan prompt ini di aplikasi pembuat gambar AI pilihanmu. GETARAN menyimpan konsep dan hasil gambar, bukan merender gambar secara otomatis.</p>
-          <textarea className="song-field thumbnail-prompt" value={form.image_prompt} onChange={e=>change("image_prompt",e.target.value)} placeholder="Klik Susun prompt gambar setelah mengisi judul dan konsep visual..."/>
-          <div className="thumbnail-prompt-actions"><button type="button" onClick={copyPrompt}>Salin prompt</button><button type="button" disabled={!editingId||uploading} onClick={()=>document.getElementById("gv-thumbnail-upload")?.click()}>{uploading?"Mengunggah...":"Unggah gambar hasil"}</button><input id="gv-thumbnail-upload" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadImage}/></div>
-          <small className="thumbnail-upload-hint">Simpan proyek dahulu sebelum mengunggah gambar. JPG, PNG, WEBP · Maksimal 10 MB.</small>
-        </div>
-      </div>
-      <aside className="thumbnail-library"><div className="thumbnail-card">
-        <div className="thumbnail-card-title"><div><span>ARSIP ARTWORK</span><h2>Thumbnail tersimpan</h2></div><strong>{items.length}</strong></div>
-        {loading?<div className="thumbnail-empty">Memuat thumbnail...</div>:!items.length?<div className="thumbnail-empty">Belum ada thumbnail. Simpan konsep pertamamu untuk memulai.</div>:
-          <div className="thumbnail-list">{items.map(item=><article className={"thumbnail-item "+(editingId===item.id?"selected":"")} key={item.id}>
-            {item.preview_url?<img src={item.preview_url} alt={item.title}/>:<div className="thumbnail-no-image">▧<small>Belum ada gambar</small></div>}
-            <div className="thumbnail-item-info"><button type="button" onClick={()=>openItem(item)}><strong>{item.title}</strong><span>{item.aspect_ratio} · {item.image_file_name||"Prompt tersimpan"}</span></button><button type="button" className="thumbnail-delete" onClick={()=>deleteItem(item)}>Hapus</button></div>
-          </article>)}</div>}
-        <button type="button" className="thumbnail-refresh" onClick={loadAll}>Muat ulang daftar</button>
-      </div></aside>
-    </div>
-    <div className="thumbnail-note"><strong>Ukuran yang disarankan</strong><p>Thumbnail video YouTube: 16:9 (1280 × 720 piksel). Cover vertikal untuk Shorts: 9:16 (1080 × 1920 piksel). Untuk teks pada gambar AI, periksa kembali ejaan sebelum digunakan.</p></div>
-  </section>;
-}
-
-
-
-function YouTubePublicationStudio({ userId }) {
-  const blank={video_project_id:"",thumbnail_id:"",title:"",description:"",tags:"",visibility:"public",scheduled_at:"",status:"draft",youtube_url:"",notes:""};
-  const [form,setForm]=useState(blank);
-  const [projects,setProjects]=useState([]);
-  const [thumbnails,setThumbnails]=useState([]);
-  const [records,setRecords]=useState([]);
-  const [loading,setLoading]=useState(true);
-  const [saving,setSaving]=useState(false);
-  const [editingId,setEditingId]=useState(null);
-  const [message,setMessage]=useState("");
-  const [error,setError]=useState("");
-  async function loadAll(){
-    setLoading(true);setError("");
-    const [p,t,r]=await Promise.all([
-      supabase.from("gv_music_video_projects").select("id,title,aspect_ratio,status,video_storage_path,video_file_name").eq("user_id",userId).order("updated_at",{ascending:false}),
-      supabase.from("gv_music_thumbnails").select("id,title,aspect_ratio,image_storage_path,image_file_name").eq("user_id",userId).order("updated_at",{ascending:false}),
-      supabase.from("gv_youtube_publications").select("*").eq("user_id",userId).order("updated_at",{ascending:false})
-    ]);
-    if(p.error)setError("Gagal memuat proyek video: "+p.error.message);else setProjects(p.data||[]);
-    if(t.error)setError("Gagal memuat thumbnail: "+t.error.message);else setThumbnails(t.data||[]);
-    if(r.error)setError("Gagal memuat daftar publikasi: "+r.error.message);else setRecords(r.data||[]);
-    setLoading(false);
-  }
-  useEffect(()=>{loadAll();},[userId]);
-  function change(field,value){setForm(current=>({...current,[field]:value}));setMessage("");}
-  function newRecord(){setForm(blank);setEditingId(null);setError("");setMessage("");}
-  function chooseProject(id){
-    const project=projects.find(item=>item.id===id);
-    setForm(current=>({...current,video_project_id:id,title:current.title||project?.title||""}));
-  }
-  function buildDescription(){
-    const project=projects.find(item=>item.id===form.video_project_id);
-    const cleanTitle=form.title.trim()||project?.title||"Lagu original";
-    const suggested=[
-      "Dengarkan lagu \""+cleanTitle+"\" — karya musik original dari GETARAN VIRTUAL.",
-      "",
-      "Terima kasih sudah mendengarkan. Jika kamu menikmati lagu ini, jangan lupa Like, Comment, Share, dan Subscribe.",
-      "",
-      "Ikuti rilisan musik terbaru dari GETARAN VIRTUAL.",
-      "",
-      "#MusikIndonesia #DangdutKoplo #LaguOriginal #MusikAI"
-    ].join("\n");
-    change("description",suggested);setMessage("Template deskripsi berhasil dibuat. Silakan sesuaikan sebelum dipublikasikan.");
-  }
-  async function saveRecord(){
-    if(!form.title.trim()){setError("Judul YouTube wajib diisi.");return;}
-    if(form.status==="scheduled"&&!form.scheduled_at){setError("Tentukan tanggal dan jam tayang untuk status Terjadwal.");return;}
-    if(form.status==="published"&&!form.youtube_url.trim()){setError("Masukkan URL YouTube setelah video benar-benar tayang.");return;}
-    setSaving(true);setError("");setMessage("");
-    const scheduled=form.scheduled_at?new Date(form.scheduled_at).toISOString():null;
-    if(scheduled&&Number.isNaN(new Date(scheduled).getTime())){setError("Tanggal jadwal tidak valid.");setSaving(false);return;}
-    const payload={user_id:userId,video_project_id:form.video_project_id||null,thumbnail_id:form.thumbnail_id||null,title:form.title.trim(),description:form.description,tags:form.tags.split(",").map(v=>v.trim()).filter(Boolean),visibility:form.visibility,scheduled_at:scheduled,status:form.status,youtube_url:form.youtube_url.trim()||null,notes:form.notes,updated_at:new Date().toISOString()};
-    const result=editingId
-      ?await supabase.from("gv_youtube_publications").update(payload).eq("id",editingId).eq("user_id",userId).select().single()
-      :await supabase.from("gv_youtube_publications").insert(payload).select().single();
-    if(result.error)setError("Gagal menyimpan publikasi: "+result.error.message);
-    else{setEditingId(result.data.id);setMessage("Data publikasi berhasil disimpan.");await loadAll();}
-    setSaving(false);
-  }
-  function openRecord(record){
-    setEditingId(record.id);
-    setForm({video_project_id:record.video_project_id||"",thumbnail_id:record.thumbnail_id||"",title:record.title||"",description:record.description||"",tags:(record.tags||[]).join(", "),visibility:record.visibility||"public",scheduled_at:record.scheduled_at?new Date(record.scheduled_at).toISOString().slice(0,16):"",status:record.status||"draft",youtube_url:record.youtube_url||"",notes:record.notes||""});
-    setError("");setMessage("Data publikasi dibuka untuk diedit.");
-  }
-  async function copyPackage(){
-    const textPackage=[form.title,form.description,"Tags: "+form.tags,"Visibilitas: "+form.visibility,form.scheduled_at?"Jadwal: "+form.scheduled_at:""].filter(Boolean).join("\n\n");
-    try{await navigator.clipboard.writeText(textPackage);setMessage("Paket metadata YouTube berhasil disalin.");}catch(e){setError("Clipboard tidak tersedia di browser ini.");}
-  }
-  async function deleteRecord(record){
-    if(!window.confirm('Hapus data publikasi "'+record.title+'" dari GETARAN?'))return;
-    const {error:deleteError}=await supabase.from("gv_youtube_publications").delete().eq("id",record.id).eq("user_id",userId);
-    if(deleteError)setError("Gagal menghapus data: "+deleteError.message);
-    else{if(editingId===record.id)newRecord();setMessage("Data publikasi berhasil dihapus.");await loadAll();}
-  }
-  const selectedProject=projects.find(item=>item.id===form.video_project_id);
-  const selectedThumbnail=thumbnails.find(item=>item.id===form.thumbnail_id);
-  const readyProjects=projects.filter(item=>item.video_storage_path);
-  const statusLabel={draft:"Draft",ready:"Siap unggah",scheduled:"Terjadwal",published:"Sudah tayang"};
-  return <section className="content youtube-content">
-    <div className="youtube-heading"><div><div className="eyebrow">TAHAP 06 / DISTRIBUSI MUSIK</div><h1>Publikasi <em>YouTube.</em></h1><p>Siapkan metadata, hubungkan video dan thumbnail, catat jadwal, serta pantau status setiap rilisan.</p></div><div className="youtube-mark">↗</div></div>
-    <div className="youtube-flow"><span className="active">01 Pilih video</span><span>02 Metadata</span><span>03 Jadwal</span><span>04 Publikasikan</span></div>
-    {message&&<div className="youtube-message success">{message}</div>}{error&&<div className="youtube-message error">{error}</div>}
-    <div className="youtube-grid">
-      <div className="youtube-editor">
-        <div className="youtube-card">
-          <div className="youtube-card-title"><div><span>EDITOR PUBLIKASI</span><h2>{editingId?"Edit data publikasi":"Rilisan YouTube baru"}</h2></div><button type="button" onClick={newRecord}>＋ Baru</button></div>
-          <label>Proyek video musik</label><select className="song-field" value={form.video_project_id} onChange={e=>chooseProject(e.target.value)}><option value="">Pilih proyek video...</option>{projects.map(project=><option key={project.id} value={project.id}>{project.title}{project.video_storage_path?" · Video siap":" · Belum ada file video"}</option>)}</select>
-          {selectedProject&&<div className={"youtube-asset-state "+(selectedProject.video_storage_path?"ready":"pending")}>{selectedProject.video_storage_path?"✓ File video tersedia: "+(selectedProject.video_file_name||"video terunggah"):"! Hasil video belum diunggah ke proyek ini"}</div>}
-          <label>Thumbnail</label><select className="song-field" value={form.thumbnail_id} onChange={e=>change("thumbnail_id",e.target.value)}><option value="">Pilih thumbnail...</option>{thumbnails.map(item=><option key={item.id} value={item.id}>{item.title}{item.image_storage_path?" · Gambar tersedia":" · Belum ada gambar"}</option>)}</select>
-          {selectedThumbnail&&<div className={"youtube-asset-state "+(selectedThumbnail.image_storage_path?"ready":"pending")}>{selectedThumbnail.image_storage_path?"✓ Thumbnail tersedia: "+(selectedThumbnail.image_file_name||selectedThumbnail.title):"! Gambar thumbnail belum diunggah"}</div>}
-          <label>Judul YouTube</label><input className="song-field" maxLength={100} value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Judul lagu yang menarik dan mudah dicari"/>
-          <div className="youtube-character-count">{form.title.length}/100 karakter</div>
-          <label>Deskripsi</label><textarea className="song-field youtube-description" value={form.description} onChange={e=>change("description",e.target.value)} placeholder="Tulis deskripsi lagu, kredit, ajakan subscribe, dan informasi lainnya..."/>
-          <button type="button" className="youtube-template" onClick={buildDescription}>Buat template deskripsi</button>
-          <label>Tag YouTube (pisahkan dengan koma)</label><textarea className="song-field youtube-tags" value={form.tags} onChange={e=>change("tags",e.target.value)} placeholder="dangdut koplo, lagu original, musik indonesia, getaran virtual"/>
-          <div className="youtube-field-pair">
-            <div><label>Visibilitas</label><select className="song-field" value={form.visibility} onChange={e=>change("visibility",e.target.value)}><option value="public">Publik</option><option value="unlisted">Tidak publik</option><option value="private">Pribadi</option></select></div>
-            <div><label>Status publikasi</label><select className="song-field" value={form.status} onChange={e=>change("status",e.target.value)}><option value="draft">Draft</option><option value="ready">Siap unggah</option><option value="scheduled">Terjadwal</option><option value="published">Sudah tayang</option></select></div>
-          </div>
-          {form.status==="scheduled"&&<><label>Jadwal tayang (waktu lokal perangkat)</label><input className="song-field" type="datetime-local" value={form.scheduled_at} onChange={e=>change("scheduled_at",e.target.value)}/></>}
-          {form.status==="published"&&<><label>URL video YouTube</label><input className="song-field" value={form.youtube_url} onChange={e=>change("youtube_url",e.target.value)} placeholder="https://www.youtube.com/watch?v=..."/></>}
-          <label>Catatan internal (opsional)</label><textarea className="song-field youtube-notes" value={form.notes} onChange={e=>change("notes",e.target.value)} placeholder="Catatan untuk jadwal, promosi, atau evaluasi..."/>
-          <div className="youtube-actions"><button type="button" className="youtube-save" disabled={saving} onClick={saveRecord}>{saving?"Menyimpan...":"Simpan publikasi"}</button><button type="button" className="youtube-copy" onClick={copyPackage}>Salin paket metadata</button></div>
-        </div>
-        <div className="youtube-card youtube-manual-card"><strong>Publikasikan melalui YouTube Studio</strong><p>GETARAN saat ini menyiapkan dan menyimpan data publikasi. Unggah video, pilih thumbnail, atur visibilitas dan jadwal tayang langsung di YouTube Studio. Status di GETARAN diperbarui secara manual setelah prosesnya selesai.</p><a href="https://studio.youtube.com/" target="_blank" rel="noreferrer">Buka YouTube Studio ↗</a></div>
-      </div>
-      <aside className="youtube-archive"><div className="youtube-card">
-        <div className="youtube-card-title"><div><span>ARSIP RILISAN</span><h2>Daftar publikasi</h2></div><strong>{records.length}</strong></div>
-        {loading?<div className="youtube-empty">Memuat data...</div>:!records.length?<div className="youtube-empty">Belum ada data publikasi. Siapkan rilisan pertamamu.</div>:
-          <div className="youtube-record-list">{records.map(record=><article className={"youtube-record "+(editingId===record.id?"selected":"")} key={record.id}>
-            <button type="button" className="youtube-record-open" onClick={()=>openRecord(record)}><strong>{record.title}</strong><span>{statusLabel[record.status]||record.status} · {record.visibility}</span><small>{record.scheduled_at?new Date(record.scheduled_at).toLocaleString():"Belum ada jadwal"}</small></button>
-            <button type="button" className="youtube-record-delete" onClick={()=>deleteRecord(record)}>×</button>
-            {record.youtube_url&&<a className="youtube-record-link" href={record.youtube_url} target="_blank" rel="noreferrer">Buka video YouTube ↗</a>}
-          </article>)}</div>}
-        <button type="button" className="youtube-refresh" onClick={loadAll}>Muat ulang daftar</button>
-      </div></aside>
-    </div>
-    <div className="youtube-note"><strong>Catatan penting</strong><p>Jadwal dan status yang disimpan di GETARAN adalah catatan kerja, bukan penjadwalan otomatis ke YouTube. Untuk benar-benar mengunggah atau menjadwalkan video dari aplikasi ini diperlukan integrasi resmi YouTube API dan otorisasi akun Google.</p></div>
-  </section>;
-}
-
-
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [databaseStatus, setDatabaseStatus] = useState("checking");
   const [signingOut, setSigningOut] = useState(false);
-  const [activePage, setActivePage] = useState("Dashboard");
+  const [activePage, setActivePage] = useState("Ringkasan");
   const [projectToEdit, setProjectToEdit] = useState(null);
   useEffect(() => {
     if (!supabase) { setDatabaseStatus("missing-config"); setAuthReady(true); return; }
@@ -2216,25 +2106,27 @@ function App() {
   return <div className="app-shell">
     <aside className="sidebar"><div className="brand"><img className="brand-logo" src="https://raw.githubusercontent.com/untungaqlagibejo/Getaran/main/render-worker/assets/Logo02.png" alt="Getaran Virtual" /></div>
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
-        {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item")} key={item.label} type="button"
+        {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item") + (item.label==="Buat Berkas" ? " nav-subitem" : "")} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Produksi Musik" && item.label!=="Produksi Kata" && item.label!=="Video 16:9" && item.label!=="Buat Berkas" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Produksi Lagu" ? <SongProduction userId={user.id}/> : activePage==="Produksi Video Musik" ? <MusicVideoProduction userId={user.id}/> : activePage==="Thumbnail" ? <MusicThumbnailStudio userId={user.id}/> : activePage==="Publikasi YouTube" ? <YouTubePublicationStudio userId={user.id}/> : activePage==="Koleksi Lagu" ? <MusicLibrary userId={user.id}/> : activePage==="Dashboard" ? <section className="content">
-        <div className="welcome-row"><div><div className="eyebrow">AI MUSIC WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja untuk menyiapkan materi lagu, mengelola audio, dan membangun katalog musik AI.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
-        <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Produksi musik AI</h2></div><span className="setup-tag"><i /> Proyek aktif</span></div>
+      {activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Produksi Kata" ? <KataBijakStudio userId={user.id}/> : activePage==="Buat Berkas" ? <KataBijakBerkas userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
+        <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
+        <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
-          <article className="feature-card"><div className="card-icon orange">♫</div><div className="card-kicker">01 / KREASI</div><h3>Produksi Lagu</h3><p>Masukkan judul, lalu buat draf lirik dan Style untuk ACE Music.</p><span className="card-state">ACE Music · Custom</span></article>
-          <article className="feature-card"><div className="card-icon blue">▤</div><div className="card-kicker">02 / KATALOG</div><h3>Koleksi Lagu</h3><p>Simpan file audio hasil produksi, dengarkan kembali, dan kelola katalog lagu original.</p><span className="card-state">Perpustakaan audio</span></article>
+          <article className="feature-card"><div className="card-icon purple">▣</div><div className="card-kicker">01 / PRODUKSI</div><h3>Studio Video</h3><p>Tempat menyusun video dengan format vertikal 9:16 dan horizontal 16:9.</p><span className="card-state">Akan dibangun</span></article>
+          <article className="feature-card"><div className="card-icon orange">♫</div><div className="card-kicker">02 / ASET</div><h3>Musik & Video Latar</h3><p>Kelola koleksi musik dan video latar yang akan digunakan dalam produksi.</p><span className="card-state">Koleksi aset aktif bertahap</span></article>
+          <article className="feature-card"><div className="card-icon blue">▤</div><div className="card-kicker">03 / PERSIAPAN</div><h3>Thumbnail</h3><p>Unggah thumbnail sendiri untuk setiap video yang akan diterbitkan.</p><span className="card-state">Akan dibangun</span></article>
+          <article className="feature-card"><div className="card-icon green">↗</div><div className="card-kicker">04 / PUBLIKASI</div><h3>Publikasi YouTube</h3><p>Siapkan metadata, unggah video, dan tentukan jadwal tayang pilihanmu.</p><span className="card-state">Akan dibangun</span></article>
         </div>
         <div className="bottom-note"><div className="note-icon">⌁</div><div><strong>{connectionLabel}</strong><p>{databaseStatus==="connected" ? "Aplikasi berhasil menjangkau layanan Supabase." : "Periksa kembali konfigurasi koneksi Supabase."}</p></div></div>
-        <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Alur produksi</strong><p>Masukkan judul → Generate Lirik & Style → hasilkan lagu di ACE Music → simpan audio → siapkan thumbnail → publikasi.</p></div></div>
-        <footer>GETARAN VIRTUAL <span>•</span> AI MUSIC WORKSPACE</footer></section> :
-        <section className="content"><div className="eyebrow">RUANG PRODUKSI MUSIK AI</div><h1>{activePage}</h1><p className="login-intro">{activePage==="Produksi Video Musik" ? "Ruang untuk mengolah lagu menjadi video musik sedang disiapkan." : activePage==="Thumbnail" ? "Pengelolaan thumbnail untuk setiap lagu sedang disiapkan." : "Pengelolaan metadata dan jadwal publikasi YouTube sedang disiapkan."}</p><div className="bottom-note"><div className="note-icon">♫</div><div><strong>Fondasi GETARAN VIRTUAL</strong><p>Menu ini akan diaktifkan bertahap tanpa menghapus data produksi lama dari Supabase.</p></div></div></section>}
+        <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Dibangun tahap demi tahap</strong><p>Fitur dikembangkan bertahap dengan menjaga alur produksi yang sudah berjalan.</p></div></div>
+        <footer>GETARAN VIRTUAL <span>•</span> WORKSPACE PRODUKSI VIDEO</footer></section> :
+        <section className="content"><div className="eyebrow">DALAM PENGEMBANGAN</div><h1>{activePage}</h1><p className="login-intro">Menu ini akan kita bangun pada tahap berikutnya.</p></section>}
     </main></div>;
 }
 export default App;
