@@ -79,8 +79,8 @@ def storage_download(bucket, object_path, destination):
                 output.write(chunk)
 
 
-def download_latest_voice_sample(destination):
-    """Fetch the newest private KATA BIJAK voice reference owned by the single admin."""
+def download_latest_voice_sample(destination, gender="female"):
+    """Fetch the newest private KATA BIJAK voice reference for the requested voice gender."""
     rows = api(
         "POST",
         "/storage/v1/object/list/gv-voice-samples",
@@ -95,9 +95,12 @@ def download_latest_voice_sample(destination):
         row for row in rows
         if row.get("name")
         and str(row.get("name")).lower().endswith((".mp3", ".wav"))
+        and (str(row.get("name")).lower().startswith("male-") if gender == "male"
+             else not str(row.get("name")).lower().startswith("male-"))
     ]
     if not candidates:
-        raise RuntimeError("Sampel suara privat tidak ditemukan. Simpan sampel suara di menu Kata Bijak.")
+        label = "laki-laki" if gender == "male" else "perempuan"
+        raise RuntimeError(f"Sampel suara kloning {label} tidak ditemukan. Simpan sampel di menu Kata Bijak.")
     candidates.sort(
         key=lambda row: row.get("created_at") or row.get("updated_at") or "",
         reverse=True,
@@ -541,7 +544,7 @@ def generate_kata_bijak_speech(title, quote, destination, voice="id-ID-GadisNeur
     narration = (title.strip() + ". " + quote.strip()).strip()
     if not narration:
         raise RuntimeError("Judul dan isi kata bijak tidak boleh kosong.")
-    if voice == "laras-cloned":
+    if voice in ("laras-cloned", "laras-female-cloned", "laras-male-cloned"):
         print("[TTS] Membuat narasi menggunakan suara kloning pribadi.", flush=True)
         response = HTTP.post(
             f"{LARAS_TTS_URL}/tts",
@@ -972,10 +975,12 @@ def process_job(job):
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 15})
         if is_kata_bijak:
             selected_voice = settings.get("narration_voice") or "id-ID-GadisNeural"
-            narration_path = folder / ("narration.wav" if selected_voice == "laras-cloned" else "narration.mp3")
-            if selected_voice == "laras-cloned":
+            is_cloned_voice = selected_voice in ("laras-cloned", "laras-female-cloned", "laras-male-cloned")
+            narration_path = folder / ("narration.wav" if is_cloned_voice else "narration.mp3")
+            if is_cloned_voice:
+                voice_gender = "male" if selected_voice == "laras-male-cloned" else "female"
                 reference_path = folder / "suara.mp3"
-                download_latest_voice_sample(reference_path)
+                download_latest_voice_sample(reference_path, gender=voice_gender)
                 start_laras_tts(reference_path)
                 try:
                     narration_words = generate_kata_bijak_speech(
