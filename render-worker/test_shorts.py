@@ -1,6 +1,6 @@
 import unittest
 
-from shorts import select_seven_hook_segments
+from shorts import select_seven_hook_segments, _crop_x_expression
 
 
 class ShortsHookSelectionTests(unittest.TestCase):
@@ -29,6 +29,12 @@ class ShortsHookSelectionTests(unittest.TestCase):
             self.assertGreater(clip["word_count"], 0)
         for previous, current in zip(clips, clips[1:]):
             self.assertGreaterEqual(current["start"], previous["end"])
+
+    def test_smart_crop_expression_tracks_between_positions(self):
+        expression = _crop_x_expression([(0.0, 100.0), (5.0, 300.0), (10.0, 200.0)])
+        self.assertIn("if(lt(t,5.000)", expression)
+        self.assertIn("if(lt(t,10.000)", expression)
+        self.assertIn("min(iw-ow", expression)
 
     def test_rejects_short_source_without_repeated_time(self):
         words = []
