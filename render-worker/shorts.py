@@ -305,6 +305,13 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
         raise RuntimeError("Fitur Buat 7 Shorts hanya tersedia untuk video induk 16:9.")
     if not project.get("output_path"):
         raise RuntimeError("File video induk belum tersedia.")
+    settings.update({
+        "shorts_batch_status": "processing",
+        "shorts_batch_progress": 0,
+        "shorts_batch_completed_count": 0,
+        "shorts_batch_error": None,
+    })
+    helpers["db_patch"]("gv_video_projects", {"id": parent_id}, {"project_settings": settings})
     parent_duration = float(project.get("output_duration_seconds") or 0)
     if parent_duration and parent_duration < 105:
         raise RuntimeError("Video induk minimal 1 menit 45 detik agar tujuh Shorts 15 detik dapat dibuat tanpa pengulangan waktu.")
