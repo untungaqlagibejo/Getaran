@@ -753,8 +753,8 @@ def render_video(project, music_asset, background_asset, music_path, background_
     else:
         raise RuntimeError(f"Rasio video tidak didukung: {aspect_ratio}. Pilih 9:16 atau 16:9.")
 
-    if not 7.0 <= clip_duration <= 10.0:
-        raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 7–10 detik.")
+    if not 7.0 <= clip_duration <= 15.0:
+        raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 7–15 detik.")
 
     quote = (project.get("quote_text") or "").strip()
     karaoke_list = make_karaoke_sequence(
