@@ -5,3 +5,4 @@ numpy==2.2.6
 faster-whisper==1.2.1
 av==15.1.0  # wheel-supported PyAV release compatible with faster-whisper
 edge-tts==7.4.2
+opencv-python-headless==4.12.0.88
