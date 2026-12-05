@@ -3,6 +3,7 @@ import json
 import math
 import os
 import subprocess
+import signal
 import tempfile
 import time
 import traceback
@@ -257,6 +258,28 @@ def storage_upload_image(bucket, object_path, source):
         )
     if not response.ok:
         raise RuntimeError(f"Gagal mengunggah referensi thumbnail: {response.status_code} {response.text[:800]}")
+
+
+_ACTIVE_FFMPEG_PROCESS = None
+
+
+def stop_active_ffmpeg():
+    """Stop the active FFmpeg process promptly when the runner is cancelled."""
+    process = _ACTIVE_FFMPEG_PROCESS
+    if process is None or process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        process.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait(timeout=15)
 
 
 def probe_duration(path):
@@ -970,29 +993,40 @@ def render_video(project, music_asset, background_asset, music_path, background_
         "-c:a", "aac", "-b:a", audio_rate, "-movflags", "+faststart",
         output_path,
     ]
-    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+    global _ACTIVE_FFMPEG_PROCESS
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+        start_new_session=True,
+    )
+    _ACTIVE_FFMPEG_PROCESS = process
     last_progress_update = 0.0
-    for line in process.stdout:
-        if line.startswith("out_time_ms="):
-            try:
-                rendered_seconds = int(line.split("=", 1)[1].strip()) / 1_000_000
-                progress = 15 + min(75, int(rendered_seconds / duration * 75))
-                now = time.time()
-                if now - last_progress_update >= 2:
-                    db_patch("gv_render_jobs", {"id": job_id}, {"progress": progress})
-                    last_progress_update = now
-            except (ValueError, ZeroDivisionError):
-                pass
-    stderr = process.stderr.read()
     try:
-        return_code = process.wait(timeout=5 * 60 * 60)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait()
-        raise RuntimeError("Proses FFmpeg melewati batas waktu 5 jam.")
-    if return_code != 0:
-        raise RuntimeError(f"FFmpeg gagal (kode {return_code}): {stderr[-2500:]}")
-    return duration
+        for line in process.stdout:
+            if line.startswith("out_time_ms="):
+                try:
+                    rendered_seconds = int(line.split("=", 1)[1].strip()) / 1_000_000
+                    progress = 15 + min(75, int(rendered_seconds / duration * 75))
+                    now = time.time()
+                    if now - last_progress_update >= 2:
+                        db_patch("gv_render_jobs", {"id": job_id}, {"progress": progress})
+                        last_progress_update = now
+                except (ValueError, ZeroDivisionError):
+                    pass
+        stderr = process.stderr.read()
+        try:
+            return_code = process.wait(timeout=5 * 60 * 60)
+        except subprocess.TimeoutExpired:
+            stop_active_ffmpeg()
+            raise RuntimeError("Proses FFmpeg melewati batas waktu 5 jam.")
+        if return_code != 0:
+            raise RuntimeError(f"FFmpeg gagal (kode {return_code}): {stderr[-2500:]}")
+        return duration
+    finally:
+        _ACTIVE_FFMPEG_PROCESS = None
 
 def project_video_filename(project, existing_paths):
     """Use exactly two title words; add 01, 02, ... when the name is already used."""
