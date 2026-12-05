@@ -497,8 +497,7 @@ function VideoStudio({ userId, initialProject }) {
     if (!config.accept) { setError("Format file " + config.label + " tidak didukung."); return; }
     if (file.size > config.max) { setError("Ukuran file " + config.label + " melebihi batas."); return; }
     setError(""); setMessage(""); setUploadingAsset(type);
-    const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || type;    const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
-    const { error: storageError } = await supabase.storage.from(config.bucket).upload(path, file, { contentType: file.type || undefined, upsert: false });
+    const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || type;    const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;    const { error: storageError } = await supabase.storage.from(config.bucket).upload(path, file, { contentType: file.type || undefined, upsert: false });
     if (storageError) { setError("Gagal mengunggah " + config.label + ": " + storageError.message); setUploadingAsset(""); return; }
     const { data, error: insertError } = await supabase.from("gv_media_assets").insert({
       user_id: userId, asset_type: type, name: file.name, storage_path: path,
@@ -997,8 +996,7 @@ function KataBijakStudio({ userId }) {
       <aside className="studio-summary">
         <div className="studio-section-title"><span>PRATINJAU KONSEP</span><strong>Ringkasan produksi</strong></div>
         <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}>          <span>{ratio} · KATA BIJAK</span><strong>{title.trim() || "Judul dibuat otomatis"}</strong>
-          <p><span className="karaoke-preview-word">Inilah</span> kenyataan yang sering kita lupakan.</p><small>{narrationVoice === "laras-cloned" ? "SUARA KLONING SAYA" : narrationVoice === "id-ID-GadisNeural" ? "SUARA PEREMPUAN" : "SUARA LAKI-LAKI"} · KARAOKE PER KATA</small>
-        </div></div>
+          <p><span className="karaoke-preview-word">Inilah</span> kenyataan yang sering kita lupakan.</p><small>{narrationVoice === "laras-cloned" ? "SUARA KLONING SAYA" : narrationVoice === "id-ID-GadisNeural" ? "SUARA PEREMPUAN" : "SUARA LAKI-LAKI"} · KARAOKE PER KATA</small>        </div></div>
         {backgroundUrl && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span><video src={backgroundUrl} controls playsInline /></div>}
         <div className="studio-asset-summary">
           <div><span>♫ Musik latar</span><strong>{assets.music.find(x=>x.id===musicId)?.name || "Tanpa musik"}</strong></div>
@@ -1497,8 +1495,7 @@ function KataBijakBerkas({ userId }) {
         <button className="preview-button" type="button" onClick={()=>{setImportRows([]);setImportFileName("");}}>Batal</button>
       </div>      <small>Impor selalu membuat baris baru; tidak mengubah atau menghapus berkas yang sudah tersimpan.</small>
     </div>}
-    <form className="berkas-create-form" onSubmit={addDraft}>
-      <div className="studio-section-title"><span>PLAYLIST TUJUAN</span><strong>{activePlaylist}</strong><small>Berkas baru akan disimpan ke playlist ini.</small></div>
+    <form className="berkas-create-form" onSubmit={addDraft}>      <div className="studio-section-title"><span>PLAYLIST TUJUAN</span><strong>{activePlaylist}</strong><small>Berkas baru akan disimpan ke playlist ini.</small></div>
       <div className="berkas-form-grid">
         <label className="studio-label">Judul
           <input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} placeholder="Masukkan judul... (opsional)" />
@@ -1997,12 +1994,18 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           rel="noreferrer" aria-label="Tonton video">
           {video.thumbnailUrl
             ? <img src={video.thumbnailUrl} alt="Thumbnail video" />
-            : video.videoUrl
-              ? <video src={video.videoUrl} muted playsInline preload="metadata" />
+            : video.videoUrl              ? <video src={video.videoUrl} muted playsInline preload="metadata" />
               : <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span></div>}
           <span className="video-result-status is-completed">SELESAI</span>
           {video.videoUrl && <span className="video-result-play">▶</span>}
         </a>
+        {isLandscapeResults && <button type="button"
+          disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)}
+          title={["queued", "processing"].includes(video.project_settings?.shorts_batch_status) ? "Tunggu proses pembuatan Shorts selesai sebelum menghapus." : "Hapus video 16:9 beserta semua Shorts"}
+          onClick={() => deleteVideo(video)}
+          style={{ display: "block", width: "100%", margin: "12px 0 0", padding: "15px 18px", border: "0", borderRadius: "10px", background: "#b42318", color: "#fff", fontSize: "16px", fontWeight: 700, cursor: "pointer", opacity: deletingId === video.id ? 0.65 : 1 }}>
+          {deletingId === video.id ? "Menghapus video + Shorts..." : "⌫ HAPUS VIDEO 16:9 + SEMUA SHORTS"}
+        </button>}
         <div className="video-result-info">
           <div className="video-result-actions">
             <strong title={video.quote_text || video.title || "Video tanpa judul"}>{video.quote_text || video.title || "Video tanpa judul"}</strong>
@@ -2029,10 +2032,6 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
           {video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
-          {isLandscapeResults && <button className="video-result-download danger" type="button"
-            disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)}
-            title={["queued", "processing"].includes(video.project_settings?.shorts_batch_status) ? "Tunggu proses pembuatan Shorts selesai sebelum menghapus." : "Hapus video 16:9 beserta semua Shorts"}
-            onClick={() => deleteVideo(video)}>{deletingId === video.id ? "Menghapus video + Shorts..." : "⌫ Hapus Video + Shorts"}</button>}
           {(isKataBijakResults || isLandscapeResults) && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
             <button className="shorts-create-button" type="button"
               disabled={shortsBusyId === video.id || ["queued", "processing", "completed"].includes(video.project_settings?.shorts_batch_status) || Number(video.output_duration_seconds || 0) < 110}              onClick={() => openShortsCropModal(video)}>
