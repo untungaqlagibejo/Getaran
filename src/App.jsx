@@ -48,7 +48,6 @@ const navigation = [
   { label: "Dashboard", icon: "⌂" },
   { label: "Produksi Lagu", icon: "♫" },
   { label: "Koleksi Lagu", icon: "▤" },
-  { label: "Produksi Video Musik", icon: "▰" },
   { label: "Thumbnail", icon: "▧" },
   { label: "Publikasi YouTube", icon: "↗" },
 ];
