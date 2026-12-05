@@ -1,4 +1,6 @@
 """Run exactly one queued GETARAN VIRTUAL render job on a CI runner."""
+
+# Shorts batches are handled by the same parent-project render queue.
 import signal
 import traceback
 
