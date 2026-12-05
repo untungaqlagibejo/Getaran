@@ -116,7 +116,7 @@ function MusicLibrary({ userId }) {
     let success = 0;
     for (const file of allowed) {
       const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "audio";
-      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
       const { error: storageError } = await supabase.storage.from("gv-music").upload(path, file, { contentType: file.type || "audio/mpeg", upsert: false });
       if (storageError) { setError("Gagal mengunggah " + file.name + ": " + storageError.message); continue; }
       const { error: insertError } = await supabase.from("gv_media_assets").insert({
@@ -716,6 +716,7 @@ function KataBijakStudio({ userId }) {
   const [ratio, setRatio] = useState("9:16");
   const [narrationVoice, setNarrationVoice] = useState("id-ID-GadisNeural");
   const [voiceSample, setVoiceSample] = useState(null);
+  const [voiceSampleMale, setVoiceSampleMale] = useState(null);
   const [voiceSampleLoading, setVoiceSampleLoading] = useState(true);
   const [voiceSampleUploading, setVoiceSampleUploading] = useState(false);
   const [backgroundId, setBackgroundId] = useState("");
@@ -757,20 +758,22 @@ function KataBijakStudio({ userId }) {
         && /\.(mp3|wav)$/i.test(item.name));
       files.sort((a, b) => new Date(b.created_at || b.updated_at || 0).getTime()
         - new Date(a.created_at || a.updated_at || 0).getTime());
-      if (!files.length) {
-        setVoiceSample(null);
-        setVoiceSampleLoading(false);
-        return;
+      const maleFile = files.find(item => /^male-/i.test(item.name));
+      const femaleFile = files.find(item => !/^male-/i.test(item.name));
+      async function resolveSample(item) {
+        if (!item) return null;
+        const path = item.name.includes("/") ? item.name : userId + "/" + item.name;
+        const { data: signed, error: signedError } = await supabase.storage.from("gv-voice-samples").createSignedUrl(path, 3600);
+        if (signedError) throw signedError;
+        return { name: item.name.split("/").pop(), path, signedUrl: signed.signedUrl };
       }
-      const latest = files[0];
-      const path = latest.name.includes("/") ? latest.name : userId + "/" + latest.name;
-      const { data: signed, error: signedError } = await supabase.storage.from("gv-voice-samples")
-        .createSignedUrl(path, 3600);
-      if (signedError) throw signedError;
-      setVoiceSample({ name: latest.name.split("/").pop(), path, signedUrl: signed.signedUrl });
+      const [femaleSample, maleSample] = await Promise.all([resolveSample(femaleFile), resolveSample(maleFile)]);
+      setVoiceSample(femaleSample);
+      setVoiceSampleMale(maleSample);
       setError("");
     } catch (loadError) {
       setVoiceSample(null);
+      setVoiceSampleMale(null);
       setError("Sampel tersimpan, tetapi gagal ditampilkan: " + (loadError?.message || "Coba muat ulang."));
     } finally {
       setVoiceSampleLoading(false);
@@ -778,7 +781,7 @@ function KataBijakStudio({ userId }) {
   }
   useEffect(() => { loadVoiceSample(); }, [userId]);
 
-  async function uploadVoiceSample(event) {
+  async function uploadVoiceSample(event, gender = "female") {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
@@ -851,7 +854,8 @@ function KataBijakStudio({ userId }) {
     setError(""); setMessage(""); setRenderedUrl(""); setProgress(0);
     if (!title.trim()) { setError("Masukkan judul kata bijak."); return; }
     if (!quote.trim()) { setError("Masukkan isi kata bijak yang akan dibacakan."); return; }
-    if (narrationVoice === "laras-cloned" && !voiceSample?.path) { setError("Sampel suara kloning belum tersedia. Periksa sampel tersimpan terlebih dahulu."); return; }
+    if (narrationVoice === "laras-female-cloned" && !voiceSample?.path) { setError("Sampel kloning perempuan belum tersedia."); return; }
+    if (narrationVoice === "laras-male-cloned" && !voiceSampleMale?.path) { setError("Sampel kloning laki-laki belum tersedia. Simpan sampel laki-laki terlebih dahulu."); return; }
     setSaving(true);
     try {
       const category = activePlaylist;
@@ -939,23 +943,30 @@ function KataBijakStudio({ userId }) {
         <p className="studio-footnote kata-duration-note">Durasi mengikuti panjang suara narasi. Format 9:16 maksimal 60 detik; format 16:9 maksimal 60 menit.</p>
         <div className="studio-section-title"><span>03 / SUARA NARASI</span><strong>Suara narasi</strong></div>
         <div className="studio-label">
-          <span>Sampel suara kloning kamu</span>
+          <span>Sampel kloning perempuan</span>
           <label className={voiceSampleUploading ? "upload-button disabled kata-upload-button" : "upload-button kata-upload-button"}>
-            ＋ {voiceSampleUploading ? "Menyimpan sampel..." : "Simpan Sampel Suara"}
-            <input type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" disabled={voiceSampleUploading} onChange={uploadVoiceSample} />
+            ＋ {voiceSampleUploading ? "Menyimpan sampel..." : "Upload Sampel Perempuan"}
+            <input type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" disabled={voiceSampleUploading} onChange={event=>uploadVoiceSample(event, "female")} />
           </label>
-          <small>{voiceSampleLoading ? "Memeriksa sampel suara..." : voiceSample ? "Tersimpan privat: " + voiceSample.name : "Belum ada sampel suara yang terbaca. Coba muat ulang daftar."}</small>
-          <button type="button" className="preview-button" onClick={loadVoiceSample} disabled={voiceSampleLoading}>{voiceSampleLoading ? "Memeriksa..." : "↻ Periksa Sampel Tersimpan"}</button>
+          <small>{voiceSampleLoading ? "Memeriksa sampel..." : voiceSample ? "Tersimpan privat: " + voiceSample.name : "Sampel perempuan lama belum ditemukan."}</small>
           {voiceSample?.signedUrl && <audio className="audio-preview" src={voiceSample.signedUrl} controls preload="metadata" />}
-          {voiceSample && <small>Lokasi: penyimpanan privat GETARAN · Sampel siap diproses untuk kloning.</small>}
+          <span>Sampel kloning laki-laki</span>
+          <label className={voiceSampleUploading ? "upload-button disabled kata-upload-button" : "upload-button kata-upload-button"}>
+            ＋ {voiceSampleUploading ? "Menyimpan sampel..." : "Upload Sampel Laki-laki"}
+            <input type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" disabled={voiceSampleUploading} onChange={event=>uploadVoiceSample(event, "male")} />
+          </label>
+          <small>{voiceSampleLoading ? "Memeriksa sampel..." : voiceSampleMale ? "Tersimpan privat: " + voiceSampleMale.name : "Sampel laki-laki belum tersedia."}</small>
+          {voiceSampleMale?.signedUrl && <audio className="audio-preview" src={voiceSampleMale.signedUrl} controls preload="metadata" />}
+          <button type="button" className="preview-button" onClick={loadVoiceSample} disabled={voiceSampleLoading}>{voiceSampleLoading ? "Memeriksa..." : "↻ Periksa Sampel Tersimpan"}</button>
         </div>
         <label className="studio-label">Karakter suara
           <select value={narrationVoice} onChange={e=>setNarrationVoice(e.target.value)}>
             <option value="id-ID-GadisNeural">Perempuan — tenang dan lembut</option>
             <option value="id-ID-ArdiNeural">Laki-laki — tenang dan tegas</option>
-            <option value="laras-cloned" disabled={!voiceSample}>Suara Kloning Saya{voiceSample ? "" : " — simpan sampel dahulu"}</option>
+            <option value="laras-female-cloned" disabled={!voiceSample}>Kloning suara perempuan{voiceSample ? "" : " — sampel belum tersedia"}</option>
+            <option value="laras-male-cloned" disabled={!voiceSampleMale}>Kloning suara laki-laki{voiceSampleMale ? "" : " — sampel belum tersedia"}</option>
           </select>
-          <small>{narrationVoice === "laras-cloned" ? "Narasi menggunakan suara kloning dari sampel privat kamu." : "Suara kloning menggunakan sampel privat dan hanya berlaku untuk Kata Bijak."}</small>
+          <small>{narrationVoice === "laras-female-cloned" ? "Menggunakan sampel kloning perempuan." : narrationVoice === "laras-male-cloned" ? "Menggunakan sampel kloning laki-laki." : "Suara bawaan tersedia tanpa sampel kloning."}</small>
         </label>
         <div className="studio-section-title"><span>04 / VIDEO LATAR (OPSIONAL)</span><strong>Video atau background polos</strong></div>
         <label className="studio-label">Pilih video latar
