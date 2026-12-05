@@ -1141,16 +1141,19 @@ def fail_job(job, error):
             "status": "failed", "error_message": message,
             "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         })
-        project_rows = db_rows("gv_video_projects", id=f"eq.{job['project_id']}", select="id,project_settings")
+        project_rows = db_rows("gv_video_projects", id=f"eq.{job['project_id']}", select="id,project_settings,output_path")
         project_settings = (project_rows[0].get("project_settings") or {}) if project_rows else {}
         if project_settings.get("shorts_batch_status") in ("queued", "processing"):
             project_settings.update({
                 "shorts_batch_status": "failed",
                 "shorts_batch_error": message,
             })
-            db_patch("gv_video_projects", {"id": job["project_id"]}, {
-                "project_settings": project_settings,
-            })
+            # A Shorts batch operates on an already completed master video.
+            # Keep that master visible in the results list even if Shorts fail.
+            restore_fields = {"project_settings": project_settings}
+            if project_rows and project_rows[0].get("output_path"):
+                restore_fields.update({"status": "completed", "render_error": None})
+            db_patch("gv_video_projects", {"id": job["project_id"]}, restore_fields)
         else:
             db_patch("gv_video_projects", {"id": job["project_id"]}, {
                 "status": "failed", "render_error": message,
