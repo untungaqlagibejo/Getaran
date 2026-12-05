@@ -1761,31 +1761,31 @@ function MusicVideoProduction({ userId }) {
   useEffect(()=>{loadAll();},[userId]);
 
   function change(field,value){setForm(current=>({...current,[field]:value}));setMessage("");}
-  function newProject(){setForm(blank);setEditingId(null);setPreviewUrl("");setPreviewProject("");setError("");setMessage("");}
+  function newProject(){setForm(blank);setEditingId(null);setScenePrompts([]);setPreviewUrl("");setPreviewProject("");setError("");setMessage("");}
   function makePrompt(){
     if(!form.title.trim()){setError("Isi judul video musik terlebih dahulu.");return;}
     if(!form.song_asset_id){setError("Pilih lagu dari Koleksi Lagu terlebih dahulu.");return;}
     if(!form.lyrics.trim()){setError("Masukkan lirik lagu agar adegan dapat dibagi mengikuti struktur lagu.");return;}
     if(!form.visual_concept.trim()){setError("Ceritakan konsep visual video musiknya terlebih dahulu.");return;}
     const song=songs.find(item=>item.id===form.song_asset_id);
-    const rawSections=form.lyrics.split(/\n\s*\n/).map(part=>part.trim()).filter(Boolean);
-    const sections=[];
-    rawSections.forEach((part,index)=>{
-      const lines=part.split("\n").map(line=>line.trim()).filter(Boolean);
-      const heading=lines[0]?.match(/^\[(.+)\]$/);
+    const parsedSections=[];
+    let currentName="Intro";
+    let currentLines=[];
+    form.lyrics.split("\n").map(line=>line.trim()).filter(Boolean).forEach(line=>{
+      const heading=line.match(/^\[(.+)\]$/);
       if(heading){
-        const body=lines.slice(1).join(" ").trim();
-        if(body) sections.push({name:heading[1],text:body});
-      } else {
-        const prior=sections[sections.length-1];
-        if(prior) prior.text += " " + lines.join(" ");
-        else sections.push({name:"Bagian "+(index+1),text:lines.join(" ")});
+        if(currentLines.length) parsedSections.push({name:currentName,text:currentLines});
+        currentName=heading[1];
+        currentLines=[];
+      } else currentLines.push(line);
+    });
+    if(currentLines.length) parsedSections.push({name:currentName,text:currentLines});
+    const sections=[];
+    parsedSections.forEach(section=>{
+      for(let i=0;i<section.text.length;i+=2){
+        sections.push({name:section.name,text:section.text.slice(i,i+2).join(" ")});
       }
     });
-    if(!sections.length){
-      const lines=form.lyrics.split("\n").map(line=>line.trim()).filter(Boolean);
-      for(let i=0;i<lines.length;i+=4) sections.push({name:"Adegan "+(sections.length+1),text:lines.slice(i,i+4).join(" ")});
-    }
     const visualBase=[
       "Song: \""+form.title.trim()+"\". Audio file to attach manually in Flow: \""+(song?.name||"selected song")+"\".",
       "Visual concept: "+form.visual_concept.trim(),
@@ -1813,7 +1813,7 @@ function MusicVideoProduction({ userId }) {
   async function saveProject(){
     if(!form.title.trim()){setError("Judul proyek wajib diisi.");return;}
     setSaving(true);setError("");setMessage("");
-    const payload={user_id:userId,title:form.title.trim(),song_asset_id:form.song_asset_id||null,visual_concept:form.visual_concept+"\\n\\n---LYRICS---\\n"+form.lyrics,visual_style:form.visual_style,aspect_ratio:"16:9",target_platform:"YouTube",video_prompt:form.video_prompt,status:editingId?(projects.find(p=>p.id===editingId)?.status||"draft"):"draft",updated_at:new Date().toISOString()};
+    const payload={user_id:userId,title:form.title.trim(),song_asset_id:form.song_asset_id||null,visual_concept:form.visual_concept+"\n\n---LYRICS---\n"+form.lyrics,visual_style:form.visual_style,aspect_ratio:"16:9",target_platform:"YouTube",video_prompt:form.video_prompt,status:editingId?(projects.find(p=>p.id===editingId)?.status||"draft"):"draft",updated_at:new Date().toISOString()};
     const result=editingId
       ? await supabase.from("gv_music_video_projects").update(payload).eq("id",editingId).eq("user_id",userId).select().single()
       : await supabase.from("gv_music_video_projects").insert(payload).select().single();
@@ -1824,7 +1824,7 @@ function MusicVideoProduction({ userId }) {
   function openProject(project){
     setEditingId(project.id);
     const storedConcept=project.visual_concept||"";
-    const lyricMarker="\\n\\n---LYRICS---\\n";
+    const lyricMarker="\n\n---LYRICS---\n";
     const markerIndex=storedConcept.indexOf(lyricMarker);
     const concept=markerIndex>=0?storedConcept.slice(0,markerIndex):storedConcept;
     const lyrics=markerIndex>=0?storedConcept.slice(markerIndex+lyricMarker.length):"";
