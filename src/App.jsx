@@ -858,7 +858,7 @@ function KataBijakStudio({ userId }) {
     if (narrationVoice === "laras-male-cloned" && !voiceSampleMale?.path) { setError("Sampel kloning laki-laki belum tersedia. Simpan sampel laki-laki terlebih dahulu."); return; }
     setSaving(true);
     try {
-      const projectTitle = title.trim() || quote.trim().split(/\\s+/).slice(0, 6).join(" ").slice(0, 160);
+      const projectTitle = title.trim() || quote.trim().split(/\s+/).slice(0, 6).join(" ").slice(0, 160);
       const category = classifyCategory(projectTitle + " " + quote);
       const values = {
         user_id: userId, title: projectTitle, quote_text: quote.trim(), category,
