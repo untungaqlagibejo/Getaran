@@ -48,7 +48,6 @@ const navigation = [
   { label: "Ringkasan", icon: "⌂" },
   { label: "Produksi Musik", icon: "▣" },
   { label: "Produksi Kata", icon: "✦" },
-  { label: "Buat Berkas", icon: "▤" },
   { label: "Video 16:9", icon: "▰" },
   { label: "Publikasi", icon: "↗" },
   { label: "Pengaturan", icon: "⚙" },
@@ -2114,7 +2113,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Produksi Kata" ? <KataBijakStudio userId={user.id}/> : activePage==="Buat Berkas" ? <KataBijakBerkas userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Produksi Kata" ? <KataBijakStudio userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
