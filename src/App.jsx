@@ -1515,6 +1515,104 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
   </section>;
 }
 
+
+const defaultArtistProfile = {
+  artist_name: "Penyanyi AI GETARAN",
+  voice_gender: "Pria",
+  voice_character: "Lembut, dalam, romantis",
+  primary_genre: "Dangdut koplo modern",
+  genre_notes: "Dangdut koplo modern dengan sentuhan pop melodius, ritme enerjik, dan nuansa romantis.",
+  vocal_direction: "Suara pria dewasa yang lembut dan dalam, hangat, romantis, artikulasi jelas, penghayatan emosional, tidak terlalu agresif, dengan cengkok dangdut yang halus.",
+  identity_prompt: "Male Indonesian singer with a consistent soft, deep, warm and romantic voice. Modern dangdut koplo style with melodic pop influence, expressive but controlled emotion, clear Indonesian diction, smooth subtle dangdut ornaments, rich low-mid register. Keep the same vocal identity, tone, timbre and singing personality across every song."
+};
+
+function ArtistIdentity({ userId }) {
+  const [profile, setProfile] = useState(defaultArtistProfile);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadProfile() {
+      setLoading(true); setError("");
+      const { data, error: queryError } = await supabase.from("gv_artist_profiles")
+        .select("artist_name,voice_gender,voice_character,primary_genre,genre_notes,vocal_direction,identity_prompt")
+        .eq("user_id", userId).maybeSingle();
+      if (!active) return;
+      if (queryError) setError("Gagal memuat identitas: " + queryError.message);
+      else if (data) setProfile({ ...defaultArtistProfile, ...data });
+      setLoading(false);
+    }
+    loadProfile();
+    return () => { active = false; };
+  }, [userId]);
+
+  function updateField(field, value) {
+    setProfile(current => ({ ...current, [field]: value }));
+    setMessage("");
+  }
+
+  function buildIdentityPrompt() {
+    const prompt = `Consistent Indonesian male singer named ${profile.artist_name}. Voice identity: ${profile.voice_character}. Vocal direction: ${profile.vocal_direction}. Main genre: ${profile.primary_genre}. Musical style: ${profile.genre_notes}. Keep exactly the same singer identity, vocal timbre, tone, register, pronunciation and singing personality across every song. Do not change to another singer or vocal character.`;
+    updateField("identity_prompt", prompt);
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    setSaving(true); setMessage(""); setError("");
+    const payload = { ...profile, user_id: userId, is_default: true, updated_at: new Date().toISOString() };
+    const { error: saveError } = await supabase.from("gv_artist_profiles")
+      .upsert(payload, { onConflict: "user_id" });
+    if (saveError) setError("Gagal menyimpan identitas: " + saveError.message);
+    else setMessage("Identitas penyanyi berhasil disimpan dan siap digunakan untuk produksi lagu berikutnya.");
+    setSaving(false);
+  }
+
+  return <section className="content artist-identity-content">
+    <div className="artist-page-heading">
+      <div><div className="eyebrow">KARAKTER VOKAL UTAMA</div><h1>Identitas <em>Penyanyi AI.</em></h1>
+        <p>Simpan satu karakter penyanyi utama agar warna suara dan gaya vokalnya konsisten di setiap lagu.</p></div>
+      <div className="artist-mark">♫</div>
+    </div>
+    {error && <div className="music-message error">{error}</div>}
+    {message && <div className="music-message success">{message}</div>}
+    {loading ? <div className="music-empty">Memuat identitas penyanyi...</div> : <form className="artist-profile-form" onSubmit={saveProfile}>
+      <div className="artist-profile-grid">
+        <div className="artist-form-card">
+          <div className="artist-card-kicker">01 / PROFIL PENYANYI</div>
+          <h2>Karakter utama</h2>
+          <label>Nama panggung / nama penyanyi</label>
+          <input value={profile.artist_name} onChange={e => updateField("artist_name", e.target.value)} required />
+          <div className="artist-two-fields">
+            <div><label>Jenis suara</label><select value={profile.voice_gender} onChange={e => updateField("voice_gender", e.target.value)}><option>Pria</option><option>Wanita</option></select></div>
+            <div><label>Karakter suara</label><input value={profile.voice_character} onChange={e => updateField("voice_character", e.target.value)} required /></div>
+          </div>
+          <label>Genre utama</label>
+          <input value={profile.primary_genre} onChange={e => updateField("primary_genre", e.target.value)} required />
+          <label>Warna musik / ciri khas genre</label>
+          <textarea rows="3" value={profile.genre_notes} onChange={e => updateField("genre_notes", e.target.value)} />
+          <label>Arahan vokal</label>
+          <textarea rows="4" value={profile.vocal_direction} onChange={e => updateField("vocal_direction", e.target.value)} />
+        </div>
+        <div className="artist-form-card artist-prompt-card">
+          <div className="artist-card-kicker">02 / KUNCI KONSISTENSI SUARA</div>
+          <h2>Prompt identitas tetap</h2>
+          <p>Prompt ini menjadi acuan karakter penyanyi saat menyiapkan lagu di AceMusic. Simpan dan gunakan kembali pada setiap produksi.</p>
+          <textarea className="artist-identity-prompt" rows="12" value={profile.identity_prompt} onChange={e => updateField("identity_prompt", e.target.value)} required />
+          <button className="artist-secondary-button" type="button" onClick={buildIdentityPrompt}>↻ Susun prompt dari profil</button>
+          <div className="artist-prompt-tip"><strong>Catatan konsistensi</strong><span>Gunakan identitas vokal yang sama pada setiap lagu. Hasil suara tetap bergantung pada kemampuan dan pengaturan model di AceMusic.</span></div>
+        </div>
+      </div>
+      <div className="artist-save-row">
+        <div><strong>Identitas utama GETARAN</strong><span>Profil ini disimpan di akun dan dapat dipakai ulang untuk lagu berikutnya.</span></div>
+        <button className="artist-save-button" type="submit" disabled={saving}>{saving ? "Menyimpan..." : "Simpan Identitas Penyanyi"}</button>
+      </div>
+    </form>}
+  </section>;
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -1558,7 +1656,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Koleksi Lagu" ? <MusicLibrary userId={user.id}/> : activePage==="Dashboard" ? <section className="content">
+      {activePage==="Identitas Penyanyi AI" ? <ArtistIdentity userId={user.id}/> : activePage==="Koleksi Lagu" ? <MusicLibrary userId={user.id}/> : activePage==="Dashboard" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">AI MUSIC WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja untuk menciptakan lagu original dan membangun katalog musik AI.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Produksi musik AI</h2></div><span className="setup-tag"><i /> Proyek aktif</span></div>
         <div className="feature-grid">
