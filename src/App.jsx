@@ -1538,6 +1538,8 @@ function SongProduction({ userId }) {
   const [error,setError]=useState("");
   const [copyState,setCopyState]=useState("");
   const [advancedOpen,setAdvancedOpen]=useState(false);
+  const [aiEnabled,setAiEnabled]=useState(false);
+  const [generating,setGenerating]=useState(false);
 
   const modelConfig=aceModelConfig;
   const isAceStep=true;
@@ -1567,9 +1569,8 @@ function SongProduction({ userId }) {
     setForm(current=>({...current,advanced_settings:{...current.advanced_settings,[field]:value}}));
     setMessage("");
   }
-  function generateLyrics(){
+  function generateTemplateLyrics(){
     const title=form.title.trim();
-    if(!title){setError("Isi judul lagu terlebih dahulu.");return;}
     const theme=form.theme.trim() || title;
     const choose=items=>items[Math.floor(Math.random()*items.length)];
     const opening=choose(["Di bawah langit malam yang membisu","Saat senja perlahan menghilang","Di antara sunyi dan bayang-bayang","Malam ini hatiku kembali bertanya"]);
@@ -1600,7 +1601,7 @@ function SongProduction({ userId }) {
       "[Instrumental Koplo]","",
       "[Final Chorus]",...chorus,"",
       "[Outro]","Selama napas masih berlagu","Kan kujaga rasa untukmu",""
-    ].join("\\n");
+    ].join("\n");
     const parts=[
       form.arrangement.trim() || "Modern Indonesian dangdut koplo",
       form.mood.trim() ? form.mood+" mood" : "",
@@ -1610,10 +1611,36 @@ function SongProduction({ userId }) {
       "Warm keyboard melody, acoustic guitar, rounded bass, flowing dangdut koplo kendang and emotional string accents",
       "Catchy melodic chorus, polished studio production"
     ].filter(Boolean);
-    const style=parts.join(". ").replace(/\\s+/g," ").slice(0,modelConfig.styleLimit);
+    const style=parts.join(". ").replace(/\s+/g," ").slice(0,modelConfig.styleLimit);
     setForm(current=>({...current,lyrics:lyrics.slice(0,modelConfig.lyricsLimit),music_prompt:style}));
     setError("");
-    setMessage("Lirik dan Style berhasil dibuat. Periksa dan sunting hasilnya sebelum disalin ke ACE Music.");
+    setMessage("Draf template lokal berhasil dibuat. Mode ini tidak menggunakan API dan tidak menimbulkan biaya OpenAI.");
+  }
+  async function generateLyrics(){
+    const title=form.title.trim();
+    if(!title){setError("Isi judul lagu terlebih dahulu.");return;}
+    if(!aiEnabled){generateTemplateLyrics();return;}
+    setGenerating(true);setError("");setMessage("");
+    try{
+      const {data,error:invokeError}=await supabase.functions.invoke("generate-song",{
+        body:{
+          title,
+          theme:form.theme.trim() || title,
+          mood:form.mood,
+          tempo:form.tempo,
+          arrangement:form.arrangement,
+          language:form.language
+        }
+      });
+      if(invokeError)throw new Error(invokeError.message || "Permintaan ke GPT-6 Luna gagal.");
+      if(!data?.lyrics || !data?.style)throw new Error(data?.error || "Respons AI tidak lengkap. Silakan coba lagi.");
+      setForm(current=>({...current,lyrics:String(data.lyrics).slice(0,modelConfig.lyricsLimit),music_prompt:String(data.style).slice(0,modelConfig.styleLimit)}));
+      setMessage("Lirik original dan Style berhasil dibuat oleh GPT-6 Luna. Periksa hasilnya sebelum disalin ke ACE Music.");
+    }catch(err){
+      setError("AI Generator gagal: "+(err?.message || "Terjadi kesalahan. Periksa koneksi dan pengaturan API."));
+    }finally{
+      setGenerating(false);
+    }
   }
   async function copyText(value,label){
     if(!value){setError("Belum ada teks yang bisa disalin.");return;}
@@ -1676,6 +1703,13 @@ function SongProduction({ userId }) {
           <label>Model produksi yang digunakan</label>
           <div className="song-field song-model-locked"><strong>ACE-Step v1.5 XL</strong><span>Free Plan · Komersial diizinkan menurut ketentuan ACE Music</span></div>
           <div className="music-video-help">GETARAN dikunci ke model ini agar tidak keliru membuat lagu dengan model yang memiliki ketentuan komersial berbeda. Batas Style: 512 karakter · Lyrics: 2.000 karakter.</div>
+          <div className="song-ai-toggle" style={{margin:"16px 0",padding:"14px",border:"1px solid #d8d5cf",borderRadius:"12px",background:"#faf9f6"}}>
+            <label style={{display:"flex",alignItems:"center",gap:"10px",fontWeight:700,cursor:"pointer"}}>
+              <input type="checkbox" checked={aiEnabled} onChange={e=>{setAiEnabled(e.target.checked);setError("");setMessage("");}} />
+              Gunakan AI Generator GPT-6 Luna
+            </label>
+            <small style={{display:"block",marginTop:"7px",lineHeight:1.5,color:"#68645e"}}>{aiEnabled?"ON — Generate memakai OpenAI API dan dapat menimbulkan biaya sesuai pemakaian.":"OFF — Generate memakai template lokal tanpa pemanggilan API dan tanpa biaya OpenAI. Default OFF."}</small>
+          </div>
           <label>Judul lagu</label><input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta yang Tak Pernah Usai"/>
           <label>Tema / cerita lagu (opsional, membantu arah lirik)</label><textarea className="song-field" rows="3" value={form.theme} onChange={e=>change("theme",e.target.value)} placeholder="Ceritakan kisah atau pesan lagu. Ini bahan untuk menyusun Style, bukan bagian Lyrics."/>
           <div className="song-field-pair">
@@ -1687,7 +1721,7 @@ function SongProduction({ userId }) {
           <label>Lyrics — hasil generator, boleh disunting</label>
           <textarea className="song-field song-lyrics-field" rows="14" maxLength={modelConfig.lyricsLimit} value={form.lyrics} onChange={e=>change("lyrics",e.target.value.slice(0,modelConfig.lyricsLimit))} placeholder={"[Verse]\nTuliskan bait lagu...\n\n[Chorus]\nTuliskan bagian reff...\n\n[Bridge]\n\n[Outro]"}/>
           <div className="song-lyrics-footer"><span>{form.lyrics.length}/{modelConfig.lyricsLimit} karakter · Pisahkan bagian lagu dengan tag seperti [Verse] dan [Chorus]</span><button type="button" onClick={()=>copyText(form.lyrics,"Lirik tersalin")}>{copyState==="Lirik tersalin"?"✓ Lirik tersalin":"Salin Lyrics"}</button></div>
-          <div className="song-form-actions"><button type="button" className="song-save-draft" onClick={saveDraft} disabled={saving}>{saving?"Menyimpan...":editingId?"Perbarui draft":"Simpan draft lagu"}</button><button type="button" className="song-build-prompt" onClick={generateLyrics}>✦ Generate Lirik & Style</button></div>
+          <div className="song-form-actions"><button type="button" className="song-save-draft" onClick={saveDraft} disabled={saving}>{saving?"Menyimpan...":editingId?"Perbarui draft":"Simpan draft lagu"}</button><button type="button" className="song-build-prompt" onClick={generateLyrics} disabled={generating}>{generating?"Menghubungi GPT-6 Luna...":aiEnabled?"✦ Generate dengan GPT-6 Luna":"✦ Generate Lirik & Style"}</button></div>
         </div>
         <div className="song-prompt-column">
           <div className="song-editor-card song-prompt-card">
