@@ -399,6 +399,7 @@ function ThumbnailLibrary({ userId }) {
 function VideoStudio({ userId, initialProject }) {
   const [title, setTitle] = useState("");
   const [quote, setQuote] = useState("");
+  const [subtitleCorrections, setSubtitleCorrections] = useState("");
   const [typingSpeed, setTypingSpeed] = useState(55);
   const [textSize, setTextSize] = useState(72);
   const [textColor, setTextColor] = useState("cyan");
@@ -467,6 +468,8 @@ function VideoStudio({ userId, initialProject }) {
     setEditingId(project.id);
     setTitle(project.title || "");
     setQuote(project.quote_text || "");
+    const savedCorrections = project.project_settings?.subtitle_corrections || {};
+    setSubtitleCorrections(Object.entries(savedCorrections).map(([wrong, right]) => `${wrong}=${right}`).join("\n"));
     setTypingSpeed(Number(project.typing_speed_ms || 55));
     setTextSize(Number(project.text_size || 72));
     setTextColor(project.text_color || "cyan");
@@ -480,7 +483,7 @@ function VideoStudio({ userId, initialProject }) {
   }
 
   function resetEditor() {
-    setEditingId(""); setTitle(""); setQuote(""); setTypingSpeed(55); setTextSize(72); setTextColor("cyan"); setTextPosition("center"); setRatio("9:16");
+    setEditingId(""); setTitle(""); setQuote(""); setSubtitleCorrections(""); setTypingSpeed(55); setTextSize(72); setTextColor("cyan"); setTextPosition("center"); setRatio("9:16");
     setMusicId(""); setBackgroundId(""); setThumbnailId("");
     setError(""); setMessage("Form siap untuk proyek baru.");
   }
@@ -516,6 +519,18 @@ function VideoStudio({ userId, initialProject }) {
     setUploadingAsset("");
   }
 
+  function parseSubtitleCorrections(raw) {
+    const corrections = {};
+    for (const line of String(raw || "").split(/\r?\n/)) {
+      const separator = line.indexOf("=");
+      if (separator < 1) continue;
+      const wrong = line.slice(0, separator).trim().toLocaleLowerCase("id-ID");
+      const right = line.slice(separator + 1).trim();
+      if (wrong && right && !/\s/.test(wrong)) corrections[wrong] = right;
+    }
+    return corrections;
+  }
+
   const category = classifyCategory(title + " " + quote);
 
   async function createProject(event) {
@@ -531,7 +546,7 @@ function VideoStudio({ userId, initialProject }) {
         user_id: userId, title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
         typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
         music_asset_id: musicId, background_asset_id: backgroundId, thumbnail_asset_id: thumbnailId || null,
-        project_settings: { editor_version: 1, canvas_ratio: ratio }, status: "queued"
+        project_settings: { editor_version: 1, canvas_ratio: ratio, subtitle_corrections: parseSubtitleCorrections(subtitleCorrections) }, status: "queued"
       };
       const { data: project, error: projectError } = await supabase.from("gv_video_projects")
         .insert(values)
@@ -572,6 +587,7 @@ function VideoStudio({ userId, initialProject }) {
         title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
         typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
         music_asset_id: musicId, background_asset_id: backgroundId, thumbnail_asset_id: thumbnailId || null,
+        project_settings: { ...(projects.find(project => project.id === editingId)?.project_settings || {}), editor_version: 1, canvas_ratio: ratio, subtitle_corrections: parseSubtitleCorrections(subtitleCorrections) },
         status: "queued", output_path: null, render_error: null, updated_at: new Date().toISOString()
       }).eq("id", editingId).eq("user_id", userId);
       if (projectError) throw projectError;
@@ -648,6 +664,7 @@ function VideoStudio({ userId, initialProject }) {
         <div className="studio-category-hint">Playlist ditentukan otomatis: <strong>{category}</strong></div>
         <label className="studio-label">Nama proyek<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Contoh: Semangat menjalani hari" maxLength={120} required /></label>
         <label className="studio-label">Teks / kata-kata<textarea value={quote} onChange={e=>setQuote(e.target.value)} placeholder="Tuliskan kata-kata yang akan ditampilkan dalam video..." rows={5} maxLength={3000} /></label>
+        <label className="studio-label">Koreksi ejaan subtitle lagu (opsional)<textarea value={subtitleCorrections} onChange={e=>setSubtitleCorrections(e.target.value)} placeholder={"Salah=Benar\ncontoh: cinta=Cinta"} rows={4} /><small>Satu koreksi per baris dengan format kata salah=kata benar. Koreksi diterapkan pada kata hasil deteksi Whisper tanpa mengubah waktu karaoke. Gunakan hanya kata yang memang terdengar di lagu.</small></label>
         <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Pilih rasio layar</strong></div>
         <div className="ratio-options">
           <button type="button" className={ratio==="9:16" ? "ratio-option selected" : "ratio-option"} onClick={()=>setRatio("9:16")}><span className="ratio-shape vertical-shape" /><strong>9:16</strong><small>Vertikal · Shorts</small></button>
