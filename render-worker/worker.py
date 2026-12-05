@@ -785,7 +785,7 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project, words_ov
 
             for active_word_index, _active_word in enumerate(active_words):
                 image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-                if (project.get("project_settings") or {}).get("workflow_type") != "kata_bijak":
+                if (project.get("project_settings") or {}).get("workflow_type") not in ("kata_bijak", "kata_bijak_short"):
                     draw_main_quote(image, quote, project)
                 painter = ImageDraw.Draw(image)
                 for row_index, row_words in enumerate(visible_lines):
@@ -1035,6 +1035,7 @@ def process_job(job):
             "storage_upload": storage_upload,
             "probe_duration": probe_duration,
             "transcribe_music_words": transcribe_music_words,
+            "make_karaoke_sequence": make_karaoke_sequence,
             "headers": HEADERS,
         })
         return
