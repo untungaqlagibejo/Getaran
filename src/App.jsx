@@ -1665,7 +1665,7 @@ function SongProduction({ userId }) {
         <div className="song-prompt-column">
           <div className="song-editor-card song-prompt-card">
             <div className="song-card-top"><div><span>02 / CUSTOM → STYLE</span><h2>Style musik</h2></div><div className="song-prompt-icon">✦</div></div>
-            <p className="song-prompt-intro">Style menjelaskan genre, mood, pace, instrumen, produksi, dan karakter vokal. Tidak ada pemilih gender atau pengunci penyanyi; arahan vokal ditulis sebagai teks.</p>
+            <p className="song-prompt-intro">Style menjelaskan genre, mood, pace, instrumen, produksi, dan karakter vokal. ACE Music juga menyediakan Style tags yang disarankan di Custom; pilih tag langsung di ACE Music bila tersedia. Tidak ada pemilih gender atau pengunci penyanyi.</p>
             <textarea className="song-field song-prompt-output" rows="10" maxLength={modelConfig.styleLimit} value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value.slice(0,modelConfig.styleLimit))} placeholder="Tulis arahan musik atau klik Susun Style."/>
             <div className="song-lyrics-footer"><span>Batas model {form.ace_model}: {modelConfig.styleLimit} karakter</span><strong>{form.music_prompt.length}/{modelConfig.styleLimit}</strong></div>
             <button type="button" className="song-copy-prompt" onClick={()=>copyText(form.music_prompt,"Style tersalin")}>{copyState==="Style tersalin"?"✓ Style tersalin":"Salin Style"}</button>
@@ -1678,8 +1678,8 @@ function SongProduction({ userId }) {
                   <small>Pengaturan ini tersedia di ACE Music v1 pada Custom → Advanced.</small>
                 </>}
                 {isAceStep&&<>
-                  <label>Duration<select className="song-field" value={form.advanced_settings.step_duration} onChange={e=>changeAdvanced("step_duration",e.target.value)}>{["Auto","30","60","90","120","180","240","300","360","420","480","540","600"].map(v=><option key={v}>{v}</option>)}</select></label>
-                  <label>Tempo<select className="song-field" value={form.advanced_settings.step_tempo} onChange={e=>changeAdvanced("step_tempo",e.target.value)}>{["Auto","Slow","Moderate","Fast"].map(v=><option key={v}>{v}</option>)}</select></label>
+                  <label>Duration<input className="song-field" value={form.advanced_settings.step_duration} onChange={e=>changeAdvanced("step_duration",e.target.value)} placeholder="Auto / nilai yang tampil di ACE Music"/></label>
+                  <label>Tempo<input className="song-field" value={form.advanced_settings.step_tempo} onChange={e=>changeAdvanced("step_tempo",e.target.value)} placeholder="Auto / nilai yang tampil di ACE Music"/></label>
                   <label>Time signature<input className="song-field" value={form.advanced_settings.time_signature} onChange={e=>changeAdvanced("time_signature",e.target.value)} placeholder="Auto, 4/4, 3/4..."/></label>
                   <label>Key<input className="song-field" value={form.advanced_settings.musical_key} onChange={e=>changeAdvanced("musical_key",e.target.value)} placeholder="Auto, C major, A minor..."/></label>
                   <label>Negative styles<textarea className="song-field" rows="2" value={form.advanced_settings.negative_styles} onChange={e=>changeAdvanced("negative_styles",e.target.value)} placeholder="Styles or sounds to avoid..."/></label>
