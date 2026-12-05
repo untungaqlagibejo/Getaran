@@ -334,3 +334,36 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .shorts-crop-confirm{border:1px solid #9a85f7;background:#876be7;color:white}
 .shorts-crop-confirm:disabled{opacity:.55;cursor:wait}
 @media(max-width:620px){.shorts-crop-modal{padding:15px}.shorts-crop-workspace{grid-template-columns:1fr;gap:15px}.shorts-crop-preview{width:min(100%,220px)}.shorts-crop-actions{flex-direction:column-reverse}.shorts-crop-actions button{width:100%}}
+
+
+/* Identitas Penyanyi AI */
+.artist-identity-content{max-width:1180px}
+.artist-page-heading{display:flex;justify-content:space-between;align-items:center;gap:24px;margin:12px 0 28px}
+.artist-page-heading h1{margin:8px 0 10px;color:#f1efff;font:750 clamp(25px,3vw,36px) Manrope,sans-serif;letter-spacing:-1.2px}
+.artist-page-heading h1 em{color:#b9a7ff;font-style:normal}
+.artist-page-heading p{max-width:620px;margin:0;color:#9ba8bd;font-size:12px;line-height:1.7}
+.artist-mark{width:66px;height:66px;flex:0 0 auto;display:grid;place-items:center;border:1px solid #9c86ff55;border-radius:18px;background:linear-gradient(145deg,#9275ff24,#9275ff08);color:#c8baff;font-size:30px}
+.artist-profile-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.artist-form-card{min-width:0;padding:22px;border:1px solid rgba(148,163,184,.17);border-radius:12px;background:linear-gradient(145deg,#182235,#111827)}
+.artist-card-kicker{color:#b9a7ff;font-size:9px;font-weight:800;letter-spacing:1.25px}
+.artist-form-card h2{margin:9px 0 20px;color:#eef0fa;font:700 18px Manrope,sans-serif}
+.artist-form-card>p{margin:-10px 0 16px;color:#9ba8bd;font-size:10px;line-height:1.65}
+.artist-form-card label{display:block;margin:13px 0 6px;color:#bdc7d8;font-size:10px;font-weight:700}
+.artist-form-card input,.artist-form-card select,.artist-form-card textarea{display:block;width:100%;min-width:0;padding:10px 11px;border:1px solid #3b475d;border-radius:7px;outline:none;background:#0d1523;color:#e8ebf4;font:inherit;font-size:11px;line-height:1.6}
+.artist-form-card input:focus,.artist-form-card select:focus,.artist-form-card textarea:focus{border-color:#9b86ff;box-shadow:0 0 0 2px #9275ff1c}
+.artist-form-card textarea{resize:vertical}
+.artist-two-fields{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:12px}
+.artist-identity-prompt{min-height:245px}
+.artist-secondary-button{margin-top:10px;padding:9px 11px;border:1px solid #9275ff66;border-radius:7px;background:#9275ff17;color:#d8ceff;font-size:10px;font-weight:750;cursor:pointer}
+.artist-secondary-button:hover{background:#9275ff2b}
+.artist-prompt-tip{display:grid;gap:5px;margin-top:17px;padding:12px;border:1px solid #9275ff35;border-radius:8px;background:#9275ff0d}
+.artist-prompt-tip strong{color:#d9d0ff;font-size:10px}
+.artist-prompt-tip span{color:#9ba8bd;font-size:9px;line-height:1.6}
+.artist-save-row{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:16px;padding:16px 18px;border:1px solid rgba(148,163,184,.17);border-radius:10px;background:#141d2c}
+.artist-save-row>div{display:grid;gap:4px}
+.artist-save-row strong{color:#e7eaf4;font-size:11px}
+.artist-save-row span{color:#8795aa;font-size:9px;line-height:1.5}
+.artist-save-button{padding:11px 16px;border:1px solid #a18bff;border-radius:7px;background:linear-gradient(135deg,#9275ff,#7054d5);color:white;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}
+.artist-save-button:disabled{opacity:.6;cursor:wait}
+@media(max-width:760px){.artist-profile-grid{grid-template-columns:1fr}.artist-page-heading{align-items:flex-start}.artist-mark{width:50px;height:50px;border-radius:13px;font-size:23px}}
+@media(max-width:520px){.artist-form-card{padding:16px}.artist-two-fields{grid-template-columns:1fr}.artist-save-row{align-items:stretch;flex-direction:column}.artist-save-button{width:100%}.artist-page-heading h1{font-size:26px}}
