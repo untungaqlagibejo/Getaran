@@ -737,7 +737,7 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project, words_ov
 def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id, narration_path=None, narration_words=None):
     is_narration = narration_path is not None
     duration = probe_duration(narration_path if is_narration else music_path)
-    clip_duration = probe_duration(background_path)
+    clip_duration = probe_duration(background_path) if background_path else None
     aspect_ratio = project.get("aspect_ratio", "9:16")
     if aspect_ratio == "16:9":
         if duration > 60 * 60:
@@ -753,7 +753,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
     else:
         raise RuntimeError(f"Rasio video tidak didukung: {aspect_ratio}. Pilih 9:16 atau 16:9.")
 
-    if not 7.0 <= clip_duration <= 15.0:
+    if clip_duration is not None and not 7.0 <= clip_duration <= 15.0:
         raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 7–15 detik.")
 
     quote = (project.get("quote_text") or "").strip()
@@ -763,8 +763,12 @@ def render_video(project, music_asset, background_asset, music_path, background_
     )
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     filters = []
-    use_stream_loop = aspect_ratio == "16:9" and duration > 300
-    if use_stream_loop:
+    use_stream_loop = bool(background_path) and aspect_ratio == "16:9" and duration > 300
+    if not background_path:
+        command += ["-f", "lavfi", "-i", f"color=c=black:s={WIDTH}x{HEIGHT}:r={FPS}:d={duration:.3f}"]
+        video_input_count = 1
+        filters.append("[0:v]format=yuv420p[background]")
+    elif use_stream_loop:
         command += ["-stream_loop", "-1", "-i", background_path]
         video_input_count = 1
         filters.append(
@@ -913,24 +917,26 @@ def process_job(job):
     settings = project.get("project_settings") or {}
     is_kata_bijak = settings.get("workflow_type") == "kata_bijak"
     music_rows = db_rows("gv_media_assets", id=f"eq.{project['music_asset_id']}", select="*") if project.get("music_asset_id") else []
-    video_rows = db_rows("gv_media_assets", id=f"eq.{project['background_asset_id']}", select="*")
-    if not video_rows or (not is_kata_bijak and not music_rows):
+    video_rows = db_rows("gv_media_assets", id=f"eq.{project['background_asset_id']}", select="*") if project.get("background_asset_id") else []
+    if (not video_rows and not is_kata_bijak) or (not is_kata_bijak and not music_rows):
         raise RuntimeError("File musik/video latar proyek tidak lengkap.")
     music_asset = music_rows[0] if music_rows else None
-    video_asset = video_rows[0]
+    video_asset = video_rows[0] if video_rows else None
     if music_asset:
         music_asset["storage_bucket"] = "gv-music"
-    video_asset["storage_bucket"] = "gv-backgrounds"
+    if video_asset:
+        video_asset["storage_bucket"] = "gv-backgrounds"
 
     with tempfile.TemporaryDirectory(prefix=f"getaran-{job_id}-") as temp:
         folder = Path(temp)
         music_path = folder / "music.mp3" if music_asset else None
-        background_path = folder / "background.mp4"
+        background_path = folder / "background.mp4" if video_asset else None
         output_path = folder / "final.mp4"
         if music_asset:
             storage_download(music_asset["storage_bucket"], music_asset["storage_path"], music_path)
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 8})
-        storage_download(video_asset["storage_bucket"], video_asset["storage_path"], background_path)
+        if video_asset:
+            storage_download(video_asset["storage_bucket"], video_asset["storage_path"], background_path)
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 15})
         if is_kata_bijak:
             selected_voice = settings.get("narration_voice") or "id-ID-GadisNeural"
