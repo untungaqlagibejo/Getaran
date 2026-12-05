@@ -625,7 +625,7 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project, words_ov
         import re
         for item in words:
             token = item.get("text", "")
-            match = re.match(r"^([^\\w]*)([\\w'-]+)([^\\w]*)$", token, flags=re.UNICODE)
+            match = re.match(r"^([^\w]*)([\w'-]+)([^\w]*)$", token, flags=re.UNICODE)
             if not match:
                 continue
             prefix, core, suffix = match.groups()
