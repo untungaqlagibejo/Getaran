@@ -1055,6 +1055,7 @@ function KataBijakBerkas({ userId }) {
   const [drafts, setDrafts] = useState([]);
   const [title, setTitle] = useState("");
   const [quote, setQuote] = useState("");
+  const [ratio, setRatio] = useState("9:16");
   const [musicFile, setMusicFile] = useState(null);
   const [backgroundFile, setBackgroundFile] = useState(null);
   const [editingId, setEditingId] = useState("");
@@ -1157,7 +1158,7 @@ function KataBijakBerkas({ userId }) {
         title: title.trim(),
         quote_text: quote.trim(),
         category,
-        aspect_ratio: "9:16",
+        aspect_ratio: ratio,
         typing_speed_ms: 55,
         text_size: 64,
         text_color: "gold",
@@ -1167,7 +1168,7 @@ function KataBijakBerkas({ userId }) {
         thumbnail_asset_id: null,
         project_settings: {
           editor_version: 1,
-          canvas_ratio: "9:16",
+          canvas_ratio: ratio,
           workflow_type: "kata_bijak",
           is_draft: true,
           narration_voice: "laras-cloned",
@@ -1178,13 +1179,14 @@ function KataBijakBerkas({ userId }) {
       };
       const wasEditing = Boolean(editingId);
       const { data, error: insertError } = editingId
-        ? await supabase.from("gv_video_projects").update({ title:values.title, quote_text:values.quote_text, category:values.category, music_asset_id:values.music_asset_id, background_asset_id:values.background_asset_id }).eq("id",editingId).eq("user_id",userId).select("id,title,quote_text,category,background_asset_id,music_asset_id,created_at,project_settings").single()
-        : await supabase.from("gv_video_projects").insert(values).select("id,title,quote_text,category,background_asset_id,music_asset_id,created_at,project_settings").single();
+        ? await supabase.from("gv_video_projects").update({ title:values.title, quote_text:values.quote_text, category:values.category, aspect_ratio:values.aspect_ratio, music_asset_id:values.music_asset_id, background_asset_id:values.background_asset_id, project_settings:values.project_settings }).eq("id",editingId).eq("user_id",userId).select("id,title,quote_text,category,aspect_ratio,background_asset_id,music_asset_id,created_at,project_settings").single()
+        : await supabase.from("gv_video_projects").insert(values).select("id,title,quote_text,category,aspect_ratio,background_asset_id,music_asset_id,created_at,project_settings").single();
       if (insertError) throw insertError;
       setDrafts(current => editingId ? current.map(item => item.id === editingId ? data : item) : [...current, data]);
       setEditingId("");
       setTitle("");
       setQuote("");
+      setRatio("9:16");
       setMusicFile(null);
       setBackgroundFile(null);
       setBackgroundId("");
@@ -1296,14 +1298,14 @@ function KataBijakBerkas({ userId }) {
         ...(project.project_settings || {}),
         workflow_type: "kata_bijak",
         is_draft: false,
-        canvas_ratio: "9:16",
+        canvas_ratio: project.aspect_ratio || "9:16",
         narration_voice: "laras-cloned",
         narration_style: "calm_authoritative",
         karaoke_mode: "word"
       };
       const { error: projectError } = await supabase.from("gv_video_projects")
         .update({
-          aspect_ratio: "9:16",
+          aspect_ratio: project.aspect_ratio || "9:16",
           project_settings: settings,
           status: "queued",
           render_error: null,
@@ -1503,14 +1505,19 @@ function KataBijakBerkas({ userId }) {
         </label>
       </div>
       <div className="berkas-fixed-settings">
-        <span>Rasio layar <strong>9:16</strong></span>
+        <label className="studio-label">Rasio layar
+          <select value={ratio} onChange={event => setRatio(event.target.value)}>
+            <option value="9:16">9:16 · Vertikal (Shorts)</option>
+            <option value="16:9">16:9 · Horizontal (YouTube)</option>
+          </select>
+        </label>
         <span>Suara narasi <strong>Suara Kloning Saya</strong> {voiceReady ? "· Sampel tersedia" : "· Sampel belum ditemukan"}</span>
         <span>Musik latar <strong>Opsional</strong></span>
       </div>
       <button className="studio-render-button berkas-save-button" type="submit" disabled={saving || loading}>
         {saving ? "Menyimpan berkas..." : editingId ? "SIMPAN PERUBAHAN" : "＋ SIMPAN"}
       </button>
-      {editingId && <button className="preview-button" type="button" onClick={()=>{setEditingId("");setTitle("");setQuote("");setMusicFile(null);setBackgroundFile(null);setBackgroundId("");setMusicId("");}}>Batal Edit</button>}
+      {editingId && <button className="preview-button" type="button" onClick={()=>{setEditingId("");setTitle("");setQuote("");setRatio("9:16");setMusicFile(null);setBackgroundFile(null);setBackgroundId("");setMusicId("");}}>Batal Edit</button>}
     </form>
 
     {error && <div className="music-message error">{error}</div>}
@@ -1530,7 +1537,7 @@ function KataBijakBerkas({ userId }) {
           <td data-label="Kata Bijak"><span className="berkas-quote">{project.quote_text}</span></td>
           <td data-label="Video Latar"><div className="berkas-row-upload-cell"><span className="berkas-row-asset-name">{assetName("background", project.background_asset_id)}</span><label style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,padding:"7px 10px",border:"1px solid var(--line, #ddd)",borderRadius:8,cursor:uploadingRowAsset===project.id+":background"?"wait":"pointer",fontSize:12,whiteSpace:"nowrap",opacity:uploadingRowAsset===project.id+":background"?0.55:1}}>{uploadingRowAsset===project.id+":background"?"Mengunggah…":"＋ Upload"}<input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" disabled={Boolean(uploadingRowAsset)} onChange={event=>uploadAssetForRow(project,"background",event)} style={{display:"none"}} /></label></div></td>
           <td data-label="Musik Latar"><div className="berkas-row-upload-cell"><span className="berkas-row-asset-name">{assetName("music", project.music_asset_id)}</span><label style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,padding:"7px 10px",border:"1px solid var(--line, #ddd)",borderRadius:8,cursor:uploadingRowAsset===project.id+":music"?"wait":"pointer",fontSize:12,whiteSpace:"nowrap",opacity:uploadingRowAsset===project.id+":music"?0.55:1}}>{uploadingRowAsset===project.id+":music"?"Mengunggah…":"＋ Upload"}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" disabled={Boolean(uploadingRowAsset)} onChange={event=>uploadAssetForRow(project,"music",event)} style={{display:"none"}} /></label></div></td>
-          <td data-label="Buat"><div className="berkas-row-actions"><div className="berkas-row-menu-wrap"><button className="video-result-menu-trigger" type="button" aria-label="Menu berkas" onClick={()=>setOpenRowMenu(openRowMenu===project.id?"":project.id)}>⋮</button>{openRowMenu===project.id && <div className="video-result-menu"><button type="button" onClick={()=>{setEditingId(project.id);setActivePlaylist(project.category || "KATA BIJAK KEHIDUPAN");setTitle(project.title||"");setQuote(project.quote_text||"");setBackgroundId(project.background_asset_id||"");setMusicId(project.music_asset_id||"");setMusicFile(null);setBackgroundFile(null);setOpenRowMenu("");window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button><button type="button" className="danger" onClick={async()=>{if(!window.confirm("Hapus berkas ini?"))return;const {error:e}=await supabase.from("gv_video_projects").delete().eq("id",project.id).eq("user_id",userId);if(e)setError("Gagal menghapus: "+e.message);else setDrafts(current=>current.filter(item=>item.id!==project.id));setOpenRowMenu("");}}>Hapus</button></div>}</div><button className="berkas-create-button" type="button"
+          <td data-label="Buat"><div className="berkas-row-actions"><div className="berkas-row-menu-wrap"><button className="video-result-menu-trigger" type="button" aria-label="Menu berkas" onClick={()=>setOpenRowMenu(openRowMenu===project.id?"":project.id)}>⋮</button>{openRowMenu===project.id && <div className="video-result-menu"><button type="button" onClick={()=>{setEditingId(project.id);setActivePlaylist(project.category || "KATA BIJAK KEHIDUPAN");setTitle(project.title||"");setQuote(project.quote_text||"");setRatio(project.aspect_ratio || project.project_settings?.canvas_ratio || "9:16");setBackgroundId(project.background_asset_id||"");setMusicId(project.music_asset_id||"");setMusicFile(null);setBackgroundFile(null);setOpenRowMenu("");window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button><button type="button" className="danger" onClick={async()=>{if(!window.confirm("Hapus berkas ini?"))return;const {error:e}=await supabase.from("gv_video_projects").delete().eq("id",project.id).eq("user_id",userId);if(e)setError("Gagal menghapus: "+e.message);else setDrafts(current=>current.filter(item=>item.id!==project.id));setOpenRowMenu("");}}>Hapus</button></div>}</div><button className="berkas-create-button" type="button"
             onClick={() => createOneVideo(project)}
             disabled={Boolean(activeRenderId) || !voiceReady || renderStates[project.id] === "Selesai"}>
             {renderStates[project.id] === "Selesai" ? "✓ Selesai" : activeRenderId === project.id ? "Memproses..." : renderStates[project.id]?.startsWith("Gagal") ? "↻ Coba lagi" : "▶ Buat"}
