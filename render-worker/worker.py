@@ -662,6 +662,22 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project, words_ov
     frame_number = 0
     global_word_offset = 0
     with open(listing_path, "w", encoding="utf-8") as listing:
+        # Keep the intro free of karaoke highlighting. Whisper timestamps are
+        # absolute offsets in the source track, so the concat timeline must
+        # preserve the gap before the first detected sung word.
+        first_word_start = max(0.0, min(float(words[0]["start"]), float(duration)))
+        if first_word_start > 0.04:
+            intro_image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+            draw_channel_logo(intro_image)
+            intro_path = folder / "karaoke_intro.png"
+            intro_image.save(intro_path, format="PNG", optimize=False, compress_level=1)
+            listing.write(f"file '{intro_path.as_posix()}'\\n")
+            listing.write(f"duration {first_word_start:.6f}\\n")
+            print(
+                f"[KARAOKE] Intro preserved: first lyric highlight starts at {first_word_start:.2f}s",
+                flush=True,
+            )
+
         for active_line_index, active_words in enumerate(lines):
             if active_line_index % 2 == 0:
                 visible_lines = [
