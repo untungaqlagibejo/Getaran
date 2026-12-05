@@ -497,8 +497,7 @@ function VideoStudio({ userId, initialProject }) {
     if (!config.accept) { setError("Format file " + config.label + " tidak didukung."); return; }
     if (file.size > config.max) { setError("Ukuran file " + config.label + " melebihi batas."); return; }
     setError(""); setMessage(""); setUploadingAsset(type);
-    const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || type;
-    const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
+    const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || type;    const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
     const { error: storageError } = await supabase.storage.from(config.bucket).upload(path, file, { contentType: file.type || undefined, upsert: false });
     if (storageError) { setError("Gagal mengunggah " + config.label + ": " + storageError.message); setUploadingAsset(""); return; }
     const { data, error: insertError } = await supabase.from("gv_media_assets").insert({
@@ -997,8 +996,7 @@ function KataBijakStudio({ userId }) {
       </form>
       <aside className="studio-summary">
         <div className="studio-section-title"><span>PRATINJAU KONSEP</span><strong>Ringkasan produksi</strong></div>
-        <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}>
-          <span>{ratio} · KATA BIJAK</span><strong>{title.trim() || "Judul dibuat otomatis"}</strong>
+        <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}>          <span>{ratio} · KATA BIJAK</span><strong>{title.trim() || "Judul dibuat otomatis"}</strong>
           <p><span className="karaoke-preview-word">Inilah</span> kenyataan yang sering kita lupakan.</p><small>{narrationVoice === "laras-cloned" ? "SUARA KLONING SAYA" : narrationVoice === "id-ID-GadisNeural" ? "SUARA PEREMPUAN" : "SUARA LAKI-LAKI"} · KARAOKE PER KATA</small>
         </div></div>
         {backgroundUrl && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span><video src={backgroundUrl} controls playsInline /></div>}
@@ -1497,8 +1495,7 @@ function KataBijakBerkas({ userId }) {
       <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
         <button className="studio-render-button" type="button" onClick={importDraftsCsv} disabled={importing}>{importing?"Mengimpor...":"＋ Tambahkan "+importRows.length+" Berkas Baru"}</button>
         <button className="preview-button" type="button" onClick={()=>{setImportRows([]);setImportFileName("");}}>Batal</button>
-      </div>
-      <small>Impor selalu membuat baris baru; tidak mengubah atau menghapus berkas yang sudah tersimpan.</small>
+      </div>      <small>Impor selalu membuat baris baru; tidak mengubah atau menghapus berkas yang sudah tersimpan.</small>
     </div>}
     <form className="berkas-create-form" onSubmit={addDraft}>
       <div className="studio-section-title"><span>PLAYLIST TUJUAN</span><strong>{activePlaylist}</strong><small>Berkas baru akan disimpan ke playlist ini.</small></div>
@@ -1878,41 +1875,78 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
   }
 
   async function deleteVideo(video) {
-    if (!window.confirm("Hapus video ini secara permanen?")) return;
+    const shortCount = video.shorts?.length || video.project_settings?.shorts_child_ids?.length || 0;
+    if (!window.confirm("Hapus video 16:9 ini beserta " + shortCount + " Shorts yang terhubung? Semua file video dan catatan produksinya akan dihapus permanen.")) return;
     setDeletingId(video.id);
     setError("");
+    setShortsMessage("");
     try {
-      const { error: jobsError } = await supabase.from("gv_render_jobs").delete().eq("project_id", video.id).eq("user_id", userId);
-      if (jobsError) throw jobsError;
-      const childIds = video.project_settings?.shorts_child_ids || [];
+      const { data: linkedChildren, error: childrenQueryError } = await supabase.from("gv_video_projects")
+        .select("id,output_bucket,output_path,thumbnail_asset_id")
+        .eq("user_id", userId)
+        .contains("project_settings", { parent_project_id: video.id });
+      if (childrenQueryError) throw childrenQueryError;
+
+      const knownIds = [
+        ...(video.project_settings?.shorts_child_ids || []),
+        ...(video.shorts || []).map(short => short.id),
+        ...((linkedChildren || []).map(child => child.id))
+      ];
+      const childIds = [...new Set(knownIds.filter(id => id && id !== video.id))];
+      let children = linkedChildren || [];
       if (childIds.length) {
-        const { data: children, error: childrenQueryError } = await supabase.from("gv_video_projects")
-          .select("id,output_bucket,output_path").in("id", childIds).eq("user_id", userId);
-        if (childrenQueryError) throw childrenQueryError;
-        const pathsByBucket = {};
-        for (const child of children || []) {
-          if (!child.output_path) continue;
-          const bucket = child.output_bucket || "gv-rendered-videos";
-          pathsByBucket[bucket] = [...(pathsByBucket[bucket] || []), child.output_path];
+        const { data: allChildren, error: allChildrenError } = await supabase.from("gv_video_projects")
+          .select("id,output_bucket,output_path,thumbnail_asset_id")
+          .in("id", childIds).eq("user_id", userId);
+        if (allChildrenError) throw allChildrenError;
+        children = allChildren || [];
+      }
+
+      const allProjectIds = [video.id, ...childIds];
+      const { error: jobsError } = await supabase.from("gv_render_jobs")
+        .delete().in("project_id", allProjectIds).eq("user_id", userId);
+      if (jobsError) throw jobsError;
+
+      const pathsByBucket = {};
+      for (const project of [video, ...children]) {
+        if (!project.output_path) continue;
+        const bucket = project.output_bucket || "gv-rendered-videos";
+        pathsByBucket[bucket] = [...(pathsByBucket[bucket] || []), project.output_path];
+      }
+      for (const [bucket, paths] of Object.entries(pathsByBucket)) {
+        const { error: removeError } = await supabase.storage.from(bucket).remove([...new Set(paths)]);
+        if (removeError) throw removeError;
+      }
+
+      const thumbnailIds = [...new Set([video.thumbnail_asset_id, ...children.map(child => child.thumbnail_asset_id)].filter(Boolean))];
+      if (thumbnailIds.length) {
+        const { data: thumbnails, error: thumbnailQueryError } = await supabase.from("gv_media_assets")
+          .select("id,storage_path").in("id", thumbnailIds).eq("user_id", userId).eq("asset_type", "thumbnail");
+        if (thumbnailQueryError) throw thumbnailQueryError;
+        const thumbnailPaths = (thumbnails || []).map(asset => asset.storage_path).filter(Boolean);
+        if (thumbnailPaths.length) {
+          const { error: thumbnailStorageError } = await supabase.storage.from("gv-thumbnails").remove(thumbnailPaths);
+          if (thumbnailStorageError) throw thumbnailStorageError;
         }
-        for (const [bucket, paths] of Object.entries(pathsByBucket)) {
-          const { error: removeError } = await supabase.storage.from(bucket).remove(paths);
-          if (removeError) throw removeError;
-        }
+        const { error: thumbnailRowsError } = await supabase.from("gv_media_assets")
+          .delete().in("id", thumbnailIds).eq("user_id", userId).eq("asset_type", "thumbnail");
+        if (thumbnailRowsError) throw thumbnailRowsError;
+      }
+
+      if (childIds.length) {
         const { error: deleteChildrenError } = await supabase.from("gv_video_projects")
           .delete().in("id", childIds).eq("user_id", userId);
         if (deleteChildrenError) throw deleteChildrenError;
       }
-      if (video.output_path) {
-        const { error: storageError } = await supabase.storage.from(video.output_bucket || "gv-rendered-videos").remove([video.output_path]);
-        if (storageError) throw storageError;
-      }
-      const { error: projectError } = await supabase.from("gv_video_projects").delete().eq("id", video.id).eq("user_id", userId);
+      const { error: projectError } = await supabase.from("gv_video_projects")
+        .delete().eq("id", video.id).eq("user_id", userId);
       if (projectError) throw projectError;
+
       setVideos(current => current.filter(item => item.id !== video.id));
       setOpenMenuId("");
+      setShortsMessage("Video utama dan " + childIds.length + " Shorts yang terhubung berhasil dihapus.");
     } catch (deleteError) {
-      setError("Gagal menghapus video: " + (deleteError?.message || "Kesalahan tidak diketahui"));
+      setError("Gagal menghapus video beserta Shorts: " + (deleteError?.message || "Kesalahan tidak diketahui"));
     } finally {
       setDeletingId("");
     }
@@ -1995,10 +2029,13 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
           {video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
+          {isLandscapeResults && <button className="video-result-download danger" type="button"
+            disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)}
+            title={["queued", "processing"].includes(video.project_settings?.shorts_batch_status) ? "Tunggu proses pembuatan Shorts selesai sebelum menghapus." : "Hapus video 16:9 beserta semua Shorts"}
+            onClick={() => deleteVideo(video)}>{deletingId === video.id ? "Menghapus video + Shorts..." : "⌫ Hapus Video + Shorts"}</button>}
           {(isKataBijakResults || isLandscapeResults) && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
             <button className="shorts-create-button" type="button"
-              disabled={shortsBusyId === video.id || ["queued", "processing", "completed"].includes(video.project_settings?.shorts_batch_status) || Number(video.output_duration_seconds || 0) < 110}
-              onClick={() => openShortsCropModal(video)}>
+              disabled={shortsBusyId === video.id || ["queued", "processing", "completed"].includes(video.project_settings?.shorts_batch_status) || Number(video.output_duration_seconds || 0) < 110}              onClick={() => openShortsCropModal(video)}>
               {shortsBusyId === video.id ? "Menyiapkan..." :
                 video.project_settings?.shorts_batch_status === "queued" || video.project_settings?.shorts_batch_status === "processing"
                   ? "Sedang membuat " + Number(video.project_settings?.shorts_batch_completed_count || 0) + "/7 Shorts..."
