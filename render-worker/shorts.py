@@ -415,6 +415,7 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
                 "shorts_batch_progress": index,
                 "shorts_batch_completed_count": index,
                 "shorts_batch_error": None,
+                "shorts_child_ids": child_ids,
             })
             db_patch("gv_video_projects", {"id": parent_id}, {"project_settings": settings})
             db_patch("gv_render_jobs", {"id": job["job_id"]}, {
