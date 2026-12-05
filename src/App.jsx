@@ -1831,11 +1831,24 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       const { error: childError } = await supabase.from("gv_video_projects").delete().eq("id", short.id).eq("user_id", userId);
       if (childError) throw childError;
       const nextIds = (parent.project_settings?.shorts_child_ids || []).filter(id => id !== short.id);
-      const nextSettings = { ...(parent.project_settings || {}), shorts_child_ids: nextIds };
+      const remainingShorts = (parent.shorts || []).filter(child => child.id !== short.id);
+      const allShortsDeleted = remainingShorts.length === 0;
+      const nextSettings = {
+        ...(parent.project_settings || {}),
+        shorts_child_ids: nextIds,
+        ...(allShortsDeleted ? {
+          shorts_batch_id: null,
+          shorts_batch_status: null,
+          shorts_batch_progress: 0,
+          shorts_batch_completed_count: 0,
+          shorts_batch_completed_at: null,
+          shorts_batch_error: null
+        } : {})
+      };
       const { error: parentError } = await supabase.from("gv_video_projects").update({ project_settings: nextSettings }).eq("id", parent.id).eq("user_id", userId);
       if (parentError) throw parentError;
       setVideos(current => current.map(item => item.id === parent.id
-        ? { ...item, project_settings: nextSettings, shorts: (item.shorts || []).filter(child => child.id !== short.id) }
+        ? { ...item, project_settings: nextSettings, shorts: remainingShorts }
         : item));
       setShortsMessage("Short berhasil dihapus. Video utama dan Shorts lainnya tetap aman.");
     } catch (deleteError) {
