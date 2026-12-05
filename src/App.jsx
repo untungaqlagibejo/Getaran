@@ -340,7 +340,7 @@ function ThumbnailLibrary({ userId }) {
     let success = 0, failed = 0;
     for (const file of allowed) {
       const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "thumbnail";
-      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
       const { error: storageError } = await supabase.storage.from("gv-thumbnails").upload(path, file, {
         contentType: file.type || "image/jpeg", upsert: false
       });
@@ -758,7 +758,7 @@ function KataBijakStudio({ userId }) {
         && /\.(mp3|wav)$/i.test(item.name));
       files.sort((a, b) => new Date(b.created_at || b.updated_at || 0).getTime()
         - new Date(a.created_at || a.updated_at || 0).getTime());
-      const isMaleSample = name => /^male-/i.test(name) || /-pa2\\.(mp3|wav)$/i.test(name);
+      const isMaleSample = name => /^male-/i.test(name) || /-pa2\.(mp3|wav)$/i.test(name);
       const maleFile = files.find(item => isMaleSample(item.name));
       const femaleFile = files.find(item => !isMaleSample(item.name));
       async function resolveSample(item) {
