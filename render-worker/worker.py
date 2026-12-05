@@ -620,6 +620,22 @@ def draw_main_quote(image, quote, project):
 def make_karaoke_sequence(duration, folder, music_path, quote, project, words_override=None):
     """Render word-synchronized karaoke from TTS timing or Whisper music transcription."""
     words = words_override if words_override is not None else transcribe_music_words(music_path, duration)
+    corrections = (project.get("project_settings") or {}).get("subtitle_corrections") or {}
+    if corrections:
+        import re
+        for item in words:
+            token = item.get("text", "")
+            match = re.match(r"^([^\\w]*)([\\w'-]+)([^\\w]*)$", token, flags=re.UNICODE)
+            if not match:
+                continue
+            prefix, core, suffix = match.groups()
+            replacement = corrections.get(core.lower())
+            if replacement:
+                if core[:1].isupper():
+                    replacement = replacement[:1].upper() + replacement[1:]
+                item["text"] = prefix + replacement + suffix
+        print(f"[KARAOKE] Applied {len(corrections)} manual spelling correction(s).", flush=True)
+
     if not words:
         # Instrumental tracks still produce a valid MP4; show only the channel logo.
         image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
