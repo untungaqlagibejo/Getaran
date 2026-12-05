@@ -30,6 +30,24 @@ class ShortsHookSelectionTests(unittest.TestCase):
         for previous, current in zip(clips, clips[1:]):
             self.assertGreaterEqual(current["start"], previous["end"])
 
+    def test_falls_back_to_seven_distinct_windows_with_sparse_transcript(self):
+        words = []
+        for index in range(24):
+            start = index * 4.5
+            words.append({
+                "text": "rindu" if index % 2 == 0 else "kembali",
+                "start": start,
+                "end": start + 0.5,
+            })
+
+        clips = select_seven_hook_segments(words, 110.0)
+
+        self.assertEqual(len(clips), 7)
+        for clip in clips:
+            self.assertEqual(clip["duration"], 15.0)
+        for previous, current in zip(clips, clips[1:]):
+            self.assertGreaterEqual(current["start"], previous["end"])
+
     def test_smart_crop_expression_tracks_between_positions(self):
         expression = _crop_x_expression([(0.0, 100.0), (5.0, 300.0), (10.0, 200.0)])
         self.assertIn("if(lt(t,5.000)", expression)
