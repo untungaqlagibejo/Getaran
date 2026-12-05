@@ -1661,19 +1661,13 @@ function SongProduction({ userId }) {
     if(!form.title.trim()){setError("Isi judul lagu terlebih dahulu.");return;}
     const singer = artist.identity_prompt || `Indonesian ${artist.voice_gender||"male"} singer with ${artist.voice_character||"soft, deep and romantic"} voice. Main genre: ${artist.primary_genre||"modern dangdut koplo"}. ${artist.vocal_direction||""}`;
     const prompt = [
-      "MUSIC STYLE FOR ACEMUSIC",
-      "Song title: "+form.title.trim(),
-      "Language: "+form.language,
-      "Theme and emotional direction: "+(form.theme.trim()||"Create an emotional, relatable story that fits the song title."),
-      "Mood: "+form.mood,
-      "Tempo: "+form.tempo,
-      "Main genre: "+(artist.primary_genre||"Modern dangdut koplo"),
-      "Arrangement: "+form.arrangement,
-      "SINGER IDENTITY — KEEP CONSISTENT:",
-      singer,
-      "VOCAL PERFORMANCE: Clear Indonesian pronunciation, expressive storytelling, natural phrasing, memorable melodic hooks, polished studio recording. Keep the same singer identity, vocal tone, timbre and singing personality throughout the entire song.",
-      "PRODUCTION NOTES: Balanced modern arrangement, warm bass, tight koplo percussion, melodic keyboard and guitar accents, clean mix, vocals upfront. Keep the arrangement musical and supportive of the lyrics. Avoid changing the singer's voice identity."
-    ].join("\n");
+      artist.primary_genre || "Modern Indonesian dangdut koplo",
+      form.mood,
+      form.tempo + " tempo",
+      form.arrangement.trim(),
+      "Theme: " + (form.theme.trim() || form.title.trim()),
+      "Male Indonesian vocal, soft, deep, warm and romantic; clear Indonesian pronunciation, expressive storytelling, subtle dangdut ornaments. Memorable emotional chorus, polished studio mix. Keep the same vocal identity and tone throughout."
+    ].filter(Boolean).join(". ").replace(/\\s+/g," ").slice(0,512);
     change("music_prompt",prompt);setError("");setMessage("Style musik AceMusic berhasil disusun. Salin Style ke kolom Style dan salin lirik ke kolom Lyrics di AceMusic.");
   }
   async function copyText(value,label){
@@ -1736,7 +1730,8 @@ function SongProduction({ userId }) {
           <div className="song-editor-card song-prompt-card">
             <div className="song-card-top"><div><span>02 / KOLOM STYLE ACEMUSIC</span><h2>Style Musik</h2></div><div className="song-prompt-icon">✦</div></div>
             <p className="song-prompt-intro">Style dibuat terpisah dari lirik. Identitas vokal dan genre utama penyanyi otomatis dimasukkan di sini.</p>
-            <textarea className="song-field song-prompt-output" rows="16" value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value)} placeholder="Klik Susun Style AceMusic. Hasilnya disalin ke kolom Style di AceMusic Custom." />
+            <textarea className="song-field song-prompt-output" rows="10" maxLength={512} value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value)} placeholder="Klik Susun Style AceMusic. Hasilnya disalin ke kolom Style di AceMusic Custom." />
+            <div className="song-lyrics-footer"><span>Batas AceMusic: maksimal 512 karakter</span><strong>{form.music_prompt.length}/512</strong></div>
             <button type="button" className="song-copy-prompt" onClick={()=>copyText(form.music_prompt,"Style tersalin")}>{copyState==="Style tersalin"?"✓ Style tersalin":"Salin Style Musik"}</button>
             <div className="song-acemusic-note"><strong>Langkah di AceMusic Custom</strong><ol><li>Salin lirik dari tombol Salin Lyrics, lalu tempel ke kolom Lyrics.</li><li>Salin arahan musik dari tombol Salin Style Musik, lalu tempel ke kolom Style.</li><li>Periksa kembali kedua kolom, kemudian klik Generate / Hasilkan.</li><li>Dengarkan hasilnya. Jika cocok, unduh audio lalu unggah ke Koleksi Lagu GETARAN.</li></ol><small>GETARAN menyiapkan Lyrics dan Style. Pembuatan audio tetap dilakukan langsung di AceMusic.</small></div>
           </div>
