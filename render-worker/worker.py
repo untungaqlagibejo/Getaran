@@ -553,7 +553,7 @@ def split_narration_chunks(text, max_chars=320):
     """Split long narration into sentence-aware chunks to avoid provider text limits."""
     import re
 
-    sentences = re.split(r"(?<=[.!?…])\\s+", (text or "").strip())
+    sentences = re.split(r"(?<=[.!?…])\s+", (text or "").strip())
     chunks = []
     current = ""
 
@@ -616,7 +616,7 @@ def generate_kata_bijak_speech(title, quote, destination, voice="id-ID-GadisNeur
             concat_list = temp_dir / "narration_concat.txt"
             with concat_list.open("w", encoding="utf-8") as listing:
                 for chunk_path in chunk_paths:
-                    listing.write(f"file '{chunk_path.as_posix()}'\\n")
+                    listing.write(f"file '{chunk_path.as_posix()}'\n")
             subprocess.run(
                 ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                  "-f", "concat", "-safe", "0", "-i", str(concat_list),
