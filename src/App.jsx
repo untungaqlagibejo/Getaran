@@ -1515,18 +1515,15 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
 }
 
 
-const aceModelConfig = {
-  "ACE Music v1": { styleLimit: 1000, lyricsLimit: 5000 },
-  "ACE Music v1.1 Preview": { styleLimit: 1000, lyricsLimit: 5000 },
-  "ACE-Step v1.5 XL": { styleLimit: 512, lyricsLimit: 2000 }
-};
+const ACE_STEP_MODEL = "ACE-Step v1.5 XL";
+const aceModelConfig = { styleLimit: 512, lyricsLimit: 2000 };
 
 function SongProduction({ userId }) {
   const blank = {
     title:"", theme:"", mood:"Romantis", tempo:"Menengah",
     arrangement:"Modern Indonesian dangdut koplo",
     language:"Bahasa Indonesia", lyrics:"", music_prompt:"",
-    ace_model:"ACE Music v1",
+    ace_model:ACE_STEP_MODEL,
     advanced_settings:{
       duration:"180", step_duration:"Auto", step_tempo:"Auto",
       time_signature:"Auto", musical_key:"Auto", negative_styles:"", thinking:"Auto"
@@ -1542,9 +1539,9 @@ function SongProduction({ userId }) {
   const [copyState,setCopyState]=useState("");
   const [advancedOpen,setAdvancedOpen]=useState(false);
 
-  const modelConfig=aceModelConfig[form.ace_model]||aceModelConfig["ACE Music v1"];
-  const isAceStep=form.ace_model==="ACE-Step v1.5 XL";
-  const isAceV1=form.ace_model==="ACE Music v1";
+  const modelConfig=aceModelConfig;
+  const isAceStep=true;
+  const isAceV1=false;
 
   useEffect(()=>{
     let active=true;
@@ -1619,7 +1616,7 @@ function SongProduction({ userId }) {
       title:draft.title||"",theme:draft.theme||"",mood:draft.mood||"Romantis",
       tempo:draft.tempo||"Menengah",arrangement:draft.arrangement||"",
       language:draft.language||"Bahasa Indonesia",lyrics:draft.lyrics||"",
-      music_prompt:draft.music_prompt||"",ace_model:draft.ace_model||"ACE Music v1",
+      music_prompt:draft.music_prompt||"",ace_model:ACE_STEP_MODEL,
       advanced_settings:{...blank.advanced_settings,...(draft.advanced_settings||{})}
     });
     setEditingId(draft.id);setMessage("Draft "+draft.title+" dibuka.");setError("");
@@ -1644,11 +1641,9 @@ function SongProduction({ userId }) {
       <div className="song-editor-grid">
         <div className="song-editor-card">
           <div className="song-card-top"><div><span>01 / MODEL & MATERI</span><h2>Konsep lagu</h2></div><button type="button" className="song-new-button" onClick={newDraft}>＋ Draft baru</button></div>
-          <label>Model ACE Music</label>
-          <select className="song-field" value={form.ace_model} onChange={e=>change("ace_model",e.target.value)}>
-            <option>ACE Music v1</option><option>ACE Music v1.1 Preview</option><option>ACE-Step v1.5 XL</option>
-          </select>
-          <div className="music-video-help">Pilih model yang sama di halaman Create ACE Music. Batas Style: {modelConfig.styleLimit.toLocaleString("id-ID")} karakter · Lyrics: {modelConfig.lyricsLimit.toLocaleString("id-ID")} karakter.</div>
+          <label>Model produksi yang digunakan</label>
+          <div className="song-field song-model-locked"><strong>ACE-Step v1.5 XL</strong><span>Free Plan · Komersial diizinkan menurut ketentuan ACE Music</span></div>
+          <div className="music-video-help">GETARAN dikunci ke model ini agar tidak keliru membuat lagu dengan model yang memiliki ketentuan komersial berbeda. Batas Style: 512 karakter · Lyrics: 2.000 karakter.</div>
           <label>Judul lagu (catatan GETARAN)</label><input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta yang Tak Pernah Usai"/>
           <label>Tema / cerita lagu</label><textarea className="song-field" rows="3" value={form.theme} onChange={e=>change("theme",e.target.value)} placeholder="Ceritakan kisah atau pesan lagu. Ini bahan untuk menyusun Style, bukan bagian Lyrics."/>
           <div className="song-field-pair">
@@ -1667,7 +1662,7 @@ function SongProduction({ userId }) {
             <div className="song-card-top"><div><span>02 / CUSTOM → STYLE</span><h2>Style musik</h2></div><div className="song-prompt-icon">✦</div></div>
             <p className="song-prompt-intro">Style menjelaskan genre, mood, pace, instrumen, produksi, dan karakter vokal. ACE Music juga menyediakan Style tags yang disarankan di Custom; pilih tag langsung di ACE Music bila tersedia. Tidak ada pemilih gender atau pengunci penyanyi.</p>
             <textarea className="song-field song-prompt-output" rows="10" maxLength={modelConfig.styleLimit} value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value.slice(0,modelConfig.styleLimit))} placeholder="Tulis arahan musik atau klik Susun Style."/>
-            <div className="song-lyrics-footer"><span>Batas model {form.ace_model}: {modelConfig.styleLimit} karakter</span><strong>{form.music_prompt.length}/{modelConfig.styleLimit}</strong></div>
+            <div className="song-lyrics-footer"><span>Batas ACE-Step v1.5 XL: {modelConfig.styleLimit} karakter</span><strong>{form.music_prompt.length}/{modelConfig.styleLimit}</strong></div>
             <button type="button" className="song-copy-prompt" onClick={()=>copyText(form.music_prompt,"Style tersalin")}>{copyState==="Style tersalin"?"✓ Style tersalin":"Salin Style"}</button>
             <div className="song-acemusic-note">
               <strong>Advanced / pengaturan lanjutan</strong>
@@ -1675,7 +1670,7 @@ function SongProduction({ userId }) {
               {advancedOpen&&<div className="song-advanced-fields">
                 {isAceV1&&<>
                   <label>Duration target (30–600 detik)<input className="song-field" type="number" min="30" max="600" value={form.advanced_settings.duration} onChange={e=>changeAdvanced("duration",e.target.value)}/></label>
-                  <small>Pengaturan ini tersedia di ACE Music v1 pada Custom → Advanced.</small>
+    
                 </>}
                 {isAceStep&&<>
                   <label>Duration<input className="song-field" value={form.advanced_settings.step_duration} onChange={e=>changeAdvanced("step_duration",e.target.value)} placeholder="Auto / nilai yang tampil di ACE Music"/></label>
@@ -1685,7 +1680,6 @@ function SongProduction({ userId }) {
                   <label>Negative styles<textarea className="song-field" rows="2" value={form.advanced_settings.negative_styles} onChange={e=>changeAdvanced("negative_styles",e.target.value)} placeholder="Styles or sounds to avoid..."/></label>
                   <label>Thinking<input className="song-field" value={form.advanced_settings.thinking} onChange={e=>changeAdvanced("thinking",e.target.value)} placeholder="Gunakan nilai yang tampil di ACE Music"/></label>
                 </>}
-                {!isAceV1&&!isAceStep&&<p>Advanced untuk ACE Music v1.1 Preview menampilkan kontrol pengaruh referensi pada alur tertentu. GETARAN belum melampirkan referensi audio atau melodi.</p>}
               </div>}
               <ol>
                 <li>Pilih model yang sama di Create ACE Music.</li>
@@ -1699,7 +1693,7 @@ function SongProduction({ userId }) {
           </div>
           <div className="song-editor-card song-drafts-card">
             <div className="song-card-top"><div><span>03 / ARSIP KREASI</span><h2>Draft tersimpan</h2></div><span className="song-draft-count">{drafts.length}</span></div>
-            {drafts.length===0?<div className="song-draft-empty">Belum ada draft. Simpan konsep lagu agar bisa dilanjutkan nanti.</div>:<div className="song-draft-list">{drafts.map(draft=><div className={"song-draft-row"+(editingId===draft.id?" selected":"")} key={draft.id}><button type="button" className="song-draft-open" onClick={()=>openDraft(draft)}><strong>{draft.title}</strong><span>{draft.ace_model||"ACE Music v1"} · {draft.mood} · {new Date(draft.updated_at).toLocaleDateString("id-ID")}</span></button><button type="button" className="song-draft-delete" onClick={()=>deleteDraft(draft)} aria-label={"Hapus "+draft.title}>×</button></div>)}</div>}
+            {drafts.length===0?<div className="song-draft-empty">Belum ada draft. Simpan konsep lagu agar bisa dilanjutkan nanti.</div>:<div className="song-draft-list">{drafts.map(draft=><div className={"song-draft-row"+(editingId===draft.id?" selected":"")} key={draft.id}><button type="button" className="song-draft-open" onClick={()=>openDraft(draft)}><strong>{draft.title}</strong><span>{ACE_STEP_MODEL} · {draft.mood} · {new Date(draft.updated_at).toLocaleDateString("id-ID")}</span></button><button type="button" className="song-draft-delete" onClick={()=>deleteDraft(draft)} aria-label={"Hapus "+draft.title}>×</button></div>)}</div>}
           </div>
         </div>
       </div>
