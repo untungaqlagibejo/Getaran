@@ -46,11 +46,9 @@ function classifyCategory(text) {
 
 const navigation = [
   { label: "Ringkasan", icon: "⌂" },
-  { label: "Studio Video", icon: "▣" },
-  { label: "Kata Bijak", icon: "✦" },
+  { label: "Produksi Musik", icon: "▣" },
+  { label: "Produksi Kata", icon: "✦" },
   { label: "Buat Berkas", icon: "▤" },
-  { label: "Hasil Video", icon: "▶" },
-  { label: "Hasil Kata Bijak", icon: "✦" },
   { label: "Video 16:9", icon: "▰" },
   { label: "Publikasi", icon: "↗" },
   { label: "Pengaturan", icon: "⚙" },
@@ -2110,13 +2108,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item") + (item.label==="Buat Berkas" ? " nav-subitem" : "")} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Studio Video" && item.label!=="Kata Bijak" && item.label!=="Hasil Video" && item.label!=="Hasil Kata Bijak" && item.label!=="Video 16:9" && item.label!=="Buat Berkas" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Produksi Musik" && item.label!=="Produksi Kata" && item.label!=="Video 16:9" && item.label!=="Buat Berkas" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Studio Video" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Kata Bijak" ? <KataBijakStudio userId={user.id}/> : activePage==="Buat Berkas" ? <KataBijakBerkas userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Studio Video"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Produksi Kata" ? <KataBijakStudio userId={user.id}/> : activePage==="Buat Berkas" ? <KataBijakBerkas userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
