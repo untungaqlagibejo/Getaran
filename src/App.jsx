@@ -1316,7 +1316,7 @@ function KataBijakBerkas({ userId }) {
         workflow_type: "kata_bijak",
         is_draft: false,
         canvas_ratio: project.aspect_ratio || "9:16",
-        narration_voice: project.project_settings?.narration_voice || "laras-cloned",
+        narration_voice: chosenVoice,
         narration_style: "calm_authoritative",
         karaoke_mode: "word"
       };
