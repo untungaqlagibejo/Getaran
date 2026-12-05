@@ -313,8 +313,8 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
     })
     helpers["db_patch"]("gv_video_projects", {"id": parent_id}, {"project_settings": settings})
     parent_duration = float(project.get("output_duration_seconds") or 0)
-    if parent_duration and parent_duration < 105:
-        raise RuntimeError("Video induk minimal 1 menit 45 detik agar tujuh Shorts 15 detik dapat dibuat tanpa pengulangan waktu.")
+    if parent_duration and parent_duration < 110:
+        raise RuntimeError("Video induk minimal 1 menit 50 detik agar tujuh Shorts 15 detik dapat dibuat tanpa pengulangan waktu.")
 
     db_rows = helpers["db_rows"]
     db_patch = helpers["db_patch"]
@@ -331,9 +331,9 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
         audio_path = folder / "master-audio.wav"
         storage_download(bucket, project["output_path"], source_path)
         duration = probe_duration(source_path)
-        if duration < 105:
+        if duration < 110:
             raise RuntimeError(
-                f"Durasi video induk hanya {duration:.1f} detik. Minimal 105 detik diperlukan untuk tujuh Shorts tanpa potongan waktu berulang."
+                f"Durasi video induk hanya {duration:.1f} detik. Minimal 110 detik diperlukan untuk tujuh Shorts tanpa potongan waktu berulang."
             )
         if duration > 180.5:
             raise RuntimeError("Durasi video induk melebihi batas Kata Bijak 16:9, yaitu 3 menit.")
