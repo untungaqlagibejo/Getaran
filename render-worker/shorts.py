@@ -58,8 +58,8 @@ def select_seven_hook_segments(words, duration):
         if token and math.isfinite(start) and math.isfinite(end) and end > start:
             usable.append({"text": token, "start": max(0.0, start), "end": min(float(duration), end)})
     usable = [item for item in usable if item["end"] > item["start"]]
-    if len(usable) < 35:
-        raise RuntimeError("Narasi video terlalu sedikit terbaca untuk memilih tujuh hook yang utuh.")
+    if not usable:
+        raise RuntimeError("Lirik atau narasi tidak terbaca. Pastikan audio video induk memiliki suara yang jelas.")
 
     sentence_starts = [0]
     sentence_ends = []
@@ -143,9 +143,8 @@ def select_seven_hook_segments(words, duration):
             }
 
     ordered = sorted(candidates.values(), key=lambda item: (item["start"], item["end"]))
-    if len(ordered) < 7:
-        raise RuntimeError("Tidak ditemukan tujuh bagian narasi berdurasi 15–30 detik. Pastikan video 16:9 cukup panjang dan narasinya terbaca.")
-
+    # If the transcript has too few clean hook candidates, the fallback below
+    # still creates seven separate source windows instead of aborting the batch.
     starts = [item["start"] for item in ordered]
     from functools import lru_cache
 
