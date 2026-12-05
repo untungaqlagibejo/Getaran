@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 import requests
 from PIL import Image, ImageDraw, ImageFont
+from shorts import process_kata_bijak_shorts_batch
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_KEY = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
@@ -1023,6 +1024,19 @@ def process_job(job):
     project = project_rows[0]
     WIDTH, HEIGHT = (1080, 1920) if project.get("aspect_ratio", "9:16") == "9:16" else (1920, 1080)
     settings = project.get("project_settings") or {}
+    if settings.get("shorts_batch_status") in ("queued", "processing"):
+        WIDTH, HEIGHT = 1080, 1920
+        process_kata_bijak_shorts_batch(project, job, {
+            "api": api,
+            "db_rows": db_rows,
+            "db_patch": db_patch,
+            "storage_download": storage_download,
+            "storage_upload": storage_upload,
+            "probe_duration": probe_duration,
+            "transcribe_music_words": transcribe_music_words,
+            "headers": HEADERS,
+        })
+        return
     is_kata_bijak = settings.get("workflow_type") == "kata_bijak"
     music_rows = db_rows("gv_media_assets", id=f"eq.{project['music_asset_id']}", select="*") if project.get("music_asset_id") else []
     video_rows = db_rows("gv_media_assets", id=f"eq.{project['background_asset_id']}", select="*") if project.get("background_asset_id") else []
@@ -1126,9 +1140,20 @@ def fail_job(job, error):
             "status": "failed", "error_message": message,
             "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         })
-        db_patch("gv_video_projects", {"id": job["project_id"]}, {
-            "status": "failed", "render_error": message,
-        })
+        project_rows = db_rows("gv_video_projects", id=f"eq.{job['project_id']}", select="id,project_settings")
+        project_settings = (project_rows[0].get("project_settings") or {}) if project_rows else {}
+        if project_settings.get("shorts_batch_status") in ("queued", "processing"):
+            project_settings.update({
+                "shorts_batch_status": "failed",
+                "shorts_batch_error": message,
+            })
+            db_patch("gv_video_projects", {"id": job["project_id"]}, {
+                "project_settings": project_settings,
+            })
+        else:
+            db_patch("gv_video_projects", {"id": job["project_id"]}, {
+                "status": "failed", "render_error": message,
+            })
     except Exception:
         traceback.print_exc()
     print(f"[FAILED] job={job.get('job_id')} error={message}", flush=True)
