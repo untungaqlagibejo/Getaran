@@ -1659,15 +1659,14 @@ function SongProduction({ userId }) {
   function makePrompt(){
     if(!artist){setError("Simpan Identitas Penyanyi AI terlebih dahulu agar karakter vokal tetap dapat dimasukkan.");return;}
     if(!form.title.trim()){setError("Isi judul lagu terlebih dahulu.");return;}
-    const singer = artist.identity_prompt || `Indonesian ${artist.voice_gender||"male"} singer with ${artist.voice_character||"soft, deep and romantic"} voice. Main genre: ${artist.primary_genre||"modern dangdut koplo"}. ${artist.vocal_direction||""}`;
-    const prompt = [
+      const prompt = [
       artist.primary_genre || "Modern Indonesian dangdut koplo",
       form.mood,
       form.tempo + " tempo",
       form.arrangement.trim(),
       "Theme: " + (form.theme.trim() || form.title.trim()),
       "Male Indonesian vocal, soft, deep, warm and romantic; clear Indonesian pronunciation, expressive storytelling, subtle dangdut ornaments. Memorable emotional chorus, polished studio mix. Keep the same vocal identity and tone throughout."
-    ].filter(Boolean).join(". ").replace(/\\s+/g," ").slice(0,512);
+    ].filter(Boolean).join(". ").replace(/\s+/g," ").slice(0,512);
     change("music_prompt",prompt);setError("");setMessage("Style musik AceMusic berhasil disusun. Salin Style ke kolom Style dan salin lirik ke kolom Lyrics di AceMusic.");
   }
   async function copyText(value,label){
@@ -1722,8 +1721,8 @@ function SongProduction({ userId }) {
           </div>
           <label>Gaya aransemen</label><input className="song-field" value={form.arrangement} onChange={e=>change("arrangement",e.target.value)} />
           <label>Bahasa lirik</label><select className="song-field" value={form.language} onChange={e=>change("language",e.target.value)}><option>Bahasa Indonesia</option><option>Bahasa Jawa</option><option>Indonesia dan Jawa</option><option>Bahasa Melayu</option></select>
-          <label>Lyrics — tempel ke kolom Lyrics AceMusic</label><textarea className="song-field song-lyrics-field" rows="14" value={form.lyrics} onChange={e=>change("lyrics",e.target.value)} placeholder={"[Intro]\n\n[Verse 1]\nTuliskan bait pertama di sini...\n\n[Chorus]\nTuliskan bagian reff yang mudah diingat...\n\n[Verse 2]\n\n[Bridge]\n\n[Outro]"} />
-          <div className="song-lyrics-footer"><span>{form.lyrics.trim()?form.lyrics.trim().split(/\s+/).length:0} kata · Salin ke kolom Lyrics AceMusic</span><button type="button" onClick={()=>copyText(form.lyrics,"Lirik tersalin")}> {copyState==="Lirik tersalin"?"✓ Lirik tersalin":"Salin Lyrics"} </button></div>
+          <label>Lyrics — tempel ke kolom Lyrics AceMusic</label><textarea className="song-field song-lyrics-field" rows="14" maxLength={2000} value={form.lyrics} onChange={e=>change("lyrics",e.target.value.slice(0,2000))} placeholder={"[Intro]\n\n[Verse 1]\nTuliskan bait pertama di sini...\n\n[Chorus]\nTuliskan bagian reff yang mudah diingat...\n\n[Verse 2]\n\n[Bridge]\n\n[Outro]"} />
+          <div className="song-lyrics-footer"><span>{form.lyrics.length}/2000 karakter · Salin ke kolom Lyrics AceMusic</span><button type="button" onClick={()=>copyText(form.lyrics,"Lirik tersalin")}> {copyState==="Lirik tersalin"?"✓ Lirik tersalin":"Salin Lyrics"} </button></div>
           <div className="song-form-actions"><button type="button" className="song-save-draft" onClick={saveDraft} disabled={saving}>{saving?"Menyimpan...":editingId?"Perbarui draft":"Simpan draft lagu"}</button><button type="button" className="song-build-prompt" onClick={makePrompt}>Susun Style AceMusic ↗</button></div>
         </div>
         <div className="song-prompt-column">
