@@ -230,7 +230,7 @@ function BackgroundLibrary({ userId }) {
     let failed = 0;
     for (const file of allowed) {
       const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "video";
-      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
       const { error: storageError } = await supabase.storage.from("gv-backgrounds").upload(path, file, {
         contentType: file.type || "video/mp4", upsert: false
       });
