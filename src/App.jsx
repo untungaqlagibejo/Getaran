@@ -51,6 +51,7 @@ const navigation = [
   { label: "Buat Berkas", icon: "▤" },
   { label: "Hasil Video", icon: "▶" },
   { label: "Hasil Kata Bijak", icon: "✦" },
+  { label: "Video 16:9", icon: "▰" },
   { label: "Publikasi", icon: "↗" },
   { label: "Pengaturan", icon: "⚙" },
 ];
@@ -1576,6 +1577,7 @@ function KataBijakBerkas({ userId }) {
 
 function VideoResults({ userId, onEdit, resultType = "studio" }) {
   // Kata Bijak 16:9 cards own their automatically generated Shorts folder.
+  const isLandscapeResults = resultType === "landscape";
   const isKataBijakResults = resultType === "kata_bijak";
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1614,6 +1616,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       const allProjects = data || [];
       const projects = allProjects.filter(project => {
         const workflow = (project.project_settings || {}).workflow_type;
+        if (isLandscapeResults) return true;
         return isKataBijakResults
           ? workflow === "kata_bijak" || workflow === "kata_bijak_short"
           : workflow !== "kata_bijak" && workflow !== "kata_bijak_short";
@@ -1637,8 +1640,9 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
         return { ...project, videoUrl: signedError ? "" : signed?.signedUrl || "",
           thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "" };
       }));
-      if (isKataBijakResults) {
-        const parents = rows.filter(project => (project.project_settings || {}).workflow_type === "kata_bijak");
+      if (isKataBijakResults || isLandscapeResults) {
+        const parents = rows.filter(project => (project.project_settings || {}).workflow_type !== "kata_bijak_short"
+          && (!isLandscapeResults || String(project.aspect_ratio || "").includes("16:9")));
         const children = rows.filter(project => (project.project_settings || {}).workflow_type === "kata_bijak_short");
         setVideos(parents.map(parent => {
           const parentSettings = parent.project_settings || {};
@@ -1756,9 +1760,8 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
     const seconds = Math.round(Number(value));
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   };
-  const ratioVideos = activeRatio === "Semua"
-    ? videos
-    : videos.filter(video => String(video.aspect_ratio || "").includes(activeRatio));
+  const ratioVideos = isLandscapeResults ? videos : activeRatio === "Semua"
+    ? videos : videos.filter(video => String(video.aspect_ratio || "").includes(activeRatio));
   const visibleVideos = activeCategory === "Semua"
     ? ratioVideos
     : ratioVideos.filter(video => displayCategory(video.category) === activeCategory);
@@ -1815,6 +1818,31 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
     }
   }
 
+  async function deleteShort(parent, short) {
+    if (!window.confirm("Hapus Short " + (short.project_settings?.short_index || "") + " saja? Video utama dan Shorts lainnya tidak akan dihapus.")) return;
+    setDeletingId(short.id); setError(""); setShortsMessage("");
+    try {
+      const { error: jobsError } = await supabase.from("gv_render_jobs").delete().eq("project_id", short.id).eq("user_id", userId);
+      if (jobsError) throw jobsError;
+      if (short.output_path) {
+        const { error: storageError } = await supabase.storage.from(short.output_bucket || "gv-rendered-videos").remove([short.output_path]);
+        if (storageError) throw storageError;
+      }
+      const { error: childError } = await supabase.from("gv_video_projects").delete().eq("id", short.id).eq("user_id", userId);
+      if (childError) throw childError;
+      const nextIds = (parent.project_settings?.shorts_child_ids || []).filter(id => id !== short.id);
+      const nextSettings = { ...(parent.project_settings || {}), shorts_child_ids: nextIds };
+      const { error: parentError } = await supabase.from("gv_video_projects").update({ project_settings: nextSettings }).eq("id", parent.id).eq("user_id", userId);
+      if (parentError) throw parentError;
+      setVideos(current => current.map(item => item.id === parent.id
+        ? { ...item, project_settings: nextSettings, shorts: (item.shorts || []).filter(child => child.id !== short.id) }
+        : item));
+      setShortsMessage("Short berhasil dihapus. Video utama dan Shorts lainnya tetap aman.");
+    } catch (deleteError) {
+      setError("Gagal menghapus Short: " + (deleteError?.message || "Kesalahan tidak diketahui"));
+    } finally { setDeletingId(""); }
+  }
+
   async function deleteVideo(video) {
     if (!window.confirm("Hapus video ini secara permanen?")) return;
     setDeletingId(video.id);
@@ -1858,13 +1886,13 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
 
   return <section className="content video-results-content">
     <div className="music-heading">
-      <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>{isKataBijakResults ? <>Hasil <em>Kata Bijak.</em></> : <>Hasil <em>Video.</em></>}</h1>
-        <p>{isKataBijakResults ? "Semua video hasil narasi Kata Bijak tersimpan khusus di sini." : "Semua video dari Studio Video tersimpan di sini."}</p></div>
+      <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>{isLandscapeResults ? <>Video <em>16:9.</em></> : isKataBijakResults ? <>Hasil <em>Kata Bijak.</em></> : <>Hasil <em>Video.</em></>}</h1>
+        <p>{isLandscapeResults ? "Video utama 16:9 dan tujuh Shorts anaknya, dikelompokkan per playlist." : isKataBijakResults ? "Semua video hasil narasi Kata Bijak tersimpan khusus di sini." : "Semua video dari Studio Video tersimpan di sini."}</p></div>
       <button className="upload-button" type="button" onClick={() => loadVideos(true)} disabled={refreshing}>
         {refreshing ? "Memuat..." : "↻ Muat Ulang"}
       </button>
     </div>
-    <div className="video-results-category-tabs video-results-ratio-tabs" role="tablist" aria-label="Filter rasio video">
+    {!isLandscapeResults && <div className="video-results-category-tabs video-results-ratio-tabs" role="tablist" aria-label="Filter rasio video">
       {[
         { label: "Semua Rasio", value: "Semua" },
         { label: "16:9", value: "16:9" },
@@ -1878,6 +1906,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           onClick={() => setActiveRatio(option.value)}><strong>{option.label} ({count})</strong></button>;
       })}
     </div>
+    </div>}
     <div className="video-results-category-tabs" role="tablist" aria-label="Filter kategori video">
       {["Semua", ...categories].map(category => {
         const count = category === "Semua"
@@ -1896,7 +1925,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
         <div className="empty-note">▶</div><strong>{videos.length ? "Belum ada video dalam kategori ini" : "Belum ada video selesai"}</strong>
         <p>{videos.length ? "Pilih kategori lain untuk melihat video yang tersimpan." : isKataBijakResults ? "Video yang berhasil dibuat dari menu Kata Bijak akan otomatis muncul di halaman ini." : "Video yang berhasil dibuat dari Studio Video akan otomatis muncul di halaman ini."}</p>
       </div> :
-      <div className="video-results-grid">{visibleVideos.map((video, index) => <article className={"video-result-card " + (String(video.aspect_ratio || "").includes("16:9") ? "is-landscape" : "is-portrait")} key={video.id}>
+      <div className={isLandscapeResults ? "video-results-grid landscape-family-list" : "video-results-grid"}>{visibleVideos.map((video, index) => <article className={"video-result-card " + (String(video.aspect_ratio || "").includes("16:9") ? "is-landscape" : "is-portrait")} key={video.id}>
         <a className="video-result-cover" href={video.videoUrl || undefined} target={video.videoUrl ? "_blank" : undefined}
           rel="noreferrer" aria-label="Tonton video">
           {video.thumbnailUrl
@@ -1953,14 +1982,16 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
               onClick={() => setExpandedShortsId(current => current === video.id ? "" : video.id)}>
               ▣ Folder 7 Shorts ({video.shorts.length}/7) {expandedShortsId === video.id ? "−" : "+"}
             </button>}
-            {expandedShortsId === video.id && video.shorts?.length > 0 && <div className="shorts-folder-grid">
+            {(isLandscapeResults || expandedShortsId === video.id) && video.shorts?.length > 0 && <div className={isLandscapeResults ? "shorts-folder-grid landscape-shorts-row" : "shorts-folder-grid"}>
               {video.shorts.map(short => <div className="shorts-child-card" key={short.id}>
                 {short.videoUrl ? <video src={short.videoUrl} controls playsInline preload="metadata" /> : <div className="shorts-child-placeholder">VIDEO SHORT {short.project_settings?.short_index || ""}</div>}
                 <strong>Short {short.project_settings?.short_index || ""}</strong>
                 <p>{short.quote_text}</p>
                 <small>{formatDuration(short.output_duration_seconds)} · {Number(short.project_settings?.source_start_seconds || 0).toFixed(1)}–{Number(short.project_settings?.source_end_seconds || 0).toFixed(1)} detik pada video induk</small>
-                {short.videoUrl && <button className="video-result-download" type="button"
-                  onClick={() => downloadMp4Direct(short.videoUrl, short.output_path?.split("/").pop() || "getaran-short.mp4").catch(error => window.alert(error.message))}>↓ Unduh Short</button>}
+                <div className="shorts-child-actions">
+                  {short.videoUrl && <button type="button" onClick={() => downloadMp4Direct(short.videoUrl, short.output_path?.split("/").pop() || "getaran-short.mp4").catch(error => window.alert(error.message))}>↓ Unduh</button>}
+                  <button type="button" className="danger" disabled={deletingId === short.id} onClick={() => deleteShort(video, short)}>{deletingId === short.id ? "Menghapus..." : "Hapus Short"}</button>
+                </div>
               </div>)}
             </div>}
           </div>}
@@ -2006,13 +2037,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item") + (item.label==="Buat Berkas" ? " nav-subitem" : "")} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Studio Video" && item.label!=="Kata Bijak" && item.label!=="Hasil Video" && item.label!=="Hasil Kata Bijak" && item.label!=="Buat Berkas" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Studio Video" && item.label!=="Kata Bijak" && item.label!=="Hasil Video" && item.label!=="Hasil Kata Bijak" && item.label!=="Video 16:9" && item.label!=="Buat Berkas" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Studio Video" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Kata Bijak" ? <KataBijakStudio userId={user.id}/> : activePage==="Buat Berkas" ? <KataBijakBerkas userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Studio Video"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Studio Video" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Kata Bijak" ? <KataBijakStudio userId={user.id}/> : activePage==="Buat Berkas" ? <KataBijakBerkas userId={user.id}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Studio Video"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
