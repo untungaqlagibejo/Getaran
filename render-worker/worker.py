@@ -95,8 +95,17 @@ def download_latest_voice_sample(destination, gender="female"):
         row for row in rows
         if row.get("name")
         and str(row.get("name")).lower().endswith((".mp3", ".wav"))
-        and (str(row.get("name")).lower().startswith("male-") if gender == "male"
-             else not str(row.get("name")).lower().startswith("male-"))
+        and (
+            (str(row.get("name")).lower().startswith("male-")
+             or str(row.get("name")).lower().endswith("-pa2.mp3")
+             or str(row.get("name")).lower().endswith("-pa2.wav"))
+            if gender == "male"
+            else not (
+                str(row.get("name")).lower().startswith("male-")
+                or str(row.get("name")).lower().endswith("-pa2.mp3")
+                or str(row.get("name")).lower().endswith("-pa2.wav")
+            )
+        )
     ]
     if not candidates:
         label = "laki-laki" if gender == "male" else "perempuan"
