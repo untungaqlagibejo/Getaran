@@ -1537,6 +1537,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [activeCategory, setActiveCategory] = useState("Semua");
+  const [activeRatio, setActiveRatio] = useState("Semua");
   const [openMenuId, setOpenMenuId] = useState("");
   const [deletingId, setDeletingId] = useState("");
   const [uploadingThumbnailId, setUploadingThumbnailId] = useState("");
@@ -1599,9 +1600,12 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
     const seconds = Math.round(Number(value));
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   };
-  const visibleVideos = activeCategory === "Semua"
+  const ratioVideos = activeRatio === "Semua"
     ? videos
-    : videos.filter(video => displayCategory(video.category) === activeCategory);
+    : videos.filter(video => String(video.aspect_ratio || "").includes(activeRatio));
+  const visibleVideos = activeCategory === "Semua"
+    ? ratioVideos
+    : ratioVideos.filter(video => displayCategory(video.category) === activeCategory);
 
   async function uploadVideoThumbnail(video, event) {
     const file = event.target.files?.[0];
@@ -1684,6 +1688,20 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       <button className="upload-button" type="button" onClick={() => loadVideos(true)} disabled={refreshing}>
         {refreshing ? "Memuat..." : "↻ Muat Ulang"}
       </button>
+    </div>
+    <div className="video-results-ratio-tabs" role="tablist" aria-label="Filter rasio video">
+      {[
+        { label: "Semua Rasio", value: "Semua" },
+        { label: "16:9", value: "16:9" },
+        { label: "9:16", value: "9:16" }
+      ].map(option => {
+        const count = option.value === "Semua"
+          ? videos.length
+          : videos.filter(video => String(video.aspect_ratio || "").includes(option.value)).length;
+        return <button key={option.value} type="button" role="tab"
+          aria-selected={activeRatio === option.value} className={activeRatio === option.value ? "active" : ""}
+          onClick={() => setActiveRatio(option.value)}><strong>{option.label} ({count})</strong></button>;
+      })}
     </div>
     <div className="video-results-category-tabs" role="tablist" aria-label="Filter kategori video">
       {["Semua", ...categories].map(category => {
