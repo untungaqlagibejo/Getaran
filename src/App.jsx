@@ -1674,6 +1674,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       window.alert("Tujuh Shorts untuk video ini sudah selesai dibuat.");
       return;
     }
+    // Seven distinct clips need enough source time for their 15-second minimums and clean cuts.
     if (Number(video.output_duration_seconds || 0) < 110) {
       setError("Video induk minimal 1 menit 50 detik agar tujuh Shorts 15 detik dapat dibuat tanpa mengulang waktu.");
       return;
