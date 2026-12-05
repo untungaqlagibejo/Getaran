@@ -1567,21 +1567,53 @@ function SongProduction({ userId }) {
     setForm(current=>({...current,advanced_settings:{...current.advanced_settings,[field]:value}}));
     setMessage("");
   }
-  function makeStyle(){
-    if(!form.title.trim()){setError("Isi judul lagu terlebih dahulu.");return;}
+  function generateLyrics(){
+    const title=form.title.trim();
+    if(!title){setError("Isi judul lagu terlebih dahulu.");return;}
+    const theme=form.theme.trim() || title;
+    const choose=items=>items[Math.floor(Math.random()*items.length)];
+    const opening=choose(["Di bawah langit malam yang membisu","Saat senja perlahan menghilang","Di antara sunyi dan bayang-bayang","Malam ini hatiku kembali bertanya"]);
+    const feeling=choose(["rindu yang tak pernah reda","janji yang masih kujaga","kenangan yang tinggal di dada","cinta yang tetap menyala"]);
+    const verseA=choose([
+      ["Pernah kita merangkai cerita","Menjaga mimpi berdua","Kini jalan tak lagi sama","Namun hatiku tetap percaya"],
+      ["Kau hadir membawa cahaya","Menghangatkan hari-hariku","Meski waktu mengubah cerita","Tak berubah rasa di hatiku"],
+      ["Langkah kita pernah seirama","Melewati suka dan duka","Walau kini terbentang jarak","Namamu tetap yang kujaga"]
+    ]);
+    const verseB=choose([
+      ["Bila malam datang menyapa","Doaku terbang mencari dirimu","Tak ada yang mampu menggantikan","Tempatmu di dalam kalbu"],
+      ["Kusimpan semua yang tersisa","Dalam ruang paling istimewa","Biar waktu terus berjalan","Rasa ini tak akan hilang"],
+      ["Andai kau dengar suara hati","Ada namamu di setiap sepi","Bukan sekadar cerita lalu","Kaulah harap yang kutuju"]
+    ]);
+    const chorus=choose([
+      [title,"Kan kujaga sampai akhir waktu","Walau badai datang menghadang","Cinta ini tak akan menyerah"],
+      [title,"Tetap terukir di dalam dada","Biar dunia berubah warna","Rasa ini takkan berbeda"],
+      [title,"Menjadi lagu di setiap doa","Ke mana pun langkah membawa","Hatiku tetap menuju cinta"]
+    ]);
+    const bridge=choose(["Jika esok memberi jawaban, kan kusambut dengan senyuman","Sebab semua yang kuperjuangkan berawal dari rasa yang bertahan","Bila takdir membuka jalan, kita bertemu dalam harapan"]);
+    const lyrics=[
+      "# "+title,"","[Intro]",opening+",",feeling+" menyapa jiwa.","","[Verse 1]",...verseA,"",
+      "[Pre-Chorus]","Meski tak mudah kujalani","Ada satu yang tetap pasti","",
+      "[Chorus]",...chorus,"",
+      "[Verse 2]",...verseB,"",
+      "[Chorus]",...chorus,"",
+      "[Bridge]",bridge,"",
+      "[Instrumental Koplo]","",
+      "[Final Chorus]",...chorus,"",
+      "[Outro]","Selama napas masih berlagu","Kan kujaga rasa untukmu",""
+    ].join("\\n");
     const parts=[
-      form.arrangement.trim(),
+      form.arrangement.trim() || "Modern Indonesian dangdut koplo",
       form.mood.trim() ? form.mood+" mood" : "",
-      form.tempo.trim() ? form.tempo+" pace" : "",
-      form.theme.trim() ? "A song about "+form.theme.trim() : "",
-      "Male Indonesian lead vocal, soft, deep, warm and romantic, with clear Indonesian diction and expressive delivery",
-      "Instruments and arrangement: warm keyboard, acoustic guitar, rounded bass and flowing dangdut koplo kendang",
-      "Polished studio production with a memorable emotional chorus"
+      form.tempo.trim() ? form.tempo+" tempo" : "",
+      "Song theme: "+theme,
+      "Male Indonesian lead vocal, soft, deep, warm and romantic, expressive delivery, clear Indonesian diction",
+      "Warm keyboard melody, acoustic guitar, rounded bass, flowing dangdut koplo kendang and emotional string accents",
+      "Catchy melodic chorus, polished studio production"
     ].filter(Boolean);
-    const style=parts.join(". ").replace(/\s+/g," ").slice(0,modelConfig.styleLimit);
-    change("music_prompt",style);
+    const style=parts.join(". ").replace(/\\s+/g," ").slice(0,modelConfig.styleLimit);
+    setForm(current=>({...current,lyrics:lyrics.slice(0,modelConfig.lyricsLimit),music_prompt:style}));
     setError("");
-    setMessage("Style berhasil disusun. Arahan vokal adalah deskripsi untuk model, bukan pengaturan atau jaminan identitas penyanyi tetap.");
+    setMessage("Lirik dan Style berhasil dibuat. Periksa dan sunting hasilnya sebelum disalin ke ACE Music.");
   }
   async function copyText(value,label){
     if(!value){setError("Belum ada teks yang bisa disalin.");return;}
@@ -1632,7 +1664,7 @@ function SongProduction({ userId }) {
   return <section className="content song-production-content">
     <div className="music-heading song-production-heading">
       <div><div className="eyebrow">ACE MUSIC / CUSTOM</div><h1>Produksi <em>Lagu.</em></h1>
-        <p>Siapkan Lyrics, Style, model, dan pengaturan lanjutan mengikuti pilihan yang tersedia di ACE Music.</p></div>
+        <p>Masukkan judul lagu untuk membuat draf Lyrics dan Style yang siap disalin ke ACE Music.</p></div>
       <div className="song-heading-mark">♫</div>
     </div>
     <div className="song-workflow"><span className="song-step active">01 <b>Model & materi</b></span><i>→</i><span className="song-step active">02 <b>Lyrics & Style</b></span><i>→</i><span className="song-step">03 <b>Generate di ACE Music</b></span></div>
@@ -1644,24 +1676,24 @@ function SongProduction({ userId }) {
           <label>Model produksi yang digunakan</label>
           <div className="song-field song-model-locked"><strong>ACE-Step v1.5 XL</strong><span>Free Plan · Komersial diizinkan menurut ketentuan ACE Music</span></div>
           <div className="music-video-help">GETARAN dikunci ke model ini agar tidak keliru membuat lagu dengan model yang memiliki ketentuan komersial berbeda. Batas Style: 512 karakter · Lyrics: 2.000 karakter.</div>
-          <label>Judul lagu (catatan GETARAN)</label><input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta yang Tak Pernah Usai"/>
-          <label>Tema / cerita lagu</label><textarea className="song-field" rows="3" value={form.theme} onChange={e=>change("theme",e.target.value)} placeholder="Ceritakan kisah atau pesan lagu. Ini bahan untuk menyusun Style, bukan bagian Lyrics."/>
+          <label>Judul lagu</label><input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta yang Tak Pernah Usai"/>
+          <label>Tema / cerita lagu (opsional, membantu arah lirik)</label><textarea className="song-field" rows="3" value={form.theme} onChange={e=>change("theme",e.target.value)} placeholder="Ceritakan kisah atau pesan lagu. Ini bahan untuk menyusun Style, bukan bagian Lyrics."/>
           <div className="song-field-pair">
             <div><label>Mood / nuansa</label><input className="song-field" value={form.mood} onChange={e=>change("mood",e.target.value)} placeholder="Romantic, joyful, melancholic..."/></div>
             <div><label>Pace / tempo</label><input className="song-field" value={form.tempo} onChange={e=>change("tempo",e.target.value)} placeholder="Slow, mid-tempo, upbeat..."/></div>
           </div>
           <label>Genre, instrumen & arahan musik</label><textarea className="song-field" rows="4" value={form.arrangement} onChange={e=>change("arrangement",e.target.value)} placeholder="Contoh: Modern dangdut koplo, kendang, keyboard, gitar akustik, bass hangat..."/>
           <label>Bahasa lirik (catatan GETARAN)</label><select className="song-field" value={form.language} onChange={e=>change("language",e.target.value)}><option>Bahasa Indonesia</option><option>Bahasa Jawa</option><option>Indonesia dan Jawa</option><option>Bahasa Melayu</option></select>
-          <label>Lyrics — kata-kata yang akan dinyanyikan</label>
+          <label>Lyrics — hasil generator, boleh disunting</label>
           <textarea className="song-field song-lyrics-field" rows="14" maxLength={modelConfig.lyricsLimit} value={form.lyrics} onChange={e=>change("lyrics",e.target.value.slice(0,modelConfig.lyricsLimit))} placeholder={"[Verse]\nTuliskan bait lagu...\n\n[Chorus]\nTuliskan bagian reff...\n\n[Bridge]\n\n[Outro]"}/>
           <div className="song-lyrics-footer"><span>{form.lyrics.length}/{modelConfig.lyricsLimit} karakter · Pisahkan bagian lagu dengan tag seperti [Verse] dan [Chorus]</span><button type="button" onClick={()=>copyText(form.lyrics,"Lirik tersalin")}>{copyState==="Lirik tersalin"?"✓ Lirik tersalin":"Salin Lyrics"}</button></div>
-          <div className="song-form-actions"><button type="button" className="song-save-draft" onClick={saveDraft} disabled={saving}>{saving?"Menyimpan...":editingId?"Perbarui draft":"Simpan draft lagu"}</button><button type="button" className="song-build-prompt" onClick={makeStyle}>Susun Style ↗</button></div>
+          <div className="song-form-actions"><button type="button" className="song-save-draft" onClick={saveDraft} disabled={saving}>{saving?"Menyimpan...":editingId?"Perbarui draft":"Simpan draft lagu"}</button><button type="button" className="song-build-prompt" onClick={generateLyrics}>✦ Generate Lirik & Style</button></div>
         </div>
         <div className="song-prompt-column">
           <div className="song-editor-card song-prompt-card">
             <div className="song-card-top"><div><span>02 / CUSTOM → STYLE</span><h2>Style musik</h2></div><div className="song-prompt-icon">✦</div></div>
-            <p className="song-prompt-intro">Style menjelaskan genre, mood, pace, instrumen, produksi, dan karakter vokal. ACE Music juga menyediakan Style tags yang disarankan di Custom; pilih tag langsung di ACE Music bila tersedia. Tidak ada pemilih gender atau pengunci penyanyi.</p>
-            <textarea className="song-field song-prompt-output" rows="10" maxLength={modelConfig.styleLimit} value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value.slice(0,modelConfig.styleLimit))} placeholder="Tulis arahan musik atau klik Susun Style."/>
+            <p className="song-prompt-intro">Style dibuat bersamaan dengan lirik berdasarkan judul, tema, mood, tempo, dan arahan musik. Hasil dapat disunting dan disalin ke ACE Music. ACE Music juga menyediakan Style tags yang dapat dipilih langsung di sana.</p>
+            <textarea className="song-field song-prompt-output" rows="10" maxLength={modelConfig.styleLimit} value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value.slice(0,modelConfig.styleLimit))} placeholder="Klik Generate Lirik & Style untuk membuat arahan musik otomatis."/>
             <div className="song-lyrics-footer"><span>Batas ACE-Step v1.5 XL: {modelConfig.styleLimit} karakter</span><strong>{form.music_prompt.length}/{modelConfig.styleLimit}</strong></div>
             <button type="button" className="song-copy-prompt" onClick={()=>copyText(form.music_prompt,"Style tersalin")}>{copyState==="Style tersalin"?"✓ Style tersalin":"Salin Style"}</button>
             <div className="song-acemusic-note">
@@ -2150,15 +2182,15 @@ function App() {
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
       {activePage==="Produksi Lagu" ? <SongProduction userId={user.id}/> : activePage==="Produksi Video Musik" ? <MusicVideoProduction userId={user.id}/> : activePage==="Thumbnail" ? <MusicThumbnailStudio userId={user.id}/> : activePage==="Publikasi YouTube" ? <YouTubePublicationStudio userId={user.id}/> : activePage==="Koleksi Lagu" ? <MusicLibrary userId={user.id}/> : activePage==="Dashboard" ? <section className="content">
-        <div className="welcome-row"><div><div className="eyebrow">AI MUSIC WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja untuk menciptakan lagu original dan membangun katalog musik AI.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
+        <div className="welcome-row"><div><div className="eyebrow">AI MUSIC WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja untuk menyiapkan materi lagu, mengelola audio, dan membangun katalog musik AI.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Produksi musik AI</h2></div><span className="setup-tag"><i /> Proyek aktif</span></div>
         <div className="feature-grid">
-          <article className="feature-card"><div className="card-icon orange">♫</div><div className="card-kicker">01 / KREASI</div><h3>Produksi Lagu</h3><p>Siapkan Lyrics, Style, model, dan pengaturan sesuai ACE Music.</p><span className="card-state">ACE Music · Custom</span></article>
+          <article className="feature-card"><div className="card-icon orange">♫</div><div className="card-kicker">01 / KREASI</div><h3>Produksi Lagu</h3><p>Masukkan judul, lalu buat draf lirik dan Style untuk ACE Music.</p><span className="card-state">ACE Music · Custom</span></article>
           <article className="feature-card"><div className="card-icon blue">▤</div><div className="card-kicker">02 / KATALOG</div><h3>Koleksi Lagu</h3><p>Simpan file audio hasil produksi, dengarkan kembali, dan kelola katalog lagu original.</p><span className="card-state">Perpustakaan audio</span></article>
           <article className="feature-card"><div className="card-icon green">▰</div><div className="card-kicker">03 / KONTEN</div><h3>Video Musik & Thumbnail</h3><p>Siapkan visual lagu, thumbnail, dan materi publikasi untuk kanal YouTube.</p><span className="card-state">Tahap berikutnya</span></article>
         </div>
         <div className="bottom-note"><div className="note-icon">⌁</div><div><strong>{connectionLabel}</strong><p>{databaseStatus==="connected" ? "Aplikasi berhasil menjangkau layanan Supabase." : "Periksa kembali konfigurasi koneksi Supabase."}</p></div></div>
-        <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Alur produksi</strong><p>Susun Lyrics dan Style sesuai model ACE Music → hasilkan lagu di ACE Music → simpan audio → produksi video musik → publikasi.</p></div></div>
+        <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Alur produksi</strong><p>Masukkan judul → Generate Lirik & Style → hasilkan lagu di ACE Music → simpan audio → produksi video musik → publikasi.</p></div></div>
         <footer>GETARAN VIRTUAL <span>•</span> AI MUSIC WORKSPACE</footer></section> :
         <section className="content"><div className="eyebrow">RUANG PRODUKSI MUSIK AI</div><h1>{activePage}</h1><p className="login-intro">{activePage==="Produksi Video Musik" ? "Ruang untuk mengolah lagu menjadi video musik sedang disiapkan." : activePage==="Thumbnail" ? "Pengelolaan thumbnail untuk setiap lagu sedang disiapkan." : "Pengelolaan metadata dan jadwal publikasi YouTube sedang disiapkan."}</p><div className="bottom-note"><div className="note-icon">♫</div><div><strong>Fondasi GETARAN VIRTUAL</strong><p>Menu ini akan diaktifkan bertahap tanpa menghapus data produksi lama dari Supabase.</p></div></div></section>}
     </main></div>;
