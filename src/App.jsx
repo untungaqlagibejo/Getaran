@@ -1632,7 +1632,17 @@ function SongProduction({ userId }) {
           language:form.language
         }
       });
-      if(invokeError)throw new Error(invokeError.message || "Permintaan ke GPT-6 Luna gagal.");
+      if(invokeError){
+        let detail=invokeError.message || "Permintaan ke GPT-6 Luna gagal.";
+        try{
+          const response=invokeError.context;
+          if(response && typeof response.clone==="function"){
+            const payload=await response.clone().json();
+            if(payload?.error)detail=String(payload.error);
+          }
+        }catch{}
+        throw new Error(detail);
+      }
       if(!data?.lyrics || !data?.style)throw new Error(data?.error || "Respons AI tidak lengkap. Silakan coba lagi.");
       setForm(current=>({...current,lyrics:String(data.lyrics).slice(0,modelConfig.lyricsLimit),music_prompt:String(data.style).slice(0,modelConfig.styleLimit)}));
       setMessage("Lirik original dan Style berhasil dibuat oleh GPT-6 Luna. Periksa hasilnya sebelum disalin ke ACE Music.");
