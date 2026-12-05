@@ -86,6 +86,15 @@ def select_seven_hook_segments(words, duration):
                 next_allowed = item["start"] + 3.0
         sentence_starts = sorted(set(sentence_starts + fallback_starts))
 
+    if len(sentence_ends) < 8:
+        fallback_ends = []
+        next_allowed = 0.0
+        for index, item in enumerate(usable):
+            if item["end"] >= next_allowed:
+                fallback_ends.append(index)
+                next_allowed = item["end"] + 1.6
+        sentence_ends = sorted(set(sentence_ends + fallback_ends))
+
     end_times = [(usable[index]["end"], index) for index in sentence_ends]
     candidates = {}
     targets = (17.0, 21.0, 25.0, 29.0)
@@ -197,36 +206,40 @@ def _score_crop(image, x, crop_width):
 
 def choose_best_blur_crop(video_path):
     """Compare left/center/right vertical crops; choose the most visually informative zone."""
+    import av
+    import numpy as np
+
     width, height = _probe_dimensions(video_path)
     crop_width = min(width, max(1, round(height * 9 / 16)))
-    sample = subprocess.run([
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(video_path),
-        "-vf", "fps=1/2,scale=480:-1", "-frames:v", "6",
-        "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1",
-    ], capture_output=True, timeout=90, check=False)
     frames = []
-    if sample.stdout:
-        try:
-            from PIL import ImageFile
-            ImageFile.LOAD_TRUNCATED_IMAGES = True
-            stream = io.BytesIO(sample.stdout)
-            while True:
-                try:
-                    image = Image.open(stream)
-                    image.load()
-                    frames.append(image.convert("RGB"))
-                    stream.seek(image.fp.tell() if image.fp else stream.tell())
-                except Exception:
-                    break
-        except Exception:
-            frames = []
+    try:
+        container = av.open(str(video_path))
+        next_sample = 0.0
+        for frame in container.decode(video=0):
+            timestamp = float(frame.time or 0.0)
+            if timestamp + 0.01 < next_sample:
+                continue
+            array = frame.to_ndarray(format="rgb24")
+            image = Image.fromarray(array).convert("RGB")
+            image.thumbnail((480, 480), Image.Resampling.BILINEAR)
+            frames.append(image)
+            next_sample = timestamp + 1.8
+            if len(frames) >= 6:
+                break
+        container.close()
+    except Exception as error:
+        print(f"[SHORTS] Background visual analysis fallback: {error}", flush=True)
+
     if not frames:
         fallback = subprocess.run([
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(video_path),
             "-frames:v", "1", "-vf", "scale=480:-1", "-f", "image2pipe", "-vcodec", "png", "pipe:1",
         ], capture_output=True, timeout=60, check=False)
         if fallback.stdout:
-            frames = [Image.open(io.BytesIO(fallback.stdout)).convert("RGB")]
+            try:
+                frames = [Image.open(io.BytesIO(fallback.stdout)).convert("RGB")]
+            except Exception:
+                frames = []
     if not frames:
         return max(0, (width - crop_width) // 2), crop_width
 
@@ -244,6 +257,11 @@ def choose_best_blur_crop(video_path):
     best_small_x = positions[max(range(3), key=lambda index: scores[index])]
     scale = width / scaled_width
     native_x = max(0, min(width - crop_width, round(best_small_x * scale)))
+    print(
+        f"[SHORTS] Background crop analysis: left={scores[0]:.1f}, "
+        f"center={scores[1]:.1f}, right={scores[2]:.1f}; selected x={native_x}",
+        flush=True,
+    )
     return native_x, crop_width
 
 
