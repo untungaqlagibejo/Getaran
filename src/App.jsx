@@ -1905,7 +1905,6 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           aria-selected={activeRatio === option.value} className={activeRatio === option.value ? "active" : ""}
           onClick={() => setActiveRatio(option.value)}><strong>{option.label} ({count})</strong></button>;
       })}
-    </div>
     </div>}
     <div className="video-results-category-tabs" role="tablist" aria-label="Filter kategori video">
       {["Semua", ...categories].map(category => {
