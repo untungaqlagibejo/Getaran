@@ -2128,7 +2128,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
                   disabled={uploadingThumbnailId === video.id}
                   onChange={event => uploadVideoThumbnail(video, event)} />
                 {(video.project_settings || {}).workflow_type !== "kata_bijak" && <button type="button" onClick={() => { onEdit(video); setOpenMenuId(""); }}>✎ Edit video</button>}
-                {(video.project_settings || {}).workflow_type !== "kata_bijak" && <button type="button" onClick={() => openSubtitleEditor(video)}>字幕 Edit Subtitle</button>}
+                {(video.project_settings || {}).workflow_type !== "kata_bijak" && <button type="button" onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
                 <button type="button" className="danger" disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)} onClick={() => deleteVideo(video)}>
                   {deletingId === video.id ? "Menghapus..." : "⌫ Hapus video"}
                 </button>
