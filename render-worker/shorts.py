@@ -168,9 +168,42 @@ def select_seven_hook_segments(words, duration):
         return skip_score, skip_items
 
     _, chosen_indices = solve(0, 7, 0)
-    if len(chosen_indices) != 7:
-        raise RuntimeError("Sistem belum menemukan tujuh bagian hook yang berbeda tanpa tumpang tindih.")
-    selected = [ordered[index] for index in chosen_indices]
+    if len(chosen_indices) == 7:
+        selected = [ordered[index] for index in chosen_indices]
+    else:
+        # Sung vocals and short song lyrics often do not form clear sentence boundaries.
+        # Fall back to seven evenly distributed, fixed-length source windows so a valid
+        # song can still produce seven unique Shorts without reusing source time.
+        clip_length = 15.0
+        minimum_total = 7 * clip_length + 6 * 0.65
+        if float(duration) < minimum_total:
+            raise RuntimeError("Video induk terlalu pendek untuk tujuh Shorts berbeda tanpa mengulang waktu.")
+        available_gap = (float(duration) - 7 * clip_length) / 6
+        selected = []
+        for clip_index in range(7):
+            clip_start = clip_index * (clip_length + available_gap)
+            clip_end = clip_start + clip_length
+            selected_words = [
+                item for item in usable
+                if item["end"] > clip_start and item["start"] < clip_end
+            ]
+            phrase = " ".join(item["text"] for item in selected_words)
+            normalized = re.sub(r"[^\\w\\s'-]", "", phrase.lower())
+            first_six = " ".join(normalized.split()[:6])
+            hook_score = 0.0
+            for phrase_key, weight in HOOK_PHRASES.items():
+                if first_six.startswith(phrase_key):
+                    hook_score = max(hook_score, weight)
+                elif phrase_key in first_six:
+                    hook_score = max(hook_score, weight * 0.48)
+            selected.append({
+                "start": clip_start,
+                "end": clip_end,
+                "duration": clip_length,
+                "text": phrase,
+                "score": hook_score,
+                "word_count": len(selected_words),
+            })
     selected.sort(key=lambda item: item["start"])
     for index in range(1, len(selected)):
         if selected[index]["start"] < selected[index - 1]["end"]:
