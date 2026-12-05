@@ -501,7 +501,7 @@ function VideoStudio({ userId, initialProject }) {
     if (file.size > config.max) { setError("Ukuran file " + config.label + " melebihi batas."); return; }
     setError(""); setMessage(""); setUploadingAsset(type);
     const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || type;
-    const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
+    const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
     const { error: storageError } = await supabase.storage.from(config.bucket).upload(path, file, { contentType: file.type || undefined, upsert: false });
     if (storageError) { setError("Gagal mengunggah " + config.label + ": " + storageError.message); setUploadingAsset(""); return; }
     const { data, error: insertError } = await supabase.from("gv_media_assets").insert({
