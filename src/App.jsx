@@ -1690,78 +1690,33 @@ function SongProduction({ userId }) {
 
   return <section className="content song-production-content">
     <div className="music-heading song-production-heading">
-      <div><div className="eyebrow">ACE MUSIC / CUSTOM</div><h1>Produksi <em>Lagu.</em></h1>
-        <p>Masukkan judul lagu untuk membuat draf Lyrics dan Style yang siap disalin ke ACE Music.</p></div>
+      <div><div className="eyebrow">GETARAN VIRTUAL / PRODUKSI MUSIK</div><h1>Produksi <em>Lagu.</em></h1>
+        <p>Masukkan judul lagu, lalu buat lirik dan Style untuk ACE Music.</p></div>
       <div className="song-heading-mark">♫</div>
     </div>
-    <div className="song-workflow"><span className="song-step active">01 <b>Model & materi</b></span><i>→</i><span className="song-step active">02 <b>Lyrics & Style</b></span><i>→</i><span className="song-step">03 <b>Generate di ACE Music</b></span></div>
-    {error&&<div className="music-message error">{error}</div>}{message&&<div className="music-message success">{message}</div>}
+    {error&&<div className="music-message error">{error}</div>}
+    {message&&<div className="music-message success">{message}</div>}
     {loading?<div className="music-empty">Memuat ruang produksi...</div>:<>
-      <div className="song-editor-grid">
-        <div className="song-editor-card">
-          <div className="song-card-top"><div><span>01 / MODEL & MATERI</span><h2>Konsep lagu</h2></div><button type="button" className="song-new-button" onClick={newDraft}>＋ Draft baru</button></div>
-          <label>Model produksi yang digunakan</label>
-          <div className="song-field song-model-locked"><strong>ACE-Step v1.5 XL</strong><span>Free Plan · Komersial diizinkan menurut ketentuan ACE Music</span></div>
-          <div className="music-video-help">GETARAN dikunci ke model ini agar tidak keliru membuat lagu dengan model yang memiliki ketentuan komersial berbeda. Batas Style: 512 karakter · Lyrics: 2.000 karakter.</div>
-          <div className="song-ai-toggle" style={{margin:"16px 0",padding:"14px",border:"1px solid #d8d5cf",borderRadius:"12px",background:"#faf9f6"}}>
-            <label style={{display:"flex",alignItems:"center",gap:"10px",fontWeight:700,cursor:"pointer"}}>
-              <input type="checkbox" checked={aiEnabled} onChange={e=>{setAiEnabled(e.target.checked);setError("");setMessage("");}} />
-              Gunakan AI Generator GPT-6 Luna
-            </label>
-            <small style={{display:"block",marginTop:"7px",lineHeight:1.5,color:"#68645e"}}>{aiEnabled?"ON — Generate memakai OpenAI API dan dapat menimbulkan biaya sesuai pemakaian.":"OFF — Generate memakai template lokal tanpa pemanggilan API dan tanpa biaya OpenAI. Default OFF."}</small>
-          </div>
-          <label>Judul lagu</label><input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta yang Tak Pernah Usai"/>
-          <label>Tema / cerita lagu (opsional, membantu arah lirik)</label><textarea className="song-field" rows="3" value={form.theme} onChange={e=>change("theme",e.target.value)} placeholder="Ceritakan kisah atau pesan lagu. Ini bahan untuk menyusun Style, bukan bagian Lyrics."/>
-          <div className="song-field-pair">
-            <div><label>Mood / nuansa</label><input className="song-field" value={form.mood} onChange={e=>change("mood",e.target.value)} placeholder="Romantic, joyful, melancholic..."/></div>
-            <div><label>Pace / tempo</label><input className="song-field" value={form.tempo} onChange={e=>change("tempo",e.target.value)} placeholder="Slow, mid-tempo, upbeat..."/></div>
-          </div>
-          <label>Genre, instrumen & arahan musik</label><textarea className="song-field" rows="4" value={form.arrangement} onChange={e=>change("arrangement",e.target.value)} placeholder="Contoh: Modern dangdut koplo, kendang, keyboard, gitar akustik, bass hangat..."/>
-          <label>Bahasa lirik (catatan GETARAN)</label><select className="song-field" value={form.language} onChange={e=>change("language",e.target.value)}><option>Bahasa Indonesia</option><option>Bahasa Jawa</option><option>Indonesia dan Jawa</option><option>Bahasa Melayu</option></select>
-          <label>Lyrics — hasil generator, boleh disunting</label>
-          <textarea className="song-field song-lyrics-field" rows="14" maxLength={modelConfig.lyricsLimit} value={form.lyrics} onChange={e=>change("lyrics",e.target.value.slice(0,modelConfig.lyricsLimit))} placeholder={"[Verse]\nTuliskan bait lagu...\n\n[Chorus]\nTuliskan bagian reff...\n\n[Bridge]\n\n[Outro]"}/>
-          <div className="song-lyrics-footer"><span>{form.lyrics.length}/{modelConfig.lyricsLimit} karakter · Pisahkan bagian lagu dengan tag seperti [Verse] dan [Chorus]</span><button type="button" onClick={()=>copyText(form.lyrics,"Lirik tersalin")}>{copyState==="Lirik tersalin"?"✓ Lirik tersalin":"Salin Lyrics"}</button></div>
-          <div className="song-form-actions"><button type="button" className="song-save-draft" onClick={saveDraft} disabled={saving}>{saving?"Menyimpan...":editingId?"Perbarui draft":"Simpan draft lagu"}</button><button type="button" className="song-build-prompt" onClick={generateLyrics} disabled={generating}>{generating?"Menghubungi GPT-6 Luna...":aiEnabled?"✦ Generate dengan GPT-6 Luna":"✦ Generate Lirik & Style"}</button></div>
+      <div className="song-editor-card" style={{maxWidth:"920px",margin:"0 auto"}}>
+        <label>Judul lagu</label>
+        <input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta yang Tak Pernah Usai"/>
+        <div className="song-ai-toggle" style={{margin:"16px 0",padding:"14px",border:"1px solid #d8d5cf",borderRadius:"12px",background:"#faf9f6"}}>
+          <label style={{display:"flex",alignItems:"center",gap:"10px",fontWeight:700,cursor:"pointer"}}>
+            <input type="checkbox" checked={aiEnabled} onChange={e=>{setAiEnabled(e.target.checked);setError("");setMessage("");}} />
+            Gunakan AI Generator GPT-6 Luna
+          </label>
+          <small style={{display:"block",marginTop:"7px",lineHeight:1.5,color:"#68645e"}}>{aiEnabled?"ON — Generate memakai OpenAI API dan dapat menimbulkan biaya sesuai pemakaian.":"OFF — Generate memakai template lokal tanpa pemanggilan API dan tanpa biaya OpenAI. Default OFF."}</small>
         </div>
-        <div className="song-prompt-column">
-          <div className="song-editor-card song-prompt-card">
-            <div className="song-card-top"><div><span>02 / CUSTOM → STYLE</span><h2>Style musik</h2></div><div className="song-prompt-icon">✦</div></div>
-            <p className="song-prompt-intro">Style dibuat bersamaan dengan lirik berdasarkan judul, tema, mood, tempo, dan arahan musik. Hasil dapat disunting dan disalin ke ACE Music. ACE Music juga menyediakan Style tags yang dapat dipilih langsung di sana.</p>
-            <textarea className="song-field song-prompt-output" rows="10" maxLength={modelConfig.styleLimit} value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value.slice(0,modelConfig.styleLimit))} placeholder="Klik Generate Lirik & Style untuk membuat arahan musik otomatis."/>
-            <div className="song-lyrics-footer"><span>Batas ACE-Step v1.5 XL: {modelConfig.styleLimit} karakter</span><strong>{form.music_prompt.length}/{modelConfig.styleLimit}</strong></div>
-            <button type="button" className="song-copy-prompt" onClick={()=>copyText(form.music_prompt,"Style tersalin")}>{copyState==="Style tersalin"?"✓ Style tersalin":"Salin Style"}</button>
-            <div className="song-acemusic-note">
-              <strong>Advanced / pengaturan lanjutan</strong>
-              <button type="button" className="song-new-button" onClick={()=>setAdvancedOpen(value=>!value)}>{advancedOpen?"Tutup Advanced":"Buka Advanced"}</button>
-              {advancedOpen&&<div className="song-advanced-fields">
-                {isAceV1&&<>
-                  <label>Duration target (30–600 detik)<input className="song-field" type="number" min="30" max="600" value={form.advanced_settings.duration} onChange={e=>changeAdvanced("duration",e.target.value)}/></label>
-    
-                </>}
-                {isAceStep&&<>
-                  <label>Duration<input className="song-field" value={form.advanced_settings.step_duration} onChange={e=>changeAdvanced("step_duration",e.target.value)} placeholder="Auto / nilai yang tampil di ACE Music"/></label>
-                  <label>Tempo<input className="song-field" value={form.advanced_settings.step_tempo} onChange={e=>changeAdvanced("step_tempo",e.target.value)} placeholder="Auto / nilai yang tampil di ACE Music"/></label>
-                  <label>Time signature<input className="song-field" value={form.advanced_settings.time_signature} onChange={e=>changeAdvanced("time_signature",e.target.value)} placeholder="Auto, 4/4, 3/4..."/></label>
-                  <label>Key<input className="song-field" value={form.advanced_settings.musical_key} onChange={e=>changeAdvanced("musical_key",e.target.value)} placeholder="Auto, C major, A minor..."/></label>
-                  <label>Negative styles<textarea className="song-field" rows="2" value={form.advanced_settings.negative_styles} onChange={e=>changeAdvanced("negative_styles",e.target.value)} placeholder="Styles or sounds to avoid..."/></label>
-                  <label>Thinking<input className="song-field" value={form.advanced_settings.thinking} onChange={e=>changeAdvanced("thinking",e.target.value)} placeholder="Gunakan nilai yang tampil di ACE Music"/></label>
-                </>}
-              </div>}
-              <ol>
-                <li>Pilih model yang sama di Create ACE Music.</li>
-                <li>Masuk ke Custom, tempel kata-kata ke Lyrics dan arahan musik ke Style.</li>
-                <li>Periksa Advanced dan biaya yang ditampilkan ACE Music, lalu klik Generate.</li>
-                <li>Dengarkan hasil di Library ACE Music. Unduh audio lalu unggah ke Koleksi Lagu GETARAN.</li>
-              </ol>
-              <small>GETARAN hanya menyiapkan dan menyimpan materi. Audio tetap dihasilkan langsung oleh ACE Music.</small>
-              <a href="https://acemusic.ai/lyrics-to-song/" target="_blank" rel="noreferrer">Buka panduan resmi Lyrics to Song ↗</a>
-            </div>
-          </div>
-          <div className="song-editor-card song-drafts-card">
-            <div className="song-card-top"><div><span>03 / ARSIP KREASI</span><h2>Draft tersimpan</h2></div><span className="song-draft-count">{drafts.length}</span></div>
-            {drafts.length===0?<div className="song-draft-empty">Belum ada draft. Simpan konsep lagu agar bisa dilanjutkan nanti.</div>:<div className="song-draft-list">{drafts.map(draft=><div className={"song-draft-row"+(editingId===draft.id?" selected":"")} key={draft.id}><button type="button" className="song-draft-open" onClick={()=>openDraft(draft)}><strong>{draft.title}</strong><span>{ACE_STEP_MODEL} · {draft.mood} · {new Date(draft.updated_at).toLocaleDateString("id-ID")}</span></button><button type="button" className="song-draft-delete" onClick={()=>deleteDraft(draft)} aria-label={"Hapus "+draft.title}>×</button></div>)}</div>}
-          </div>
-        </div>
+        <button type="button" className="song-build-prompt" style={{width:"100%",marginBottom:"22px"}} onClick={generateLyrics} disabled={generating}>
+          {generating?"Menghubungi GPT-6 Luna...":aiEnabled?"✦ Generate dengan GPT-6 Luna":"✦ Generate Lirik & Style"}
+        </button>
+        <label>Lyrics</label>
+        <textarea className="song-field song-lyrics-field" rows="14" maxLength={modelConfig.lyricsLimit} value={form.lyrics} onChange={e=>change("lyrics",e.target.value.slice(0,modelConfig.lyricsLimit))} placeholder="Lirik lagu akan muncul di sini setelah Generate. Kamu juga bisa menyuntingnya."/>
+        <div className="song-lyrics-footer"><span>{form.lyrics.length}/{modelConfig.lyricsLimit} karakter</span><button type="button" onClick={()=>copyText(form.lyrics,"Lirik tersalin")}>{copyState==="Lirik tersalin"?"✓ Lirik tersalin":"Salin Lyrics"}</button></div>
+        <label style={{marginTop:"22px"}}>Style</label>
+        <textarea className="song-field song-prompt-output" rows="6" maxLength={modelConfig.styleLimit} value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value.slice(0,modelConfig.styleLimit))} placeholder="Arahan musik akan muncul di sini setelah Generate. Kamu juga bisa menyuntingnya."/>
+        <div className="song-lyrics-footer"><span>{form.music_prompt.length}/{modelConfig.styleLimit} karakter · Batas Style ACE-Step v1.5 XL</span><button type="button" onClick={()=>copyText(form.music_prompt,"Style tersalin")}>{copyState==="Style tersalin"?"✓ Style tersalin":"Salin Style"}</button></div>
+        <div className="music-video-help" style={{marginTop:"18px"}}>Salin Lyrics dan Style ke ACE Music Custom. Model produksi GETARAN tetap dikunci ke ACE-Step v1.5 XL.</div>
       </div>
     </>}
   </section>;
