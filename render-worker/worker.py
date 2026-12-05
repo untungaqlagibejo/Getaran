@@ -13,6 +13,7 @@ from urllib.parse import quote
 import requests
 from PIL import Image, ImageDraw, ImageFont
 from shorts import process_kata_bijak_shorts_batch
+# Shorts batches reuse the completed Kata Bijak master and never re-run narration.
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_KEY = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
