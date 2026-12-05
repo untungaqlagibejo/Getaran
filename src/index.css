@@ -367,3 +367,68 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .artist-save-button:disabled{opacity:.6;cursor:wait}
 @media(max-width:760px){.artist-profile-grid{grid-template-columns:1fr}.artist-page-heading{align-items:flex-start}.artist-mark{width:50px;height:50px;border-radius:13px;font-size:23px}}
 @media(max-width:520px){.artist-form-card{padding:16px}.artist-two-fields{grid-template-columns:1fr}.artist-save-row{align-items:stretch;flex-direction:column}.artist-save-button{width:100%}.artist-page-heading h1{font-size:26px}}
+
+
+/* Produksi Lagu - AceMusic prompt workspace */
+.song-production-content{max-width:1260px}
+.song-production-heading{align-items:center;margin:10px 0 18px}
+.song-production-heading h1{margin:8px 0 9px;color:#f1efff;font:750 clamp(26px,3vw,36px) Manrope,sans-serif;letter-spacing:-1.2px}
+.song-production-heading h1 em{color:#b9a7ff;font-style:normal}
+.song-production-heading p{margin:0;color:#9ba8bd;font-size:12px;line-height:1.7}
+.song-heading-mark{width:58px;height:58px;display:grid;place-items:center;border:1px solid #9c86ff55;border-radius:16px;background:#9275ff16;color:#c8baff;font-size:27px}
+.song-workflow{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:12px 15px;border:1px solid #303b50;border-radius:9px;background:#131c2b;color:#728099;font-size:9px}
+.song-workflow>i{font-style:normal;color:#58657b}
+.song-step{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.song-step b{font-weight:600}
+.song-step.active{color:#c8baff}
+.song-step.active b{color:#e7e4f6}
+.song-artist-strip{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding:13px 15px;border:1px solid #9275ff3b;border-radius:9px;background:linear-gradient(100deg,#9275ff13,#172234)}
+.song-artist-icon{width:34px;height:34px;flex:0 0 auto;display:grid;place-items:center;border-radius:9px;background:#9275ff25;color:#c9bbff;font-size:17px}
+.song-artist-strip>div:nth-child(2){display:grid;gap:3px;min-width:0}
+.song-artist-strip>div:nth-child(2)>span{color:#b8a6ff;font-size:8px;font-weight:800;letter-spacing:1px}
+.song-artist-strip strong{color:#f0effa;font-size:11px}
+.song-artist-strip small{color:#99a6ba;font-size:9px;line-height:1.4}
+.song-ready,.song-not-ready{margin-left:auto;padding:5px 8px;border-radius:5px;font-size:8px;font-weight:800;letter-spacing:.5px;white-space:nowrap}
+.song-ready{background:#1b493c;color:#8de0bd}
+.song-not-ready{background:#4b3824;color:#f0c38d}
+.song-editor-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);gap:15px;align-items:start}
+.song-editor-card{min-width:0;padding:19px;border:1px solid rgba(148,163,184,.17);border-radius:11px;background:linear-gradient(145deg,#182235,#111827)}
+.song-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:16px}
+.song-card-top>div:first-child>span{color:#b9a7ff;font-size:8px;font-weight:800;letter-spacing:1.1px}
+.song-card-top h2{margin:6px 0 0;color:#eef0fa;font:700 17px Manrope,sans-serif}
+.song-new-button{padding:7px 9px;border:1px solid #9275ff55;border-radius:6px;background:#9275ff15;color:#d6ccff;font-size:9px;font-weight:700;cursor:pointer}
+.song-editor-card>label{display:block;margin:12px 0 6px;color:#bdc7d8;font-size:10px;font-weight:700}
+.song-field{display:block;width:100%;min-width:0;padding:10px 11px;border:1px solid #3b475d;border-radius:7px;outline:none;background:#0d1523;color:#e8ebf4;font:inherit;font-size:10px;line-height:1.65}
+.song-field:focus{border-color:#9b86ff;box-shadow:0 0 0 2px #9275ff1c}
+.song-field::placeholder{color:#68768d}
+.song-field-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.song-field-pair label{display:block;margin:12px 0 6px;color:#bdc7d8;font-size:10px;font-weight:700}
+.song-lyrics-field{min-height:250px;resize:vertical;white-space:pre-wrap}
+.song-lyrics-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:7px;color:#7f8ca2;font-size:8px}
+.song-lyrics-footer button{border:0;background:transparent;color:#c8baff;font-size:9px;cursor:pointer}
+.song-form-actions{display:flex;gap:9px;margin-top:17px}
+.song-form-actions button{flex:1;padding:11px 9px;border-radius:7px;font-size:9px;font-weight:800;cursor:pointer}
+.song-save-draft{border:1px solid #48556c;background:#222e41;color:#dce3ef}
+.song-build-prompt{border:1px solid #9b85ff;background:linear-gradient(135deg,#9275ff,#7054d5);color:white}
+.song-form-actions button:disabled{opacity:.6;cursor:wait}
+.song-prompt-column{display:grid;gap:15px}
+.song-prompt-card{border-color:#9275ff44}
+.song-prompt-icon{width:30px;height:30px;display:grid;place-items:center;border-radius:8px;background:#9275ff20;color:#c8baff}
+.song-prompt-intro{margin:-8px 0 12px;color:#98a5ba;font-size:9px;line-height:1.6}
+.song-prompt-output{min-height:330px;resize:vertical;font-size:9px;line-height:1.7}
+.song-copy-prompt{width:100%;margin-top:10px;padding:11px;border:1px solid #a18bff;border-radius:7px;background:linear-gradient(135deg,#9275ff,#7054d5);color:#fff;font-size:10px;font-weight:800;cursor:pointer}
+.song-acemusic-note{margin-top:15px;padding:13px;border:1px solid #354258;border-radius:8px;background:#0e1725}
+.song-acemusic-note strong{color:#e1dcf8;font-size:10px}
+.song-acemusic-note ol{margin:9px 0 10px;padding-left:17px;color:#aab6c9;font-size:9px;line-height:1.8}
+.song-acemusic-note small{display:block;color:#8391a7;font-size:8px;line-height:1.6}
+.song-draft-count{min-width:25px;height:25px;display:grid;place-items:center;border:1px solid #46516a;border-radius:7px;color:#d7ceff;font-size:10px;font-weight:800}
+.song-draft-empty{padding:17px;border:1px dashed #39465d;border-radius:7px;color:#8e9bb0;font-size:9px;line-height:1.6;text-align:center}
+.song-draft-list{display:grid;gap:7px;max-height:250px;overflow:auto}
+.song-draft-row{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid #303c51;border-radius:7px;background:#0e1725}
+.song-draft-row.selected{border-color:#9275ff88;background:#9275ff12}
+.song-draft-open{display:grid;gap:4px;flex:1;min-width:0;border:0;background:transparent;text-align:left;cursor:pointer}
+.song-draft-open strong{overflow:hidden;color:#e5e8f2;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.song-draft-open span{color:#8795aa;font-size:8px}
+.song-draft-delete{width:25px;height:25px;flex:0 0 auto;border:1px solid #75434b;border-radius:5px;background:#512d37;color:#ffb1b1;font-size:15px;cursor:pointer}
+@media(max-width:900px){.song-editor-grid{grid-template-columns:1fr}.song-prompt-column{grid-template-columns:1fr 1fr;align-items:start}.song-prompt-card{grid-row:span 2}}
+@media(max-width:620px){.song-production-heading{align-items:flex-start}.song-heading-mark{width:46px;height:46px;font-size:22px}.song-workflow{gap:7px;overflow-x:auto}.song-step{gap:4px;font-size:8px}.song-editor-card{padding:15px}.song-prompt-column{grid-template-columns:1fr}.song-prompt-card{grid-row:auto}.song-field-pair{grid-template-columns:1fr}.song-form-actions{flex-direction:column}.song-form-actions button{width:100%}.song-artist-strip{align-items:flex-start}.song-ready,.song-not-ready{font-size:7px}}
