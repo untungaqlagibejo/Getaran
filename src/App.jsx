@@ -229,7 +229,7 @@ function BackgroundLibrary({ userId }) {
     let failed = 0;
     for (const file of allowed) {
       const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "video";
-      const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
+      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
       const { error: storageError } = await supabase.storage.from("gv-backgrounds").upload(path, file, {
         contentType: file.type || "video/mp4", upsert: false
       });
@@ -339,7 +339,7 @@ function ThumbnailLibrary({ userId }) {
     let success = 0, failed = 0;
     for (const file of allowed) {
       const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "thumbnail";
-      const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
+      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
       const { error: storageError } = await supabase.storage.from("gv-thumbnails").upload(path, file, {
         contentType: file.type || "image/jpeg", upsert: false
       });
@@ -500,7 +500,7 @@ function VideoStudio({ userId, initialProject }) {
     if (file.size > config.max) { setError("Ukuran file " + config.label + " melebihi batas."); return; }
     setError(""); setMessage(""); setUploadingAsset(type);
     const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || type;
-    const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
+    const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
     const { error: storageError } = await supabase.storage.from(config.bucket).upload(path, file, { contentType: file.type || undefined, upsert: false });
     if (storageError) { setError("Gagal mengunggah " + config.label + ": " + storageError.message); setUploadingAsset(""); return; }
     const { data, error: insertError } = await supabase.from("gv_media_assets").insert({
@@ -1552,7 +1552,7 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item")} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Produksi Musik" && item.label!=="Produksi Kata" && item.label!=="Video 16:9" && <span className="nav-soon">NANTI</span>}</button>)}
+</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
