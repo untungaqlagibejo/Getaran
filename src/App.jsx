@@ -45,12 +45,13 @@ function classifyCategory(text) {
 }
 
 const navigation = [
-  { label: "Ringkasan", icon: "⌂" },
-  { label: "Produksi Musik", icon: "▣" },
-  { label: "Produksi Kata", icon: "✦" },
-  { label: "Video 16:9", icon: "▰" },
-  { label: "Publikasi", icon: "↗" },
-  { label: "Pengaturan", icon: "⚙" },
+  { label: "Dashboard", icon: "⌂" },
+  { label: "Identitas Penyanyi AI", icon: "◉" },
+  { label: "Produksi Lagu", icon: "♫" },
+  { label: "Koleksi Lagu", icon: "▤" },
+  { label: "Produksi Video Musik", icon: "▰" },
+  { label: "Thumbnail", icon: "▧" },
+  { label: "Publikasi YouTube", icon: "↗" },
 ];
 
 function LoginScreen() {
@@ -114,7 +115,7 @@ function MusicLibrary({ userId }) {
     let success = 0;
     for (const file of allowed) {
       const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "audio";
-      const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;
+      const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
       const { error: storageError } = await supabase.storage.from("gv-music").upload(path, file, { contentType: file.type || "audio/mpeg", upsert: false });
       if (storageError) { setError("Gagal mengunggah " + file.name + ": " + storageError.message); continue; }
       const { error: insertError } = await supabase.from("gv_media_assets").insert({
@@ -1519,7 +1520,7 @@ function App() {
   const [authReady, setAuthReady] = useState(false);
   const [databaseStatus, setDatabaseStatus] = useState("checking");
   const [signingOut, setSigningOut] = useState(false);
-  const [activePage, setActivePage] = useState("Ringkasan");
+  const [activePage, setActivePage] = useState("Dashboard");
   const [projectToEdit, setProjectToEdit] = useState(null);
   useEffect(() => {
     if (!supabase) { setDatabaseStatus("missing-config"); setAuthReady(true); return; }
@@ -1557,19 +1558,19 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Produksi Kata" ? <KataBijakStudio userId={user.id}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
-        <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
-        <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
+      {activePage==="Koleksi Lagu" ? <MusicLibrary userId={user.id}/> : activePage==="Dashboard" ? <section className="content">
+        <div className="welcome-row"><div><div className="eyebrow">AI MUSIC WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja untuk menciptakan lagu original dan membangun katalog musik AI.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
+        <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Produksi musik AI</h2></div><span className="setup-tag"><i /> Proyek aktif</span></div>
         <div className="feature-grid">
-          <article className="feature-card"><div className="card-icon purple">▣</div><div className="card-kicker">01 / PRODUKSI</div><h3>Studio Video</h3><p>Tempat menyusun video dengan format vertikal 9:16 dan horizontal 16:9.</p><span className="card-state">Akan dibangun</span></article>
-          <article className="feature-card"><div className="card-icon orange">♫</div><div className="card-kicker">02 / ASET</div><h3>Musik & Video Latar</h3><p>Kelola koleksi musik dan video latar yang akan digunakan dalam produksi.</p><span className="card-state">Koleksi aset aktif bertahap</span></article>
-          <article className="feature-card"><div className="card-icon blue">▤</div><div className="card-kicker">03 / PERSIAPAN</div><h3>Thumbnail</h3><p>Unggah thumbnail sendiri untuk setiap video yang akan diterbitkan.</p><span className="card-state">Akan dibangun</span></article>
-          <article className="feature-card"><div className="card-icon green">↗</div><div className="card-kicker">04 / PUBLIKASI</div><h3>Publikasi YouTube</h3><p>Siapkan metadata, unggah video, dan tentukan jadwal tayang pilihanmu.</p><span className="card-state">Akan dibangun</span></article>
+          <article className="feature-card"><div className="card-icon purple">◉</div><div className="card-kicker">01 / IDENTITAS</div><h3>Penyanyi AI</h3><p>Bangun karakter penyanyi tetap: pria dengan suara lembut, dalam, dan romantis.</p><span className="card-state">Tahap berikutnya</span></article>
+          <article className="feature-card"><div className="card-icon orange">♫</div><div className="card-kicker">02 / KREASI</div><h3>Produksi Lagu</h3><p>Siapkan judul, lirik, genre, dan prompt untuk diproduksi melalui AceMusic.</p><span className="card-state">AceMusic · Dangdut koplo modern</span></article>
+          <article className="feature-card"><div className="card-icon blue">▤</div><div className="card-kicker">03 / KATALOG</div><h3>Koleksi Lagu</h3><p>Simpan file audio hasil produksi, dengarkan kembali, dan kelola katalog lagu original.</p><span className="card-state">Perpustakaan audio</span></article>
+          <article className="feature-card"><div className="card-icon green">▰</div><div className="card-kicker">04 / KONTEN</div><h3>Video Musik & Thumbnail</h3><p>Siapkan visual lagu, thumbnail, dan materi publikasi untuk kanal YouTube.</p><span className="card-state">Tahap berikutnya</span></article>
         </div>
         <div className="bottom-note"><div className="note-icon">⌁</div><div><strong>{connectionLabel}</strong><p>{databaseStatus==="connected" ? "Aplikasi berhasil menjangkau layanan Supabase." : "Periksa kembali konfigurasi koneksi Supabase."}</p></div></div>
-        <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Dibangun tahap demi tahap</strong><p>Fitur dikembangkan bertahap dengan menjaga alur produksi yang sudah berjalan.</p></div></div>
-        <footer>GETARAN VIRTUAL <span>•</span> WORKSPACE PRODUKSI VIDEO</footer></section> :
-        <section className="content"><div className="eyebrow">DALAM PENGEMBANGAN</div><h1>{activePage}</h1><p className="login-intro">Menu ini akan kita bangun pada tahap berikutnya.</p></section>}
+        <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Alur produksi baru</strong><p>Identitas penyanyi → produksi lagu di AceMusic → simpan audio → produksi video musik → publikasi.</p></div></div>
+        <footer>GETARAN VIRTUAL <span>•</span> AI MUSIC WORKSPACE</footer></section> :
+        <section className="content"><div className="eyebrow">RUANG PRODUKSI MUSIK AI</div><h1>{activePage}</h1><p className="login-intro">{activePage==="Identitas Penyanyi AI" ? "Pengaturan karakter penyanyi tetap sedang disiapkan." : activePage==="Produksi Lagu" ? "Ruang untuk menyiapkan lagu original dan prompt AceMusic sedang disiapkan." : activePage==="Produksi Video Musik" ? "Ruang untuk mengolah lagu menjadi video musik sedang disiapkan." : activePage==="Thumbnail" ? "Pengelolaan thumbnail untuk setiap lagu sedang disiapkan." : "Pengelolaan metadata dan jadwal publikasi YouTube sedang disiapkan."}</p><div className="bottom-note"><div className="note-icon">♫</div><div><strong>Fondasi GETARAN VIRTUAL</strong><p>Menu ini akan diaktifkan bertahap tanpa menghapus data produksi lama dari Supabase.</p></div></div></section>}
     </main></div>;
 }
 export default App;
