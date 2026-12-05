@@ -319,8 +319,8 @@ def _crop_x_expression(points):
             f"({x0:.2f}+({x1 - x0:.2f})*(t-{t0:.3f})/"
             f"{t1 - t0:.3f})"
         )
-        expression = f"if(lt(t\\,{t1:.3f})\\,{segment}\\,{expression})"
-    return f"max(0\\,min(iw-ow\\,{expression}))"
+        expression = f"if(lt(t,{t1:.3f}),{segment}\\,{expression})"
+    return f"max(0\\,min(iw-ow,{expression}))"
 
 
 def _render_short(source_path, output_path, start, duration, crop_width, crop_points):
