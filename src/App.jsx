@@ -841,7 +841,7 @@ function KataBijakStudio({ userId }) {
       const values = {
         user_id: userId, title: title.trim(), quote_text: quote.trim(), category,
         aspect_ratio: ratio, typing_speed_ms: 55, text_size: 64, text_color: "gold",
-        text_position: "lower", music_asset_id: musicId || null, background_asset_id: backgroundId,
+        text_position: "lower", music_asset_id: musicId || null, background_asset_id: backgroundId || null,
         thumbnail_asset_id: null,
         project_settings: {
           editor_version: 1, canvas_ratio: ratio, workflow_type: "kata_bijak",
