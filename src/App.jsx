@@ -1674,8 +1674,8 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       window.alert("Tujuh Shorts untuk video ini sudah selesai dibuat.");
       return;
     }
-    if (Number(video.output_duration_seconds || 0) < 105) {
-      setError("Video induk minimal 1 menit 45 detik agar tujuh Shorts 15 detik dapat dibuat tanpa mengulang waktu.");
+    if (Number(video.output_duration_seconds || 0) < 110) {
+      setError("Video induk minimal 1 menit 50 detik agar tujuh Shorts 15 detik dapat dibuat tanpa mengulang waktu.");
       return;
     }
     setShortsBusyId(video.id);
@@ -1934,7 +1934,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
           {isKataBijakResults && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
             <button className="shorts-create-button" type="button"
-              disabled={shortsBusyId === video.id || ["queued", "processing", "completed"].includes(video.project_settings?.shorts_batch_status) || Number(video.output_duration_seconds || 0) < 105}
+              disabled={shortsBusyId === video.id || ["queued", "processing", "completed"].includes(video.project_settings?.shorts_batch_status) || Number(video.output_duration_seconds || 0) < 110}
               onClick={() => createShortsBatch(video)}>
               {shortsBusyId === video.id ? "Menyiapkan..." :
                 video.project_settings?.shorts_batch_status === "queued" || video.project_settings?.shorts_batch_status === "processing"
@@ -1943,7 +1943,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
                   : video.project_settings?.shorts_batch_status === "failed" ? "↻ Coba Lagi Buat 7 Shorts"
                   : "▶ Buat 7 Shorts"}
             </button>
-            {Number(video.output_duration_seconds || 0) < 105
+            {Number(video.output_duration_seconds || 0) < 110
               ? <small>Minimal durasi video induk 1 menit 45 detik agar tujuh Shorts tidak mengulang bagian waktu.</small>
               : <small>7 bagian hook berbeda · 15–30 detik · format vertikal 9:16.</small>}
             {video.project_settings?.shorts_batch_error && video.project_settings?.shorts_batch_status === "failed"
