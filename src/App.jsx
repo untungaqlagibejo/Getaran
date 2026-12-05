@@ -1638,35 +1638,43 @@ function SongProduction({ userId }) {
       if(artistResult.error)setError("Gagal memuat identitas penyanyi: "+artistResult.error.message);
       else setArtist(artistResult.data||null);
       if(draftResult.error)setError("Gagal memuat draft lagu: "+draftResult.error.message);
-      else setDrafts(draftResult.data||[]);
+      else setDrafts((draftResult.data||[]).map(draft=>({...draft,music_prompt:normalizeSavedStyle(draft.music_prompt)})));
       setLoading(false);
     }
     load();
     return ()=>{active=false;};
   },[userId]);
 
+  function normalizeSavedStyle(value){
+    const raw=(value||"").trim();
+    if(!raw.includes("LYRICS:"))return raw;
+    const identityStart=raw.indexOf("SINGER IDENTITY — KEEP CONSISTENT:");
+    const lyricsStart=raw.indexOf("\\nLYRICS:");
+    if(identityStart<0||lyricsStart<0)return raw;
+    let style=raw.slice(identityStart,lyricsStart).trim();
+    style=style.replace(/\\nSONG STRUCTURE:[\\s\\S]*?(?=\\nPRODUCTION NOTES:|$)/,"");
+    return style.trim();
+  }
   function change(field,value){setForm(current=>({...current,[field]:value}));setMessage("");}
   function makePrompt(){
     if(!artist){setError("Simpan Identitas Penyanyi AI terlebih dahulu agar karakter vokal tetap dapat dimasukkan.");return;}
     if(!form.title.trim()){setError("Isi judul lagu terlebih dahulu.");return;}
     const singer = artist.identity_prompt || `Indonesian ${artist.voice_gender||"male"} singer with ${artist.voice_character||"soft, deep and romantic"} voice. Main genre: ${artist.primary_genre||"modern dangdut koplo"}. ${artist.vocal_direction||""}`;
     const prompt = [
-      "ORIGINAL SONG PRODUCTION — ACEMUSIC",
+      "MUSIC STYLE FOR ACEMUSIC",
       "Song title: "+form.title.trim(),
       "Language: "+form.language,
-      "Theme and story: "+(form.theme.trim()||"Create an emotional, relatable story that fits the song title."),
+      "Theme and emotional direction: "+(form.theme.trim()||"Create an emotional, relatable story that fits the song title."),
       "Mood: "+form.mood,
       "Tempo: "+form.tempo,
-      "Music arrangement: "+form.arrangement,
+      "Main genre: "+(artist.primary_genre||"Modern dangdut koplo"),
+      "Arrangement: "+form.arrangement,
       "SINGER IDENTITY — KEEP CONSISTENT:",
       singer,
-      "VOCAL PERFORMANCE: Clear Indonesian pronunciation, expressive storytelling, natural phrasing, memorable melodic hooks, polished studio recording. Keep the same singer identity and vocal color throughout the entire song.",
-      "SONG STRUCTURE: Short intro, verse 1, pre-chorus, catchy chorus, verse 2, chorus, bridge, final chorus and outro. Build a memorable chorus and a satisfying emotional climax.",
-      "PRODUCTION NOTES: Balanced modern arrangement, warm bass, tight koplo percussion, melodic keyboard and guitar accents, clean mix, vocals upfront. Avoid changing the singer's voice identity.",
-      "LYRICS:",
-      form.lyrics.trim() || "[Paste the completed lyrics here]"
-    ].join("\n");
-    change("music_prompt",prompt);setError("");setMessage("Prompt AceMusic berhasil disusun. Periksa hasilnya lalu salin ke AceMusic.");
+      "VOCAL PERFORMANCE: Clear Indonesian pronunciation, expressive storytelling, natural phrasing, memorable melodic hooks, polished studio recording. Keep the same singer identity, vocal tone, timbre and singing personality throughout the entire song.",
+      "PRODUCTION NOTES: Balanced modern arrangement, warm bass, tight koplo percussion, melodic keyboard and guitar accents, clean mix, vocals upfront. Keep the arrangement musical and supportive of the lyrics. Avoid changing the singer's voice identity."
+    ].join("\\n");
+    change("music_prompt",prompt);setError("");setMessage("Style musik AceMusic berhasil disusun. Salin Style ke kolom Style dan salin lirik ke kolom Lyrics di AceMusic.");
   }
   async function copyText(value,label){
     if(!value){setError("Belum ada teks yang bisa disalin.");return;}
@@ -1685,12 +1693,12 @@ function SongProduction({ userId }) {
     else{
       setEditingId(data.id);setMessage("Draft lagu berhasil disimpan.");
       const {data:rows,error:loadError}=await supabase.from("gv_song_drafts").select("id,title,theme,mood,tempo,arrangement,language,lyrics,music_prompt,status,created_at,updated_at").eq("user_id",userId).order("updated_at",{ascending:false});
-      if(!loadError)setDrafts(rows||[]);
+      if(!loadError)setDrafts((rows||[]).map(draft=>({...draft,music_prompt:normalizeSavedStyle(draft.music_prompt)})));
     }
     setSaving(false);
   }
   function openDraft(draft){
-    setForm({title:draft.title||"",theme:draft.theme||"",mood:draft.mood||"Romantis",tempo:draft.tempo||"Menengah",arrangement:draft.arrangement||"",language:draft.language||"Bahasa Indonesia",lyrics:draft.lyrics||"",music_prompt:draft.music_prompt||""});
+    setForm({title:draft.title||"",theme:draft.theme||"",mood:draft.mood||"Romantis",tempo:draft.tempo||"Menengah",arrangement:draft.arrangement||"",language:draft.language||"Bahasa Indonesia",lyrics:draft.lyrics||"",music_prompt:normalizeSavedStyle(draft.music_prompt||"")});
     setEditingId(draft.id);setMessage("Draft "+draft.title+" dibuka.");setError("");
   }
   async function deleteDraft(draft){
@@ -1701,8 +1709,8 @@ function SongProduction({ userId }) {
   }
   function newDraft(){setForm(blank);setEditingId(null);setMessage("");setError("");}
   return <section className="content song-production-content">
-    <div className="music-heading song-production-heading"><div><div className="eyebrow">RUANG KREASI ORIGINAL</div><h1>Produksi <em>Lagu.</em></h1><p>Siapkan materi lagu dan susun prompt produksi untuk dikerjakan di AceMusic.</p></div><div className="song-heading-mark">♫</div></div>
-    <div className="song-workflow"><span className="song-step active">01 <b>Materi lagu</b></span><i>→</i><span className="song-step active">02 <b>Prompt AceMusic</b></span><i>→</i><span className="song-step">03 <b>Produksi audio</b></span></div>
+    <div className="music-heading song-production-heading"><div><div className="eyebrow">RUANG KREASI ORIGINAL</div><h1>Produksi <em>Lagu.</em></h1><p>Siapkan lirik dan Style Musik secara terpisah, mengikuti kolom Custom di AceMusic.</p></div><div className="song-heading-mark">♫</div></div>
+    <div className="song-workflow"><span className="song-step active">01 <b>Materi lagu</b></span><i>→</i><span className="song-step active">02 <b>Lyrics &amp; Style</b></span><i>→</i><span className="song-step">03 <b>Produksi audio</b></span></div>
     {error&&<div className="music-message error">{error}</div>}{message&&<div className="music-message success">{message}</div>}
     {loading?<div className="music-empty">Memuat ruang produksi...</div>:<>
       <div className="song-artist-strip">
@@ -1711,26 +1719,26 @@ function SongProduction({ userId }) {
       </div>
       <div className="song-editor-grid">
         <div className="song-editor-card">
-          <div className="song-card-top"><div><span>01 / KONSEP DAN LIRIK</span><h2>Materi lagu</h2></div><button type="button" className="song-new-button" onClick={newDraft}>＋ Draft baru</button></div>
-          <label>Judul lagu</label><input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Sawahku Jadi Saksi Cinta" />
+          <div className="song-card-top"><div><span>01 / MATERI LAGU</span><h2>Konsep &amp; Lyrics</h2></div><button type="button" className="song-new-button" onClick={newDraft}>＋ Draft baru</button></div>
+          <label>Judul lagu</label><input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta yang Tak Pernah Usai" />
           <label>Cerita / tema lagu</label><textarea className="song-field" rows="3" value={form.theme} onChange={e=>change("theme",e.target.value)} placeholder="Ceritakan pesan utama, tokoh, suasana, atau kisah yang ingin disampaikan..." />
           <div className="song-field-pair">
             <div><label>Nuansa lagu</label><select className="song-field" value={form.mood} onChange={e=>change("mood",e.target.value)}>{["Romantis","Sedih dan menyentuh","Bahagia","Semangat","Patah hati","Rindu","Syahdu","Penuh harapan"].map(v=><option key={v}>{v}</option>)}</select></div>
-            <div><label>Tempo</label><select className="song-field" value={form.tempo} onChange={e=>change("tempo",e.target.value)}>{["Lambat","Menengah","Cepat / enerjik"].map(v=><option key={v}>{v}</option>)}</select></div>
+            <div><label>Tempo</label><select className="song-field" value={form.tempo} onChange={e=>change("tempo",e.target.value)}>{["Lambat","Menengah","Cepat"].map(v=><option key={v}>{v}</option>)}</select></div>
           </div>
           <label>Gaya aransemen</label><input className="song-field" value={form.arrangement} onChange={e=>change("arrangement",e.target.value)} />
           <label>Bahasa lirik</label><select className="song-field" value={form.language} onChange={e=>change("language",e.target.value)}><option>Bahasa Indonesia</option><option>Bahasa Jawa</option><option>Indonesia dan Jawa</option><option>Bahasa Melayu</option></select>
-          <label>Lirik lagu</label><textarea className="song-field song-lyrics-field" rows="14" value={form.lyrics} onChange={e=>change("lyrics",e.target.value)} placeholder={"[Intro]\n\n[Verse 1]\nTuliskan bait pertama di sini...\n\n[Chorus]\nTuliskan bagian reff yang mudah diingat...\n\n[Verse 2]\n\n[Bridge]\n\n[Outro]"} />
-          <div className="song-lyrics-footer"><span>{form.lyrics.trim()?form.lyrics.trim().split(/\s+/).length:0} kata · Lirik bisa diedit kapan saja</span><button type="button" onClick={()=>copyText(form.lyrics,"Lirik tersalin")}> {copyState==="Lirik tersalin"?"✓ Tersalin":"Salin lirik"} </button></div>
-          <div className="song-form-actions"><button type="button" className="song-save-draft" onClick={saveDraft} disabled={saving}>{saving?"Menyimpan...":editingId?"Perbarui draft":"Simpan draft lagu"}</button><button type="button" className="song-build-prompt" onClick={makePrompt}>Susun Prompt AceMusic ↗</button></div>
+          <label>Lyrics — tempel ke kolom Lyrics AceMusic</label><textarea className="song-field song-lyrics-field" rows="14" value={form.lyrics} onChange={e=>change("lyrics",e.target.value)} placeholder={"[Intro]\n\n[Verse 1]\nTuliskan bait pertama di sini...\n\n[Chorus]\nTuliskan bagian reff yang mudah diingat...\n\n[Verse 2]\n\n[Bridge]\n\n[Outro]"} />
+          <div className="song-lyrics-footer"><span>{form.lyrics.trim()?form.lyrics.trim().split(/\s+/).length:0} kata · Salin ke kolom Lyrics AceMusic</span><button type="button" onClick={()=>copyText(form.lyrics,"Lirik tersalin")}> {copyState==="Lirik tersalin"?"✓ Lirik tersalin":"Salin Lyrics"} </button></div>
+          <div className="song-form-actions"><button type="button" className="song-save-draft" onClick={saveDraft} disabled={saving}>{saving?"Menyimpan...":editingId?"Perbarui draft":"Simpan draft lagu"}</button><button type="button" className="song-build-prompt" onClick={makePrompt}>Susun Style AceMusic ↗</button></div>
         </div>
         <div className="song-prompt-column">
           <div className="song-editor-card song-prompt-card">
-            <div className="song-card-top"><div><span>02 / SIAP TEMPEL KE ACEMUSIC</span><h2>Prompt produksi</h2></div><div className="song-prompt-icon">✦</div></div>
-            <p className="song-prompt-intro">Prompt akan menggabungkan konsep lagu dengan identitas penyanyi AI yang sudah kamu simpan.</p>
-            <textarea className="song-field song-prompt-output" rows="19" value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value)} placeholder="Klik Susun Prompt AceMusic setelah mengisi judul dan lirik lagu." />
-            <button type="button" className="song-copy-prompt" onClick={()=>copyText(form.music_prompt,"Prompt tersalin")}>{copyState==="Prompt tersalin"?"✓ Prompt tersalin":"Salin Prompt AceMusic"}</button>
-            <div className="song-acemusic-note"><strong>Langkah di AceMusic</strong><ol><li>Salin prompt dan lirik.</li><li>Buka AceMusic dan pilih pembuatan lagu original.</li><li>Tempel prompt pada kolom style / description dan lirik pada kolom lyrics.</li><li>Dengarkan hasilnya. Jika cocok, unduh audio lalu masukkan ke Koleksi Lagu.</li></ol><small>GETARAN menyiapkan prompt; proses generasi audio dilakukan langsung di AceMusic.</small></div>
+            <div className="song-card-top"><div><span>02 / KOLOM STYLE ACEMUSIC</span><h2>Style Musik</h2></div><div className="song-prompt-icon">✦</div></div>
+            <p className="song-prompt-intro">Style dibuat terpisah dari lirik. Identitas vokal dan genre utama penyanyi otomatis dimasukkan di sini.</p>
+            <textarea className="song-field song-prompt-output" rows="16" value={form.music_prompt} onChange={e=>change("music_prompt",e.target.value)} placeholder="Klik Susun Style AceMusic. Hasilnya disalin ke kolom Style di AceMusic Custom." />
+            <button type="button" className="song-copy-prompt" onClick={()=>copyText(form.music_prompt,"Style tersalin")}>{copyState==="Style tersalin"?"✓ Style tersalin":"Salin Style Musik"}</button>
+            <div className="song-acemusic-note"><strong>Langkah di AceMusic Custom</strong><ol><li>Salin lirik dari tombol Salin Lyrics, lalu tempel ke kolom Lyrics.</li><li>Salin arahan musik dari tombol Salin Style Musik, lalu tempel ke kolom Style.</li><li>Periksa kembali kedua kolom, kemudian klik Generate / Hasilkan.</li><li>Dengarkan hasilnya. Jika cocok, unduh audio lalu unggah ke Koleksi Lagu GETARAN.</li></ol><small>GETARAN menyiapkan Lyrics dan Style. Pembuatan audio tetap dilakukan langsung di AceMusic.</small></div>
           </div>
           <div className="song-editor-card song-drafts-card">
             <div className="song-card-top"><div><span>03 / ARSIP KREASI</span><h2>Draft tersimpan</h2></div><span className="song-draft-count">{drafts.length}</span></div>
