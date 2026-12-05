@@ -1720,7 +1720,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
         <div className="empty-note">▶</div><strong>{videos.length ? "Belum ada video dalam kategori ini" : "Belum ada video selesai"}</strong>
         <p>{videos.length ? "Pilih kategori lain untuk melihat video yang tersimpan." : isKataBijakResults ? "Video yang berhasil dibuat dari menu Kata Bijak akan otomatis muncul di halaman ini." : "Video yang berhasil dibuat dari Studio Video akan otomatis muncul di halaman ini."}</p>
       </div> :
-      <div className="video-results-grid">{visibleVideos.map((video, index) => <article className="video-result-card" key={video.id}>
+      <div className="video-results-grid">{visibleVideos.map((video, index) => <article className={"video-result-card " + (String(video.aspect_ratio || "").includes("16:9") ? "is-landscape" : "is-portrait")} key={video.id}>
         <a className="video-result-cover" href={video.videoUrl || undefined} target={video.videoUrl ? "_blank" : undefined}
           rel="noreferrer" aria-label="Tonton video">
           {video.thumbnailUrl
