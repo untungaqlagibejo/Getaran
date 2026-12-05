@@ -1692,6 +1692,25 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
     };
     let createdJobId = "";
     try {
+      const previousChildIds = video.project_settings?.shorts_child_ids || [];
+      if (previousChildIds.length) {
+        const { data: previousChildren, error: childrenQueryError } = await supabase.from("gv_video_projects")
+          .select("id,output_bucket,output_path").in("id", previousChildIds).eq("user_id", userId);
+        if (childrenQueryError) throw childrenQueryError;
+        const pathsByBucket = {};
+        for (const child of previousChildren || []) {
+          if (!child.output_path) continue;
+          const bucket = child.output_bucket || "gv-rendered-videos";
+          pathsByBucket[bucket] = [...(pathsByBucket[bucket] || []), child.output_path];
+        }
+        for (const [bucket, paths] of Object.entries(pathsByBucket)) {
+          const { error: removeError } = await supabase.storage.from(bucket).remove(paths);
+          if (removeError) throw removeError;
+        }
+        const { error: deleteChildrenError } = await supabase.from("gv_video_projects")
+          .delete().in("id", previousChildIds).eq("user_id", userId);
+        if (deleteChildrenError) throw deleteChildrenError;
+      }
       const { error: updateError } = await supabase.from("gv_video_projects")
         .update({ project_settings: nextSettings })
         .eq("id", video.id).eq("user_id", userId);
@@ -1798,6 +1817,25 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
     try {
       const { error: jobsError } = await supabase.from("gv_render_jobs").delete().eq("project_id", video.id).eq("user_id", userId);
       if (jobsError) throw jobsError;
+      const childIds = video.project_settings?.shorts_child_ids || [];
+      if (childIds.length) {
+        const { data: children, error: childrenQueryError } = await supabase.from("gv_video_projects")
+          .select("id,output_bucket,output_path").in("id", childIds).eq("user_id", userId);
+        if (childrenQueryError) throw childrenQueryError;
+        const pathsByBucket = {};
+        for (const child of children || []) {
+          if (!child.output_path) continue;
+          const bucket = child.output_bucket || "gv-rendered-videos";
+          pathsByBucket[bucket] = [...(pathsByBucket[bucket] || []), child.output_path];
+        }
+        for (const [bucket, paths] of Object.entries(pathsByBucket)) {
+          const { error: removeError } = await supabase.storage.from(bucket).remove(paths);
+          if (removeError) throw removeError;
+        }
+        const { error: deleteChildrenError } = await supabase.from("gv_video_projects")
+          .delete().in("id", childIds).eq("user_id", userId);
+        if (deleteChildrenError) throw deleteChildrenError;
+      }
       if (video.output_path) {
         const { error: storageError } = await supabase.storage.from(video.output_bucket || "gv-rendered-videos").remove([video.output_path]);
         if (storageError) throw storageError;
