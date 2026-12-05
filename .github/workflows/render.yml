@@ -54,7 +54,10 @@ jobs:
           cache-dependency-path: render-worker/requirements.txt
       - name: Validate worker Python syntax
         working-directory: render-worker
-        run: python -m py_compile worker.py shorts.py run_once.py
+        run: python -m py_compile worker.py shorts.py run_once.py test_shorts.py
+      - name: Test seven-Shorts hook selection
+        working-directory: render-worker
+        run: python -m unittest test_shorts.py
       - name: Install worker dependencies
         working-directory: render-worker
         run: pip install -r requirements.txt
