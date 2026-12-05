@@ -1689,7 +1689,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
         {refreshing ? "Memuat..." : "↻ Muat Ulang"}
       </button>
     </div>
-    <div className="video-results-ratio-tabs" role="tablist" aria-label="Filter rasio video">
+    <div className="video-results-category-tabs video-results-ratio-tabs" role="tablist" aria-label="Filter rasio video">
       {[
         { label: "Semua Rasio", value: "Semua" },
         { label: "16:9", value: "16:9" },
