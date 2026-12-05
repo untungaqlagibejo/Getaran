@@ -490,28 +490,42 @@ function VideoStudio({ userId, initialProject }) {
     event.target.value = "";
     if (!file) return;
     const config = {
-      music: { bucket: "gv-music", accept: file.type.startsWith("audio/") || /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name), max: 50 * 1024 * 1024, label: "musik", idSetter: setMusicId },
-      background: { bucket: "gv-backgrounds", accept: file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v)$/i.test(file.name), max: 500 * 1024 * 1024, label: "video latar", idSetter: setBackgroundId },
-      thumbnail: { bucket: "gv-thumbnails", accept: ["image/jpeg","image/png","image/webp"].includes(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name), max: 10 * 1024 * 1024, label: "thumbnail", idSetter: setThumbnailId }
+      music: { bucket: "gv-music", accept: file.type.startsWith("audio/") || /\\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name), max: 50 * 1024 * 1024, label: "musik", idSetter: setMusicId },
+      background: { bucket: "gv-backgrounds", accept: file.type.startsWith("video/") || /\\.(mp4|webm|mov|m4v)$/i.test(file.name), max: 500 * 1024 * 1024, label: "video latar", idSetter: setBackgroundId },
+      thumbnail: { bucket: "gv-thumbnails", accept: ["image/jpeg","image/png","image/webp"].includes(file.type) || /\\.(jpe?g|png|webp)$/i.test(file.name), max: 10 * 1024 * 1024, label: "thumbnail", idSetter: setThumbnailId }
     }[type];
+    if (!config) { setError("Jenis aset tidak dikenal."); return; }
     if (!config.accept) { setError("Format file " + config.label + " tidak didukung."); return; }
     if (file.size > config.max) { setError("Ukuran file " + config.label + " melebihi batas."); return; }
     setError(""); setMessage(""); setUploadingAsset(type);
-    const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || type;    const path = userId + "/" + gender + "-" + crypto.randomUUID() + "-" + safeName;    const { error: storageError } = await supabase.storage.from(config.bucket).upload(path, file, { contentType: file.type || undefined, upsert: false });
-    if (storageError) { setError("Gagal mengunggah " + config.label + ": " + storageError.message); setUploadingAsset(""); return; }
-    const { data, error: insertError } = await supabase.from("gv_media_assets").insert({
-      user_id: userId, asset_type: type, name: file.name, storage_path: path,
-      mime_type: file.type || null, size_bytes: file.size, metadata: { original_name: file.name }
-    }).select("id,name,asset_type,storage_path").single();
-    if (insertError) {
-      await supabase.storage.from(config.bucket).remove([path]);
-      setError("File gagal dicatat: " + insertError.message);
-    } else {
+    let storagePath = "";
+    try {
+      const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || type;
+      storagePath = userId + "/" + crypto.randomUUID() + "-" + safeName;
+      const { error: storageError } = await supabase.storage.from(config.bucket).upload(storagePath, file, {
+        contentType: file.type || undefined, upsert: false
+      });
+      if (storageError) throw new Error(storageError.message || "Penyimpanan menolak file.");
+      const { data, error: insertError } = await supabase.from("gv_media_assets").insert({
+        user_id: userId, asset_type: type, name: file.name, storage_path: storagePath,
+        mime_type: file.type || null, size_bytes: file.size, metadata: { original_name: file.name }
+      }).select("id,name,asset_type,storage_path").single();
+      if (insertError) {
+        await supabase.storage.from(config.bucket).remove([storagePath]);
+        storagePath = "";
+        throw new Error(insertError.message || "Gagal mencatat aset ke koleksi.");
+      }
       setAssets(current => ({ ...current, [type]: [data, ...current[type]] }));
       config.idSetter(data.id);
       setMessage(file.name + " berhasil ditambahkan untuk produksi ini.");
+    } catch (uploadError) {
+      setError("Gagal mengunggah " + config.label + ": " + (uploadError?.message || "Silakan coba lagi."));
+      if (storagePath) {
+        await supabase.storage.from(config.bucket).remove([storagePath]).catch(() => {});
+      }
+    } finally {
+      setUploadingAsset("");
     }
-    setUploadingAsset("");
   }
 
   function parseSubtitleCorrections(raw) {
