@@ -323,18 +323,25 @@ def _crop_x_expression(points):
     return f"max(0,min(iw-ow,{expression}))"
 
 
-def _render_short(source_path, output_path, start, duration, crop_width, crop_points):
-    crop_expression = _crop_x_expression(crop_points)
+def _render_short(background_path, audio_path, output_path, duration, crop_center, karaoke_list):
+    width, height = _probe_dimensions(background_path)
+    crop_width = min(width, max(1, round(height * 9 / 16)))
+    max_x = max(0, width - crop_width)
+    crop_x = max(0, min(float(max_x), max_x * float(crop_center)))
     command = [
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-        "-ss", f"{start:.3f}", "-i", str(source_path),
+        "-stream_loop", "-1", "-i", str(background_path),
+        "-i", str(audio_path),
+        "-f", "concat", "-safe", "0", "-i", str(karaoke_list),
         "-filter_complex",
         (
-            f"[0:v]crop={crop_width}:ih:'{crop_expression}':0,"
-            "scale=1080:1920:flags=lanczos,setsar=1,format=yuv420p[vout]"
+            f"[0:v]crop={crop_width}:ih:{crop_x:.2f}:0,"
+            "scale=1080:1920:flags=lanczos,setsar=1,fps=30,format=yuv420p[background];"
+            f"[2:v]fps=30,format=rgba,tpad=stop_mode=clone:stop_duration={duration:.3f}[captions];"
+            "[background][captions]overlay=shortest=0:format=auto,format=yuv420p[vout]"
         ),
-        "-map", "[vout]", "-map", "0:a:0",
-        "-t", f"{duration:.3f}", "-shortest",
+        "-map", "[vout]", "-map", "1:a:0",
+        "-t", f"{duration:.3f}",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
         "-maxrate", "2500k", "-bufsize", "5000k",
         "-pix_fmt", "yuv420p", "-r", "30",
@@ -346,7 +353,6 @@ def _render_short(source_path, output_path, start, duration, crop_width, crop_po
         raise RuntimeError("FFmpeg gagal membuat Shorts: " + (result.stderr or "")[-1800:])
     if not output_path.is_file() or output_path.stat().st_size < 20_000:
         raise RuntimeError("File Shorts tidak terbentuk atau ukurannya tidak valid.")
-
 
 def process_kata_bijak_shorts_batch(project, job, helpers):
     """Analyze one finished 16:9 master and render seven child Shorts in its folder."""
@@ -393,7 +399,14 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
         if duration > 180.5:
             raise RuntimeError("Durasi video induk melebihi batas Kata Bijak 16:9, yaitu 3 menit.")
 
-        background_id = project.get("background_asset_id")
+        background_id = settings.get("shorts_background_asset_id") or project.get("background_asset_id")
+        background_rows = db_rows("gv_media_assets", id=f"eq.{background_id}", user_id=f"eq.{user_id}", select="*") if background_id else []
+        if not background_rows:
+            raise RuntimeError("Video latar untuk Shorts tidak ditemukan. Pilih ulang video latar lalu coba lagi.")
+        background_asset = background_rows[0]
+        background_path = folder / "shorts-background.mp4"
+        storage_download("gv-backgrounds", background_asset["storage_path"], background_path)
+        crop_center = max(0.0, min(1.0, float(settings.get("shorts_background_crop_center", 0.5))))
 
         subprocess.run([
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
@@ -402,12 +415,6 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
         ], check=True, capture_output=True, text=True, timeout=300)
         words = transcribe_words(audio_path, duration)
         clips = select_seven_hook_segments(words, duration)
-        crop_plans = []
-        for clip in clips:
-            crop_width, crop_points = analyze_smart_crop(
-                source_path, clip["start"], clip["end"] - clip["start"]
-            )
-            crop_plans.append((crop_width, crop_points))
         print(
             "[SHORTS] Seven distinct hook windows selected: "
             + ", ".join(f"{clip['start']:.1f}-{clip['end']:.1f}s" for clip in clips),
@@ -420,10 +427,30 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
             short_folder.mkdir(parents=True, exist_ok=True)
             output_path = short_folder / "short.mp4"
             clip_duration = clip["end"] - clip["start"]
-            crop_width, crop_points = crop_plans[index - 1]
+            clip_audio = short_folder / "voice.m4a"
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-ss", f"{clip['start']:.3f}", "-i", str(audio_path),
+                "-t", f"{clip_duration:.3f}", "-vn", "-c:a", "aac", "-b:a", "160k",
+                str(clip_audio),
+            ], check=True, capture_output=True, text=True, timeout=300)
+            clip_words = []
+            for word in words:
+                if float(word["end"]) <= clip["start"] or float(word["start"]) >= clip["end"]:
+                    continue
+                clip_words.append({
+                    "text": word["text"],
+                    "start": max(0.0, float(word["start"]) - clip["start"]),
+                    "end": min(clip_duration, float(word["end"]) - clip["start"]),
+                })
+            karaoke_list = helpers["make_karaoke_sequence"](
+                clip_duration, short_folder, clip_audio, clip["text"],
+                {"project_settings": {"workflow_type": "kata_bijak_short"}},
+                words_override=clip_words,
+            )
             _render_short(
-                source_path, output_path,
-                clip["start"], clip_duration, crop_width, crop_points,
+                background_path, clip_audio, output_path, clip_duration,
+                crop_center, karaoke_list,
             )
             output_object = (
                 f"{user_id}/shorts/{parent_id}/{batch_id}/short-{index:02d}.mp4"
@@ -441,12 +468,10 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
                 "source_start_seconds": round(clip["start"], 3),
                 "source_end_seconds": round(clip["end"], 3),
                 "hook_score": round(clip["score"], 3),
-                "smart_crop": True,
-                "smart_crop_points": [
-                    {"time": round(point_time, 3), "x": round(point_x, 2)}
-                    for point_time, point_x in crop_points
-                ],
-                "smart_crop_width": crop_width,
+                "smart_crop": False,
+                "manual_background_crop": True,
+                "background_crop_center": crop_center,
+                "subtitle_generated_from_audio": True,
                 "source_video_path": project["output_path"],
             }
             child = {
@@ -484,7 +509,7 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
             })
             print(
                 f"[SHORTS] {index}/7 ready: {clip['start']:.1f}-{clip['end']:.1f}s "
-                f"({clip_duration:.1f}s), crop_x={crop_points[0][1]:.1f}->{crop_points[-1][1]:.1f}",
+                f"({clip_duration:.1f}s), manual_crop_center={crop_center:.2f}, subtitles={len(clip_words)} words",
                 flush=True,
             )
 
