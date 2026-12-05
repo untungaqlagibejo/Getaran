@@ -1887,6 +1887,143 @@ function MusicVideoProduction({ userId }) {
 }
 
 
+
+function MusicThumbnailStudio({ userId }) {
+  const blank={title:"",video_project_id:"",overlay_text:"",visual_concept:"",visual_style:"Cinematic realistis",aspect_ratio:"16:9",image_prompt:""};
+  const [form,setForm]=useState(blank);
+  const [projects,setProjects]=useState([]);
+  const [items,setItems]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [uploading,setUploading]=useState(false);
+  const [editingId,setEditingId]=useState(null);
+  const [message,setMessage]=useState("");
+  const [error,setError]=useState("");
+
+  async function loadAll(){
+    setLoading(true);setError("");
+    const [projectResult,itemResult]=await Promise.all([
+      supabase.from("gv_music_video_projects").select("id,title,aspect_ratio").eq("user_id",userId).order("updated_at",{ascending:false}),
+      supabase.from("gv_music_thumbnails").select("*").eq("user_id",userId).order("updated_at",{ascending:false})
+    ]);
+    if(projectResult.error)setError("Gagal memuat proyek video: "+projectResult.error.message);else setProjects(projectResult.data||[]);
+    if(itemResult.error)setError("Gagal memuat thumbnail: "+itemResult.error.message);
+    else{
+      const rows=await Promise.all((itemResult.data||[]).map(async item=>{
+        if(!item.image_storage_path)return {...item,preview_url:""};
+        const {data}=await supabase.storage.from("gv-thumbnails").createSignedUrl(item.image_storage_path,3600);
+        return {...item,preview_url:data?.signedUrl||""};
+      }));
+      setItems(rows);
+    }
+    setLoading(false);
+  }
+  useEffect(()=>{loadAll();},[userId]);
+  function change(field,value){setForm(current=>({...current,[field]:value}));setMessage("");}
+  function newItem(){setForm(blank);setEditingId(null);setError("");setMessage("");}
+  function buildPrompt(){
+    if(!form.title.trim()){setError("Isi judul thumbnail terlebih dahulu.");return;}
+    if(!form.visual_concept.trim()){setError("Isi konsep visual thumbnail terlebih dahulu.");return;}
+    const ratio=form.aspect_ratio==="16:9"?"16:9 landscape YouTube thumbnail, 1280x720 composition":"9:16 vertical portrait cover, 1080x1920 composition";
+    const prompt=[
+      "Create a striking, professional music thumbnail for an original Indonesian song titled \""+form.title.trim()+"\".",
+      "Visual concept: "+form.visual_concept.trim(),
+      "Art direction: "+form.visual_style+". "+ratio+".",
+      "Composition: one clear dominant focal subject, expressive emotion, cinematic lighting, rich but tasteful contrast, premium color grading, clean background separation, carefully balanced negative space and strong visual hierarchy. Make the subject large and instantly recognizable even at small mobile preview size.",
+      form.overlay_text.trim()?"Include the exact Indonesian title text \""+form.overlay_text.trim()+"\" as a large, highly legible typographic element. Spell every character exactly. Use bold elegant typography with strong contrast; do not add any other words.":"Do not include any text, letters, logos, labels, watermarks or typography.",
+      "If people appear, portray Indonesian people with natural Indonesian appearance and wardrobe suitable for the story. Keep anatomy realistic and facial expressions natural.",
+      "Avoid clutter, tiny details, excessive decorative elements, distorted faces, extra fingers, duplicate subjects, misspelled text, platform logos and watermarks. The finished image should look like an eye-catching official music release artwork."
+    ].join("\n\n");
+    change("image_prompt",prompt);setError("");setMessage("Prompt thumbnail berhasil disusun. Salin prompt ke aplikasi pembuat gambar pilihanmu.");
+  }
+  async function saveItem(){
+    if(!form.title.trim()){setError("Judul thumbnail wajib diisi.");return;}
+    setSaving(true);setError("");setMessage("");
+    const payload={user_id:userId,video_project_id:form.video_project_id||null,title:form.title.trim(),overlay_text:form.overlay_text,visual_concept:form.visual_concept,visual_style:form.visual_style,aspect_ratio:form.aspect_ratio,image_prompt:form.image_prompt,updated_at:new Date().toISOString()};
+    const result=editingId
+      ?await supabase.from("gv_music_thumbnails").update(payload).eq("id",editingId).eq("user_id",userId).select().single()
+      :await supabase.from("gv_music_thumbnails").insert(payload).select().single();
+    if(result.error)setError("Gagal menyimpan thumbnail: "+result.error.message);
+    else{setEditingId(result.data.id);setMessage("Proyek thumbnail berhasil disimpan.");await loadAll();}
+    setSaving(false);
+  }
+  async function copyPrompt(){
+    if(!form.image_prompt.trim()){setError("Susun prompt thumbnail terlebih dahulu.");return;}
+    try{await navigator.clipboard.writeText(form.image_prompt);setMessage("Prompt thumbnail berhasil disalin.");}catch(e){setError("Clipboard tidak tersedia di browser ini.");}
+  }
+  async function uploadImage(event){
+    const file=event.target.files?.[0];event.target.value="";
+    if(!file)return;
+    if(!editingId){setError("Simpan proyek thumbnail terlebih dahulu sebelum mengunggah gambar.");return;}
+    if(!file.type.startsWith("image/")){setError("Pilih file gambar JPG, PNG, atau WEBP.");return;}
+    if(file.size>10*1024*1024){setError("Ukuran gambar maksimal 10 MB.");return;}
+    setUploading(true);setError("");setMessage("");
+    const ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
+    const path=userId+"/"+crypto.randomUUID()+"."+ext;
+    const {error:uploadError}=await supabase.storage.from("gv-thumbnails").upload(path,file,{contentType:file.type,upsert:false});
+    if(uploadError){setError("Gagal mengunggah gambar: "+uploadError.message);setUploading(false);return;}
+    const old=items.find(item=>item.id===editingId)?.image_storage_path;
+    const {error:updateError}=await supabase.from("gv_music_thumbnails").update({image_storage_path:path,image_file_name:file.name,image_mime_type:file.type,image_size_bytes:file.size,updated_at:new Date().toISOString()}).eq("id",editingId).eq("user_id",userId);
+    if(updateError){await supabase.storage.from("gv-thumbnails").remove([path]);setError("Gambar terunggah tetapi catatan gagal diperbarui: "+updateError.message);}
+    else{if(old)await supabase.storage.from("gv-thumbnails").remove([old]);setMessage("Thumbnail berhasil diunggah.");await loadAll();}
+    setUploading(false);
+  }
+  function openItem(item){
+    setEditingId(item.id);
+    setForm({title:item.title||"",video_project_id:item.video_project_id||"",overlay_text:item.overlay_text||"",visual_concept:item.visual_concept||"",visual_style:item.visual_style||"Cinematic realistis",aspect_ratio:item.aspect_ratio||"16:9",image_prompt:item.image_prompt||""});
+    setError("");setMessage("Thumbnail dibuka untuk diedit.");
+  }
+  async function deleteItem(item){
+    if(!window.confirm('Hapus thumbnail "'+item.title+'" beserta file gambarnya?'))return;
+    setError("");setMessage("");
+    if(item.image_storage_path){const {error:removeError}=await supabase.storage.from("gv-thumbnails").remove([item.image_storage_path]);if(removeError){setError("Gagal menghapus file gambar: "+removeError.message);return;}}
+    const {error:deleteError}=await supabase.from("gv_music_thumbnails").delete().eq("id",item.id).eq("user_id",userId);
+    if(deleteError)setError("Gagal menghapus thumbnail: "+deleteError.message);
+    else{if(editingId===item.id)newItem();setMessage("Thumbnail berhasil dihapus.");await loadAll();}
+  }
+  const selectedProject=projects.find(project=>project.id===form.video_project_id);
+  return <section className="content thumbnail-content">
+    <div className="thumbnail-heading"><div><div className="eyebrow">TAHAP 05 / VISUAL RILIS MUSIK</div><h1>Studio <em>Thumbnail.</em></h1><p>Siapkan artwork yang menarik, simpan prompt, dan kelola gambar thumbnail untuk setiap rilisan musik.</p></div><div className="thumbnail-mark">▧</div></div>
+    <div className="thumbnail-flow"><span className="active">01 Rancang konsep</span><span>02 Susun prompt</span><span>03 Buat gambar AI</span><span>04 Unggah & simpan</span></div>
+    {message&&<div className="thumbnail-message success">{message}</div>}{error&&<div className="thumbnail-message error">{error}</div>}
+    <div className="thumbnail-grid">
+      <div className="thumbnail-editor">
+        <div className="thumbnail-card">
+          <div className="thumbnail-card-title"><div><span>EDITOR THUMBNAIL</span><h2>{editingId?"Edit thumbnail":"Buat thumbnail baru"}</h2></div><button type="button" onClick={newItem}>＋ Baru</button></div>
+          <label>Judul thumbnail / lagu</label><input className="song-field" value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Contoh: Cinta di Ujung Senja"/>
+          <label>Hubungkan ke proyek video (opsional)</label><select className="song-field" value={form.video_project_id} onChange={e=>change("video_project_id",e.target.value)}><option value="">Tidak dihubungkan</option>{projects.map(project=><option key={project.id} value={project.id}>{project.title}</option>)}</select>
+          {selectedProject&&<div className="thumbnail-linked-project">▰ Terhubung: {selectedProject.title}</div>}
+          <label>Teks yang tampil di gambar (opsional)</label><input className="song-field" value={form.overlay_text} onChange={e=>change("overlay_text",e.target.value)} placeholder="Contoh: CINTA DI UJUNG SENJA"/>
+          <label>Konsep visual</label><textarea className="song-field thumbnail-concept" value={form.visual_concept} onChange={e=>change("visual_concept",e.target.value)} placeholder="Ceritakan objek utama, suasana, latar, warna, karakter, dan emosi yang ingin ditampilkan..."/>
+          <div className="song-field-pair">
+            <div><label>Gaya gambar</label><select className="song-field" value={form.visual_style} onChange={e=>change("visual_style",e.target.value)}>{["Cinematic realistis","Romantis sinematik","Dangdut koplo modern","Kehidupan pedesaan Indonesia","Portrait artist / penyanyi","Ilustrasi artistik"].map(v=><option key={v}>{v}</option>)}</select></div>
+            <div><label>Rasio gambar</label><select className="song-field" value={form.aspect_ratio} onChange={e=>change("aspect_ratio",e.target.value)}><option>16:9</option><option>9:16</option></select></div>
+          </div>
+          <div className="thumbnail-actions"><button type="button" className="thumbnail-save" disabled={saving} onClick={saveItem}>{saving?"Menyimpan...":"Simpan proyek"}</button><button type="button" className="thumbnail-build" onClick={buildPrompt}>Susun prompt gambar</button></div>
+        </div>
+        <div className="thumbnail-card">
+          <div className="thumbnail-card-title"><div><span>PROMPT GAMBAR AI</span><h2>Artwork siap dibuat</h2></div><span className="thumbnail-ai-tag">IMAGE AI</span></div>
+          <p className="thumbnail-intro">Gunakan prompt ini di aplikasi pembuat gambar AI pilihanmu. GETARAN menyimpan konsep dan hasil gambar, bukan merender gambar secara otomatis.</p>
+          <textarea className="song-field thumbnail-prompt" value={form.image_prompt} onChange={e=>change("image_prompt",e.target.value)} placeholder="Klik Susun prompt gambar setelah mengisi judul dan konsep visual..."/>
+          <div className="thumbnail-prompt-actions"><button type="button" onClick={copyPrompt}>Salin prompt</button><button type="button" disabled={!editingId||uploading} onClick={()=>document.getElementById("gv-thumbnail-upload")?.click()}>{uploading?"Mengunggah...":"Unggah gambar hasil"}</button><input id="gv-thumbnail-upload" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadImage}/></div>
+          <small className="thumbnail-upload-hint">Simpan proyek dahulu sebelum mengunggah gambar. JPG, PNG, WEBP · Maksimal 10 MB.</small>
+        </div>
+      </div>
+      <aside className="thumbnail-library"><div className="thumbnail-card">
+        <div className="thumbnail-card-title"><div><span>ARSIP ARTWORK</span><h2>Thumbnail tersimpan</h2></div><strong>{items.length}</strong></div>
+        {loading?<div className="thumbnail-empty">Memuat thumbnail...</div>:!items.length?<div className="thumbnail-empty">Belum ada thumbnail. Simpan konsep pertamamu untuk memulai.</div>:
+          <div className="thumbnail-list">{items.map(item=><article className={"thumbnail-item "+(editingId===item.id?"selected":"")} key={item.id}>
+            {item.preview_url?<img src={item.preview_url} alt={item.title}/>:<div className="thumbnail-no-image">▧<small>Belum ada gambar</small></div>}
+            <div className="thumbnail-item-info"><button type="button" onClick={()=>openItem(item)}><strong>{item.title}</strong><span>{item.aspect_ratio} · {item.image_file_name||"Prompt tersimpan"}</span></button><button type="button" className="thumbnail-delete" onClick={()=>deleteItem(item)}>Hapus</button></div>
+          </article>)}</div>}
+        <button type="button" className="thumbnail-refresh" onClick={loadAll}>Muat ulang daftar</button>
+      </div></aside>
+    </div>
+    <div className="thumbnail-note"><strong>Ukuran yang disarankan</strong><p>Thumbnail video YouTube: 16:9 (1280 × 720 piksel). Cover vertikal untuk Shorts: 9:16 (1080 × 1920 piksel). Untuk teks pada gambar AI, periksa kembali ejaan sebelum digunakan.</p></div>
+  </section>;
+}
+
+
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -1930,7 +2067,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Identitas Penyanyi AI" ? <ArtistIdentity userId={user.id}/> : activePage==="Produksi Lagu" ? <SongProduction userId={user.id}/> : activePage==="Produksi Video Musik" ? <MusicVideoProduction userId={user.id}/> : activePage==="Koleksi Lagu" ? <MusicLibrary userId={user.id}/> : activePage==="Dashboard" ? <section className="content">
+      {activePage==="Identitas Penyanyi AI" ? <ArtistIdentity userId={user.id}/> : activePage==="Produksi Lagu" ? <SongProduction userId={user.id}/> : activePage==="Produksi Video Musik" ? <MusicVideoProduction userId={user.id}/> : activePage==="Thumbnail" ? <MusicThumbnailStudio userId={user.id}/> : activePage==="Koleksi Lagu" ? <MusicLibrary userId={user.id}/> : activePage==="Dashboard" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">AI MUSIC WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja untuk menciptakan lagu original dan membangun katalog musik AI.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Produksi musik AI</h2></div><span className="setup-tag"><i /> Proyek aktif</span></div>
         <div className="feature-grid">
