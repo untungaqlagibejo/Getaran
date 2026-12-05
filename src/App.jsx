@@ -2024,6 +2024,129 @@ function MusicThumbnailStudio({ userId }) {
 }
 
 
+
+function YouTubePublicationStudio({ userId }) {
+  const blank={video_project_id:"",thumbnail_id:"",title:"",description:"",tags:"",visibility:"public",scheduled_at:"",status:"draft",youtube_url:"",notes:""};
+  const [form,setForm]=useState(blank);
+  const [projects,setProjects]=useState([]);
+  const [thumbnails,setThumbnails]=useState([]);
+  const [records,setRecords]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [editingId,setEditingId]=useState(null);
+  const [message,setMessage]=useState("");
+  const [error,setError]=useState("");
+  async function loadAll(){
+    setLoading(true);setError("");
+    const [p,t,r]=await Promise.all([
+      supabase.from("gv_music_video_projects").select("id,title,aspect_ratio,status,video_storage_path,video_file_name").eq("user_id",userId).order("updated_at",{ascending:false}),
+      supabase.from("gv_music_thumbnails").select("id,title,aspect_ratio,image_storage_path,image_file_name").eq("user_id",userId).order("updated_at",{ascending:false}),
+      supabase.from("gv_youtube_publications").select("*").eq("user_id",userId).order("updated_at",{ascending:false})
+    ]);
+    if(p.error)setError("Gagal memuat proyek video: "+p.error.message);else setProjects(p.data||[]);
+    if(t.error)setError("Gagal memuat thumbnail: "+t.error.message);else setThumbnails(t.data||[]);
+    if(r.error)setError("Gagal memuat daftar publikasi: "+r.error.message);else setRecords(r.data||[]);
+    setLoading(false);
+  }
+  useEffect(()=>{loadAll();},[userId]);
+  function change(field,value){setForm(current=>({...current,[field]:value}));setMessage("");}
+  function newRecord(){setForm(blank);setEditingId(null);setError("");setMessage("");}
+  function chooseProject(id){
+    const project=projects.find(item=>item.id===id);
+    setForm(current=>({...current,video_project_id:id,title:current.title||project?.title||""}));
+  }
+  function buildDescription(){
+    const project=projects.find(item=>item.id===form.video_project_id);
+    const cleanTitle=form.title.trim()||project?.title||"Lagu original";
+    const suggested=[
+      "Dengarkan lagu \""+cleanTitle+"\" — karya musik original dari GETARAN VIRTUAL.",
+      "",
+      "Terima kasih sudah mendengarkan. Jika kamu menikmati lagu ini, jangan lupa Like, Comment, Share, dan Subscribe.",
+      "",
+      "Ikuti rilisan musik terbaru dari GETARAN VIRTUAL.",
+      "",
+      "#MusikIndonesia #DangdutKoplo #LaguOriginal #MusikAI"
+    ].join("\n");
+    change("description",suggested);setMessage("Template deskripsi berhasil dibuat. Silakan sesuaikan sebelum dipublikasikan.");
+  }
+  async function saveRecord(){
+    if(!form.title.trim()){setError("Judul YouTube wajib diisi.");return;}
+    if(form.status==="scheduled"&&!form.scheduled_at){setError("Tentukan tanggal dan jam tayang untuk status Terjadwal.");return;}
+    if(form.status==="published"&&!form.youtube_url.trim()){setError("Masukkan URL YouTube setelah video benar-benar tayang.");return;}
+    setSaving(true);setError("");setMessage("");
+    const scheduled=form.scheduled_at?new Date(form.scheduled_at).toISOString():null;
+    if(scheduled&&Number.isNaN(new Date(scheduled).getTime())){setError("Tanggal jadwal tidak valid.");setSaving(false);return;}
+    const payload={user_id:userId,video_project_id:form.video_project_id||null,thumbnail_id:form.thumbnail_id||null,title:form.title.trim(),description:form.description,tags:form.tags.split(",").map(v=>v.trim()).filter(Boolean),visibility:form.visibility,scheduled_at:scheduled,status:form.status,youtube_url:form.youtube_url.trim()||null,notes:form.notes,updated_at:new Date().toISOString()};
+    const result=editingId
+      ?await supabase.from("gv_youtube_publications").update(payload).eq("id",editingId).eq("user_id",userId).select().single()
+      :await supabase.from("gv_youtube_publications").insert(payload).select().single();
+    if(result.error)setError("Gagal menyimpan publikasi: "+result.error.message);
+    else{setEditingId(result.data.id);setMessage("Data publikasi berhasil disimpan.");await loadAll();}
+    setSaving(false);
+  }
+  function openRecord(record){
+    setEditingId(record.id);
+    setForm({video_project_id:record.video_project_id||"",thumbnail_id:record.thumbnail_id||"",title:record.title||"",description:record.description||"",tags:(record.tags||[]).join(", "),visibility:record.visibility||"public",scheduled_at:record.scheduled_at?new Date(record.scheduled_at).toISOString().slice(0,16):"",status:record.status||"draft",youtube_url:record.youtube_url||"",notes:record.notes||""});
+    setError("");setMessage("Data publikasi dibuka untuk diedit.");
+  }
+  async function copyPackage(){
+    const textPackage=[form.title,form.description,"Tags: "+form.tags,"Visibilitas: "+form.visibility,form.scheduled_at?"Jadwal: "+form.scheduled_at:""].filter(Boolean).join("\n\n");
+    try{await navigator.clipboard.writeText(textPackage);setMessage("Paket metadata YouTube berhasil disalin.");}catch(e){setError("Clipboard tidak tersedia di browser ini.");}
+  }
+  async function deleteRecord(record){
+    if(!window.confirm('Hapus data publikasi "'+record.title+'" dari GETARAN?'))return;
+    const {error:deleteError}=await supabase.from("gv_youtube_publications").delete().eq("id",record.id).eq("user_id",userId);
+    if(deleteError)setError("Gagal menghapus data: "+deleteError.message);
+    else{if(editingId===record.id)newRecord();setMessage("Data publikasi berhasil dihapus.");await loadAll();}
+  }
+  const selectedProject=projects.find(item=>item.id===form.video_project_id);
+  const selectedThumbnail=thumbnails.find(item=>item.id===form.thumbnail_id);
+  const readyProjects=projects.filter(item=>item.video_storage_path);
+  const statusLabel={draft:"Draft",ready:"Siap unggah",scheduled:"Terjadwal",published:"Sudah tayang"};
+  return <section className="content youtube-content">
+    <div className="youtube-heading"><div><div className="eyebrow">TAHAP 06 / DISTRIBUSI MUSIK</div><h1>Publikasi <em>YouTube.</em></h1><p>Siapkan metadata, hubungkan video dan thumbnail, catat jadwal, serta pantau status setiap rilisan.</p></div><div className="youtube-mark">↗</div></div>
+    <div className="youtube-flow"><span className="active">01 Pilih video</span><span>02 Metadata</span><span>03 Jadwal</span><span>04 Publikasikan</span></div>
+    {message&&<div className="youtube-message success">{message}</div>}{error&&<div className="youtube-message error">{error}</div>}
+    <div className="youtube-grid">
+      <div className="youtube-editor">
+        <div className="youtube-card">
+          <div className="youtube-card-title"><div><span>EDITOR PUBLIKASI</span><h2>{editingId?"Edit data publikasi":"Rilisan YouTube baru"}</h2></div><button type="button" onClick={newRecord}>＋ Baru</button></div>
+          <label>Proyek video musik</label><select className="song-field" value={form.video_project_id} onChange={e=>chooseProject(e.target.value)}><option value="">Pilih proyek video...</option>{projects.map(project=><option key={project.id} value={project.id}>{project.title}{project.video_storage_path?" · Video siap":" · Belum ada file video"}</option>)}</select>
+          {selectedProject&&<div className={"youtube-asset-state "+(selectedProject.video_storage_path?"ready":"pending")}>{selectedProject.video_storage_path?"✓ File video tersedia: "+(selectedProject.video_file_name||"video terunggah"):"! Hasil video belum diunggah ke proyek ini"}</div>}
+          <label>Thumbnail</label><select className="song-field" value={form.thumbnail_id} onChange={e=>change("thumbnail_id",e.target.value)}><option value="">Pilih thumbnail...</option>{thumbnails.map(item=><option key={item.id} value={item.id}>{item.title}{item.image_storage_path?" · Gambar tersedia":" · Belum ada gambar"}</option>)}</select>
+          {selectedThumbnail&&<div className={"youtube-asset-state "+(selectedThumbnail.image_storage_path?"ready":"pending")}>{selectedThumbnail.image_storage_path?"✓ Thumbnail tersedia: "+(selectedThumbnail.image_file_name||selectedThumbnail.title):"! Gambar thumbnail belum diunggah"}</div>}
+          <label>Judul YouTube</label><input className="song-field" maxLength={100} value={form.title} onChange={e=>change("title",e.target.value)} placeholder="Judul lagu yang menarik dan mudah dicari"/>
+          <div className="youtube-character-count">{form.title.length}/100 karakter</div>
+          <label>Deskripsi</label><textarea className="song-field youtube-description" value={form.description} onChange={e=>change("description",e.target.value)} placeholder="Tulis deskripsi lagu, kredit, ajakan subscribe, dan informasi lainnya..."/>
+          <button type="button" className="youtube-template" onClick={buildDescription}>Buat template deskripsi</button>
+          <label>Tag YouTube (pisahkan dengan koma)</label><textarea className="song-field youtube-tags" value={form.tags} onChange={e=>change("tags",e.target.value)} placeholder="dangdut koplo, lagu original, musik indonesia, getaran virtual"/>
+          <div className="youtube-field-pair">
+            <div><label>Visibilitas</label><select className="song-field" value={form.visibility} onChange={e=>change("visibility",e.target.value)}><option value="public">Publik</option><option value="unlisted">Tidak publik</option><option value="private">Pribadi</option></select></div>
+            <div><label>Status publikasi</label><select className="song-field" value={form.status} onChange={e=>change("status",e.target.value)}><option value="draft">Draft</option><option value="ready">Siap unggah</option><option value="scheduled">Terjadwal</option><option value="published">Sudah tayang</option></select></div>
+          </div>
+          {form.status==="scheduled"&&<><label>Jadwal tayang (waktu lokal perangkat)</label><input className="song-field" type="datetime-local" value={form.scheduled_at} onChange={e=>change("scheduled_at",e.target.value)}/></>}
+          {form.status==="published"&&<><label>URL video YouTube</label><input className="song-field" value={form.youtube_url} onChange={e=>change("youtube_url",e.target.value)} placeholder="https://www.youtube.com/watch?v=..."/></>}
+          <label>Catatan internal (opsional)</label><textarea className="song-field youtube-notes" value={form.notes} onChange={e=>change("notes",e.target.value)} placeholder="Catatan untuk jadwal, promosi, atau evaluasi..."/>
+          <div className="youtube-actions"><button type="button" className="youtube-save" disabled={saving} onClick={saveRecord}>{saving?"Menyimpan...":"Simpan publikasi"}</button><button type="button" className="youtube-copy" onClick={copyPackage}>Salin paket metadata</button></div>
+        </div>
+        <div className="youtube-card youtube-manual-card"><strong>Publikasikan melalui YouTube Studio</strong><p>GETARAN saat ini menyiapkan dan menyimpan data publikasi. Unggah video, pilih thumbnail, atur visibilitas dan jadwal tayang langsung di YouTube Studio. Status di GETARAN diperbarui secara manual setelah prosesnya selesai.</p><a href="https://studio.youtube.com/" target="_blank" rel="noreferrer">Buka YouTube Studio ↗</a></div>
+      </div>
+      <aside className="youtube-archive"><div className="youtube-card">
+        <div className="youtube-card-title"><div><span>ARSIP RILISAN</span><h2>Daftar publikasi</h2></div><strong>{records.length}</strong></div>
+        {loading?<div className="youtube-empty">Memuat data...</div>:!records.length?<div className="youtube-empty">Belum ada data publikasi. Siapkan rilisan pertamamu.</div>:
+          <div className="youtube-record-list">{records.map(record=><article className={"youtube-record "+(editingId===record.id?"selected":"")} key={record.id}>
+            <button type="button" className="youtube-record-open" onClick={()=>openRecord(record)}><strong>{record.title}</strong><span>{statusLabel[record.status]||record.status} · {record.visibility}</span><small>{record.scheduled_at?new Date(record.scheduled_at).toLocaleString():"Belum ada jadwal"}</small></button>
+            <button type="button" className="youtube-record-delete" onClick={()=>deleteRecord(record)}>×</button>
+            {record.youtube_url&&<a className="youtube-record-link" href={record.youtube_url} target="_blank" rel="noreferrer">Buka video YouTube ↗</a>}
+          </article>)}</div>}
+        <button type="button" className="youtube-refresh" onClick={loadAll}>Muat ulang daftar</button>
+      </div></aside>
+    </div>
+    <div className="youtube-note"><strong>Catatan penting</strong><p>Jadwal dan status yang disimpan di GETARAN adalah catatan kerja, bukan penjadwalan otomatis ke YouTube. Untuk benar-benar mengunggah atau menjadwalkan video dari aplikasi ini diperlukan integrasi resmi YouTube API dan otorisasi akun Google.</p></div>
+  </section>;
+}
+
+
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -2067,7 +2190,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Identitas Penyanyi AI" ? <ArtistIdentity userId={user.id}/> : activePage==="Produksi Lagu" ? <SongProduction userId={user.id}/> : activePage==="Produksi Video Musik" ? <MusicVideoProduction userId={user.id}/> : activePage==="Thumbnail" ? <MusicThumbnailStudio userId={user.id}/> : activePage==="Koleksi Lagu" ? <MusicLibrary userId={user.id}/> : activePage==="Dashboard" ? <section className="content">
+      {activePage==="Identitas Penyanyi AI" ? <ArtistIdentity userId={user.id}/> : activePage==="Produksi Lagu" ? <SongProduction userId={user.id}/> : activePage==="Produksi Video Musik" ? <MusicVideoProduction userId={user.id}/> : activePage==="Thumbnail" ? <MusicThumbnailStudio userId={user.id}/> : activePage==="Publikasi YouTube" ? <YouTubePublicationStudio userId={user.id}/> : activePage==="Koleksi Lagu" ? <MusicLibrary userId={user.id}/> : activePage==="Dashboard" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">AI MUSIC WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja untuk menciptakan lagu original dan membangun katalog musik AI.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Produksi musik AI</h2></div><span className="setup-tag"><i /> Proyek aktif</span></div>
         <div className="feature-grid">
