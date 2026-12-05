@@ -1586,6 +1586,9 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
   const [deletingId, setDeletingId] = useState("");
   const [uploadingThumbnailId, setUploadingThumbnailId] = useState("");
   const [thumbnailMessage, setThumbnailMessage] = useState("");
+  const [shortsBusyId, setShortsBusyId] = useState("");
+  const [expandedShortsId, setExpandedShortsId] = useState("");
+  const [shortsMessage, setShortsMessage] = useState("");
 
   const categories = [
     "REALITA KEHIDUPAN",
@@ -1607,11 +1610,13 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       setError("Gagal memuat hasil video: " + queryError.message);
       setVideos([]);
     } else {
-      const projects = (data || []).filter(project =>
-        isKataBijakResults
-          ? (project.project_settings || {}).workflow_type === "kata_bijak"
-          : (project.project_settings || {}).workflow_type !== "kata_bijak"
-      );
+      const allProjects = data || [];
+      const projects = allProjects.filter(project => {
+        const workflow = (project.project_settings || {}).workflow_type;
+        return isKataBijakResults
+          ? workflow === "kata_bijak" || workflow === "kata_bijak_short"
+          : workflow !== "kata_bijak" && workflow !== "kata_bijak_short";
+      });
       const thumbnailIds = [...new Set(projects.map(project => project.thumbnail_asset_id).filter(Boolean))];
       let thumbnailMap = {};
       if (thumbnailIds.length) {
@@ -1631,13 +1636,96 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
         return { ...project, videoUrl: signedError ? "" : signed?.signedUrl || "",
           thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "" };
       }));
-      setVideos(rows);
+      if (isKataBijakResults) {
+        const parents = rows.filter(project => (project.project_settings || {}).workflow_type === "kata_bijak");
+        const children = rows.filter(project => (project.project_settings || {}).workflow_type === "kata_bijak_short");
+        setVideos(parents.map(parent => {
+          const parentSettings = parent.project_settings || {};
+          const shorts = children.filter(short => {
+            const shortSettings = short.project_settings || {};
+            return shortSettings.parent_project_id === parent.id
+              && shortSettings.shorts_batch_id === parentSettings.shorts_batch_id;
+          }).sort((a, b) => Number(a.project_settings?.short_index || 0) - Number(b.project_settings?.short_index || 0));
+          return { ...parent, shorts };
+        }));
+      } else {
+        setVideos(rows);
+      }
     }
     setLoading(false);
     setRefreshing(false);
   }
 
   useEffect(() => { loadVideos(); }, [userId]);
+  useEffect(() => {
+    const hasActiveBatch = videos.some(video =>
+      ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)
+    );
+    if (!hasActiveBatch) return undefined;
+    const timer = window.setInterval(() => loadVideos(true), 5000);
+    return () => window.clearInterval(timer);
+  }, [videos, userId]);
+
+  async function createShortsBatch(video) {
+    const currentStatus = video.project_settings?.shorts_batch_status;
+    if (["queued", "processing"].includes(currentStatus)) return;
+    if (currentStatus === "completed") {
+      window.alert("Tujuh Shorts untuk video ini sudah selesai dibuat.");
+      return;
+    }
+    if (Number(video.output_duration_seconds || 0) < 105) {
+      setError("Video induk minimal 1 menit 45 detik agar tujuh Shorts 15 detik dapat dibuat tanpa mengulang waktu.");
+      return;
+    }
+    setShortsBusyId(video.id);
+    setError("");
+    setShortsMessage("");
+    const batchId = crypto.randomUUID();
+    const nextSettings = {
+      ...(video.project_settings || {}),
+      shorts_batch_id: batchId,
+      shorts_batch_status: "queued",
+      shorts_batch_progress: 0,
+      shorts_batch_completed_count: 0,
+      shorts_batch_error: null,
+      shorts_child_ids: []
+    };
+    let createdJobId = "";
+    try {
+      const { error: updateError } = await supabase.from("gv_video_projects")
+        .update({ project_settings: nextSettings })
+        .eq("id", video.id).eq("user_id", userId);
+      if (updateError) throw updateError;
+      const { data: job, error: jobError } = await supabase.from("gv_render_jobs")
+        .insert({ project_id: video.id, user_id: userId, status: "queued", progress: 0 })
+        .select("id").single();
+      if (jobError) throw jobError;
+      createdJobId = job.id;
+      const { error: dispatchError } = await supabase.functions.invoke("dispatch-render", {
+        body: { project_id: video.id, job_id: job.id }
+      });
+      if (dispatchError) throw dispatchError;
+      setVideos(current => current.map(item => item.id === video.id
+        ? { ...item, project_settings: nextSettings, shorts: [] }
+        : item));
+      setShortsMessage("Analisis video dimulai. GETARAN sedang memilih tujuh hook dan merender Shorts satu per satu.");
+    } catch (batchError) {
+      const message = batchError?.message || "Gagal memulai proses tujuh Shorts.";
+      const failedSettings = { ...nextSettings, shorts_batch_status: "failed", shorts_batch_error: message };
+      await supabase.from("gv_video_projects").update({ project_settings: failedSettings })
+        .eq("id", video.id).eq("user_id", userId);
+      if (createdJobId) {
+        await supabase.from("gv_render_jobs").update({ status: "failed", error_message: message, finished_at: new Date().toISOString() })
+          .eq("id", createdJobId).eq("user_id", userId);
+      }
+      setVideos(current => current.map(item => item.id === video.id
+        ? { ...item, project_settings: failedSettings }
+        : item));
+      setError("Gagal memulai pembuatan 7 Shorts: " + message);
+    } finally {
+      setShortsBusyId("");
+    }
+  }
 
   const formatDuration = value => {
     if (value == null) return "—";
@@ -1759,6 +1847,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
     </div>
     {error && <div className="music-message error">{error}</div>}
     {thumbnailMessage && <div className="music-message success">{thumbnailMessage}</div>}
+    {shortsMessage && <div className="music-message success">{shortsMessage}</div>}
     {loading ? <div className="music-empty">Memuat hasil video...</div> :
       visibleVideos.length === 0 ? <div className="music-empty">
         <div className="empty-note">▶</div><strong>{videos.length ? "Belum ada video dalam kategori ini" : "Belum ada video selesai"}</strong>
@@ -1801,6 +1890,37 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
           {video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
+          {isKataBijakResults && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
+            <button className="shorts-create-button" type="button"
+              disabled={shortsBusyId === video.id || ["queued", "processing", "completed"].includes(video.project_settings?.shorts_batch_status) || Number(video.output_duration_seconds || 0) < 105}
+              onClick={() => createShortsBatch(video)}>
+              {shortsBusyId === video.id ? "Menyiapkan..." :
+                video.project_settings?.shorts_batch_status === "queued" || video.project_settings?.shorts_batch_status === "processing"
+                  ? "Sedang membuat " + Number(video.project_settings?.shorts_batch_completed_count || 0) + "/7 Shorts..."
+                  : video.project_settings?.shorts_batch_status === "completed" ? "✓ 7 Shorts selesai"
+                  : video.project_settings?.shorts_batch_status === "failed" ? "↻ Coba Lagi Buat 7 Shorts"
+                  : "▶ Buat 7 Shorts"}
+            </button>
+            {Number(video.output_duration_seconds || 0) < 105
+              ? <small>Minimal durasi video induk 1 menit 45 detik agar tujuh Shorts tidak mengulang bagian waktu.</small>
+              : <small>7 bagian hook berbeda · 15–30 detik · format vertikal 9:16.</small>}
+            {video.project_settings?.shorts_batch_error && video.project_settings?.shorts_batch_status === "failed"
+              && <small className="shorts-folder-error">{video.project_settings.shorts_batch_error}</small>}
+            {video.shorts?.length > 0 && <button className="shorts-folder-toggle" type="button"
+              onClick={() => setExpandedShortsId(current => current === video.id ? "" : video.id)}>
+              ▣ Folder 7 Shorts ({video.shorts.length}/7) {expandedShortsId === video.id ? "−" : "+"}
+            </button>}
+            {expandedShortsId === video.id && video.shorts?.length > 0 && <div className="shorts-folder-grid">
+              {video.shorts.map(short => <div className="shorts-child-card" key={short.id}>
+                {short.videoUrl ? <video src={short.videoUrl} controls playsInline preload="metadata" /> : <div className="shorts-child-placeholder">VIDEO SHORT {short.project_settings?.short_index || ""}</div>}
+                <strong>Short {short.project_settings?.short_index || ""}</strong>
+                <p>{short.quote_text}</p>
+                <small>{formatDuration(short.output_duration_seconds)} · {Number(short.project_settings?.source_start_seconds || 0).toFixed(1)}–{Number(short.project_settings?.source_end_seconds || 0).toFixed(1)} detik pada video induk</small>
+                {short.videoUrl && <button className="video-result-download" type="button"
+                  onClick={() => downloadMp4Direct(short.videoUrl, short.output_path?.split("/").pop() || "getaran-short.mp4").catch(error => window.alert(error.message))}>↓ Unduh Short</button>}
+              </div>)}
+            </div>}
+          </div>}
         </div>
       </article>)}</div>}
   </section>;
