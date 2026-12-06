@@ -527,7 +527,13 @@ def transcribe_music_words(music_path, duration):
             for token, weight in zip(tokens, weights):
                 next_cursor = cursor + (segment_end - segment_start) * weight / total_weight
                 if next_cursor > cursor:
-                    words.append({"text": token, "start": cursor, "end": next_cursor})
+                    words.append({
+                        "text": token,
+                        "start": cursor,
+                        "end": next_cursor,
+                        "needs_review": True,
+                        "timing_estimated": True,
+                    })
                 cursor = next_cursor
 
     if not words:
