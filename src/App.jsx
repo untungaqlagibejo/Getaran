@@ -1647,6 +1647,10 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
   const [subtitleDraft, setSubtitleDraft] = useState([]);
   const [subtitleSaving, setSubtitleSaving] = useState(false);
   const [subtitleProgress, setSubtitleProgress] = useState("");
+  const [editingShort, setEditingShort] = useState(null);
+  const [shortEditFiles, setShortEditFiles] = useState([null, null]);
+  const [shortEditBusy, setShortEditBusy] = useState(false);
+  const [shortEditMessage, setShortEditMessage] = useState("");
 
   const categories = PLAYLISTS;
 
@@ -1892,6 +1896,70 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
     } finally {
       setUploadingThumbnailId("");
     }
+  }
+
+
+  function openShortEdit(short) {
+    setEditingShort(short);
+    setShortEditFiles([null, null]);
+    setShortEditMessage("");
+    setError("");
+  }
+
+  async function saveShortEdit() {
+    if (!editingShort || shortEditBusy) return;
+    if (shortEditFiles.some(file => !file)) { setError("Pilih dua video Flow terlebih dahulu."); return; }
+    for (const file of shortEditFiles) {
+      if (!String(file.type || "").startsWith("video/") && !/\.(mp4|mov|webm|m4v)$/i.test(file.name)) {
+        setError("File latar harus berupa video MP4, MOV, atau WEBM."); return;
+      }
+      if (file.size > 150 * 1024 * 1024) { setError("Ukuran setiap video maksimal 150 MB."); return; }
+    }
+    setShortEditBusy(true); setError(""); setShortEditMessage("Mengunggah dua video Flow...");
+    const uploaded = [];
+    try {
+      for (let index = 0; index < 2; index++) {
+        const file = shortEditFiles[index];
+        const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-") || "flow.mp4";
+        const path = userId + "/short-edits/" + crypto.randomUUID() + "-" + safeName;
+        const { error: storageError } = await supabase.storage.from("gv-backgrounds").upload(path, file, { contentType: file.type || "video/mp4", upsert: false });
+        if (storageError) throw storageError;
+        const { data: asset, error: assetError } = await supabase.from("gv_media_assets").insert({
+          user_id: userId, asset_type: "background", name: file.name, storage_path: path,
+          mime_type: file.type || null, size_bytes: file.size,
+          metadata: { purpose: "short_edit_flow", short_id: editingShort.id, flow_clip: index + 1 }
+        }).select("id").single();
+        if (assetError) { await supabase.storage.from("gv-backgrounds").remove([path]); throw assetError; }
+        uploaded.push(asset.id);
+      }
+      const settings = { ...(editingShort.project_settings || {}), short_edit_status: "queued", short_edit_error: null, edit_background_asset_ids: uploaded };
+      if (!settings.source_video_path) throw new Error("Video induk sumber tidak ditemukan untuk Short ini.");
+      const { error: updateError } = await supabase.from("gv_video_projects").update({ project_settings: settings, render_error: null }).eq("id", editingShort.id).eq("user_id", userId);
+      if (updateError) throw updateError;
+      const { data: job, error: jobError } = await supabase.from("gv_render_jobs").insert({ project_id: editingShort.id, user_id: userId, status: "queued", progress: 0 }).select("id").single();
+      if (jobError) throw jobError;
+      const { error: dispatchError } = await supabase.functions.invoke("dispatch-render", { body: { project_id: editingShort.id, job_id: job.id } });
+      if (dispatchError) throw dispatchError;
+      setShortEditMessage("Render ulang berjalan. Audio dan subtitle memakai bagian lagu yang sama.");
+      setVideos(current => current.map(parent => ({ ...parent, shorts: (parent.shorts || []).map(short => short.id === editingShort.id ? { ...short, project_settings: settings } : short) })));
+      const poll = window.setInterval(async () => {
+        try {
+          const { data: currentJob, error: pollError } = await supabase.from("gv_render_jobs").select("status,error_message").eq("id", job.id).eq("user_id", userId).maybeSingle();
+          if (pollError) throw pollError;
+          if (currentJob?.status === "completed") {
+            window.clearInterval(poll); setShortEditMessage("Berhasil! Short sudah diperbarui."); await loadVideos(true); setEditingShort(null);
+          } else if (currentJob?.status === "failed") {
+            window.clearInterval(poll); setError("Render ulang Short gagal: " + (currentJob.error_message || "Silakan coba lagi."));
+          }
+        } catch (pollError) { window.clearInterval(poll); setError("Gagal memeriksa proses render: " + (pollError?.message || "Silakan coba lagi.")); }
+      }, 4000);
+    } catch (editError) {
+      if (uploaded.length) {
+        const { data: assets } = await supabase.from("gv_media_assets").select("id,storage_path").in("id", uploaded).eq("user_id", userId);
+        if (assets?.length) { await supabase.storage.from("gv-backgrounds").remove(assets.map(asset => asset.storage_path)); await supabase.from("gv_media_assets").delete().in("id", uploaded).eq("user_id", userId); }
+      }
+      setError("Gagal memproses edit Short: " + (editError?.message || "Silakan coba lagi."));
+    } finally { setShortEditBusy(false); }
   }
 
   async function deleteShort(parent, short) {
@@ -2212,7 +2280,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
                 <p>{short.quote_text}</p>
                 <small>{formatDuration(short.output_duration_seconds)} · {Number(short.project_settings?.source_start_seconds || 0).toFixed(1)}–{Number(short.project_settings?.source_end_seconds || 0).toFixed(1)} detik pada video induk</small>
                 <div className="shorts-child-actions">
-                  {short.videoUrl && <button type="button" onClick={() => downloadMp4Direct(short.videoUrl, short.output_path?.split("/").pop() || "getaran-short.mp4").catch(error => window.alert(error.message))}>↓ Unduh</button>}
+                  <button type="button" onClick={() => openShortEdit(short)}>✎ Edit</button>{short.videoUrl && <button type="button" onClick={() => downloadMp4Direct(short.videoUrl, short.output_path?.split("/").pop() || "getaran-short.mp4").catch(error => window.alert(error.message))}>↓ Unduh</button>}
                   <button type="button" className="danger" disabled={deletingId === short.id} onClick={() => deleteShort(video, short)}>{deletingId === short.id ? "Menghapus..." : "Hapus Short"}</button>
                 </div>
               </div>)}
@@ -2220,6 +2288,16 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           </div>}
         </div>
       </article>)}</div>}
+    {editingShort && <div className="shorts-crop-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !shortEditBusy) setEditingShort(null); }}>
+      <div className="shorts-crop-modal" role="dialog" aria-modal="true" aria-label="Edit video Short">
+        <div className="shorts-crop-heading"><div><span>EDIT SHORT</span><h2>Ganti dua video latar Flow</h2><p>Audio lagu dan subtitle tetap mengikuti bagian Short yang sama.</p></div><button type="button" aria-label="Tutup" disabled={shortEditBusy} onClick={() => setEditingShort(null)}>×</button></div>
+        <div className="shorts-crop-controls"><strong>Short {editingShort.project_settings?.short_index || ""}</strong><p>Unggah dua klip Flow berbeda, masing-masing 8 detik dan seamless loop.</p>
+          {[0,1].map(index => <label key={index} style={{display:"block",marginTop:14}}><strong>Video Flow {index + 1} · 8 detik</strong><input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" disabled={shortEditBusy} onChange={event => setShortEditFiles(current => current.map((file,i) => i === index ? event.target.files?.[0] || null : file))} /><small>{shortEditFiles[index]?.name || "Belum ada video dipilih"}</small></label>)}
+          {shortEditMessage && <p>{shortEditMessage}</p>}
+        </div>
+        <div className="shorts-crop-actions"><button type="button" disabled={shortEditBusy} onClick={() => setEditingShort(null)}>Batal</button><button type="button" className="shorts-crop-confirm" disabled={shortEditBusy || shortEditFiles.some(file => !file)} onClick={saveShortEdit}>{shortEditBusy ? "Memproses..." : "Simpan & Render Ulang"}</button></div>
+      </div>
+    </div>}
     {shortsCropVideo && <div className="shorts-crop-backdrop" role="presentation" onMouseDown={event => {
       if (event.target === event.currentTarget) { setShortsCropVideo(null); setShortsCropUrl(""); }
     }}>
