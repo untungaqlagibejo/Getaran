@@ -552,6 +552,7 @@ function VideoStudio({ userId, initialProject }) {
     if (!musicId || !backgroundId) { setError("Unggah/pilih musik dan video latar terlebih dahulu."); return; }
     if (uploadingAsset) { setError("Tunggu unggahan aset selesai."); return; }
     setSaving(true);
+    let createdProjectId = "";
     try {
       const values = {
         user_id: userId, title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
@@ -570,6 +571,7 @@ function VideoStudio({ userId, initialProject }) {
         .select("id,title,quote_text,category,aspect_ratio,status,music_asset_id,background_asset_id,thumbnail_asset_id,typing_speed_ms,text_size,text_color,text_position,output_bucket,output_path,output_duration_seconds,render_error,created_at")
         .single();
       if (projectError) throw projectError;
+      createdProjectId = project.id;
       setEditingId(project.id);
       const { data: job, error: jobError } = await supabase.from("gv_render_jobs").insert({
         project_id: project.id, user_id: userId, status: "queued", progress: 0
@@ -590,6 +592,15 @@ function VideoStudio({ userId, initialProject }) {
       setRenderProgress(1);
       setMessage("Proses pembuatan MP4 dimulai. Tunggu sampai video selesai.");
     } catch (createError) {
+      if (createdProjectId && referenceLyrics.trim()) {
+        const clearedSettings = {
+          editor_version: 1,
+          canvas_ratio: ratio,
+          subtitle_corrections: parseSubtitleCorrections(subtitleCorrections)
+        };
+        await supabase.from("gv_video_projects").update({ project_settings: clearedSettings })
+          .eq("id", createdProjectId).eq("user_id", userId);
+      }
       setError(createError?.message || "Gagal memulai pembuatan video.");
     } finally {
       setSaving(false);
@@ -602,6 +613,7 @@ function VideoStudio({ userId, initialProject }) {
     if (!previewUrls.music || !previewUrls.background) { setError("Tunggu sampai pratinjau musik dan video latar siap."); return; }
     setError(""); setMessage(""); setRenderedUrl(""); setRenderProgress(0);
     setSaving(true);
+    let pendingProjectSettings = null;
     try {
       const nextProjectSettings = {
         ...(projects.find(project => project.id === editingId)?.project_settings || {}),
@@ -611,6 +623,7 @@ function VideoStudio({ userId, initialProject }) {
       };
       if (referenceLyrics.trim()) nextProjectSettings.subtitle_reference_lyrics = referenceLyrics.trim();
       else delete nextProjectSettings.subtitle_reference_lyrics;
+      pendingProjectSettings = nextProjectSettings;
       const { error: projectError } = await supabase.from("gv_video_projects").update({
         title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
         typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
@@ -640,6 +653,12 @@ function VideoStudio({ userId, initialProject }) {
       } : project));
       setMessage("Proses pembuatan MP4 dimulai. Kamu bisa menunggu di halaman ini.");
     } catch (renderError) {
+      if (pendingProjectSettings?.subtitle_reference_lyrics) {
+        const clearedSettings = { ...pendingProjectSettings };
+        delete clearedSettings.subtitle_reference_lyrics;
+        await supabase.from("gv_video_projects").update({ project_settings: clearedSettings })
+          .eq("id", editingId).eq("user_id", userId);
+      }
       setError(renderError?.message || "Gagal memulai proses render.");
     } finally {
       setSaving(false);
