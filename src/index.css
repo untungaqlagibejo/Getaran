@@ -484,3 +484,11 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
     grid-column:1!important;grid-row:2!important;
   }
 }
+
+
+/* Tombol status/pembuatan 7 Shorts berada tepat setelah Download MP4 */
+.video-results-content .landscape-family-list>.video-result-card>.video-result-main>.shorts-create-button{
+  display:block!important;position:static!important;
+  width:100%!important;min-width:0!important;margin:0!important;
+  grid-column:auto!important;grid-row:auto!important;transform:none!important;
+}
