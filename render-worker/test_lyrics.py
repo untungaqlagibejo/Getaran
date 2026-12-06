@@ -38,6 +38,14 @@ class LyricsAlignmentTests(unittest.TestCase):
         self.assertGreaterEqual(result[1]["start"], result[0]["end"])
         self.assertLessEqual(result[1]["end"], result[2]["start"])
 
+    def test_does_not_fill_long_instrumental_gap(self):
+        source = [
+            {"text": "Aku", "start": 0.0, "end": 0.2},
+            {"text": "kamu", "start": 4.0, "end": 4.2},
+        ]
+        result = align_lyrics_with_transcript("Aku cinta kamu", source, 5.0)
+        self.assertEqual([item["text"] for item in result], ["Aku", "kamu"])
+
     def test_does_not_invent_lyrics_without_vocal_evidence(self):
         result = align_lyrics_with_transcript("Aku masih di sini", [], 4.0)
         self.assertEqual(result, [])
