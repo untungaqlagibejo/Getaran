@@ -341,3 +341,42 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .shorts-crop-confirm{border:1px solid #9a85f7;background:#876be7;color:white}
 .shorts-crop-confirm:disabled{opacity:.55;cursor:wait}
 @media(max-width:620px){.shorts-crop-modal{padding:15px}.shorts-crop-workspace{grid-template-columns:1fr;gap:15px}.shorts-crop-preview{width:min(100%,220px)}.shorts-crop-actions{flex-direction:column-reverse}.shorts-crop-actions button{width:100%}}
+
+
+/* Video 16:9: video induk di kiri, tujuh Shorts di sisi kanan */
+.video-results-content .landscape-family-list{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:16px!important}
+.video-results-content .landscape-family-list>.video-result-card{
+  display:grid!important;
+  grid-template-columns:minmax(260px,.78fr) minmax(0,1.22fr)!important;
+  grid-template-rows:auto!important;
+  align-items:start!important;
+  gap:14px!important;
+  padding:12px!important;
+  overflow:hidden!important;
+}
+.video-results-content .landscape-family-list>.video-result-card>.video-result-cover{
+  grid-column:1!important;grid-row:1!important;width:100%!important;align-self:start!important;
+  aspect-ratio:16/9!important;
+}
+.video-results-content .landscape-family-list>.video-result-card>.video-result-info{
+  grid-column:2!important;grid-row:1!important;width:100%!important;min-width:0!important;padding:0!important;
+}
+.video-results-content .landscape-family-list .shorts-folder-panel{grid-column:1/-1;min-width:0;width:100%;margin-top:8px}
+.video-results-content .landscape-shorts-row{
+  display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;
+  gap:7px!important;overflow-x:auto;padding-bottom:5px;
+}
+.video-results-content .landscape-shorts-row .shorts-child-card{min-width:0;padding:5px}
+.video-results-content .landscape-shorts-row .shorts-child-card video,
+.video-results-content .landscape-shorts-row .shorts-child-placeholder{
+  display:block;width:100%;max-height:none;aspect-ratio:9/16;object-fit:cover;
+}
+@media(max-width:760px){
+  .video-results-content .landscape-family-list>.video-result-card{
+    grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto!important;
+  }
+  .video-results-content .landscape-family-list>.video-result-card>.video-result-cover{grid-column:1!important;grid-row:1!important}
+  .video-results-content .landscape-family-list>.video-result-card>.video-result-info{grid-column:1!important;grid-row:2!important}
+  .video-results-content .landscape-family-list .shorts-folder-panel{grid-column:1}
+  .video-results-content .landscape-shorts-row{grid-template-columns:repeat(7,minmax(88px,1fr))!important}
+}
