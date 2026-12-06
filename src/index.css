@@ -431,3 +431,15 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
   .video-results-content .landscape-family-list>.video-result-card>.video-result-download:not(.video-result-subtitle-edit){grid-column:1!important;grid-row:3!important;width:100%!important}
   .video-results-content .landscape-family-list>.video-result-card>.video-result-info{grid-column:1!important;grid-row:4!important}
 }
+
+
+/* Naikkan Edit Subtitle agar lebih dekat ke thumbnail video utama */
+.video-results-content .landscape-family-list>.video-result-card>.video-result-subtitle-edit{
+  margin-top:-6px!important;
+}
+@media(min-width:761px){
+  .video-results-content .landscape-family-list>.video-result-card{row-gap:0!important}
+}
+@media(max-width:760px){
+  .video-results-content .landscape-family-list>.video-result-card{row-gap:0!important}
+}
