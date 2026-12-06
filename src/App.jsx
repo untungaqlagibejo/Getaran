@@ -763,7 +763,6 @@ function VideoStudio({ userId, initialProject }) {
 
 function VideoResults({ userId, onEdit, resultType = "studio" }) {
   const isLandscapeResults = resultType === "landscape";
-  const isKataBijakResults = false;
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1375,8 +1374,8 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
                   accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                   disabled={uploadingThumbnailId === video.id}
                   onChange={event => uploadVideoThumbnail(video, event)} />
-                {(video.project_settings || {}).workflow_type !== "kata_bijak" && <button type="button" onClick={() => { onEdit(video); setOpenMenuId(""); }}>✎ Edit video</button>}
-                {(video.project_settings || {}).workflow_type !== "kata_bijak" && <button type="button" onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
+                <button type="button" onClick={() => { onEdit(video); setOpenMenuId(""); }}>✎ Edit video</button>
+                <button type="button" onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>
                 <button type="button" className="danger" disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)} onClick={() => deleteVideo(video)}>
                   {deletingId === video.id ? "Menghapus..." : "⌫ Hapus video"}
                 </button>
@@ -1386,7 +1385,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           <span className="video-result-category">{displayCategory(video.category)}</span>
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
-          {video.videoUrl && (video.project_settings || {}).workflow_type !== "kata_bijak" && <button className="video-result-download" type="button"
+          {video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
           {video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
@@ -1511,7 +1510,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Hasil Kata Bijak" ? <VideoResults userId={user.id} resultType="kata_bijak"/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
