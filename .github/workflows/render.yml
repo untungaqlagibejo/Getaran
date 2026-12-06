@@ -58,9 +58,9 @@ jobs:
       - name: Validate worker Python syntax
         working-directory: render-worker
         run: python -m py_compile worker.py shorts.py run_once.py test_shorts.py
-      - name: Test seven-Shorts hook selection
+      - name: Test subtitle lyric alignment and seven-Shorts hook selection
         working-directory: render-worker
-        run: python -m unittest test_shorts.py
+        run: python -m unittest test_lyrics.py test_shorts.py
       - name: Process one queued job
         working-directory: render-worker
         env:
