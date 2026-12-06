@@ -1358,6 +1358,15 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
           {video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
+            <button className="shorts-create-button" type="button"
+              disabled={shortsBusyId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status) || (video.project_settings?.shorts_batch_status === "completed" && (video.shorts?.length || 0) === 7) || Number(video.output_duration_seconds || 0) < 110}              onClick={() => openShortsCropModal(video)}>
+              {shortsBusyId === video.id ? "Menyiapkan..." :
+                video.project_settings?.shorts_batch_status === "queued" || video.project_settings?.shorts_batch_status === "processing"
+                  ? "Sedang membuat " + Number(video.project_settings?.shorts_batch_completed_count || 0) + "/7 Shorts..."
+                  : video.project_settings?.shorts_batch_status === "completed" && (video.shorts?.length || 0) === 7 ? "✓ 7 Shorts selesai"
+                  : video.project_settings?.shorts_batch_status === "failed" ? "↻ Coba Lagi Buat 7 Shorts"
+                  : "▶ Buat 7 Shorts"}
+            </button>
         </div>
         <div className="video-result-info">
           <div className="video-result-actions">
@@ -1385,15 +1394,6 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
 
           {isLandscapeResults && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
-            <button className="shorts-create-button" type="button"
-              disabled={shortsBusyId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status) || (video.project_settings?.shorts_batch_status === "completed" && (video.shorts?.length || 0) === 7) || Number(video.output_duration_seconds || 0) < 110}              onClick={() => openShortsCropModal(video)}>
-              {shortsBusyId === video.id ? "Menyiapkan..." :
-                video.project_settings?.shorts_batch_status === "queued" || video.project_settings?.shorts_batch_status === "processing"
-                  ? "Sedang membuat " + Number(video.project_settings?.shorts_batch_completed_count || 0) + "/7 Shorts..."
-                  : video.project_settings?.shorts_batch_status === "completed" && (video.shorts?.length || 0) === 7 ? "✓ 7 Shorts selesai"
-                  : video.project_settings?.shorts_batch_status === "failed" ? "↻ Coba Lagi Buat 7 Shorts"
-                  : "▶ Buat 7 Shorts"}
-            </button>
             {Number(video.output_duration_seconds || 0) < 110
               ? <small>Minimal durasi video induk 1 menit 45 detik agar tujuh Shorts tidak mengulang bagian waktu.</small>
               : <small>Audio dari video induk · satu video latar dipotong manual untuk semua Shorts · subtitle dibuat ulang.</small>}
