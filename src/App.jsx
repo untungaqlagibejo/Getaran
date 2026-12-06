@@ -51,7 +51,156 @@ const navigation = [
   { label: "Pengaturan", icon: "⚙" },
 ];
 
-function LoginScreen() {
+
+function PublicationManager({ userId }) {
+  const [projects, setProjects] = useState([]);
+  const [publications, setPublications] = useState([]);
+  const [selectedProject, setSelectedProject] = useState("");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [tags, setTags] = useState("");
+  const [playlist, setPlaylist] = useState("");
+  const [visibility, setVisibility] = useState("private");
+  const [scheduleDate, setScheduleDate] = useState("");
+  const [scheduleTime, setScheduleTime] = useState("19:00");
+  const [youtubeVideoId, setYoutubeVideoId] = useState("");
+  const [editingId, setEditingId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function loadData() {
+    setLoading(true); setError("");
+    const [projectResult, publicationResult] = await Promise.all([
+      supabase.from("gv_video_projects")
+        .select("id,title,aspect_ratio,status,output_path,thumbnail_asset_id,video_asset_id,category,created_at")
+        .eq("user_id", userId).in("status", ["ready","completed","published"])
+        .order("created_at", { ascending: false }),
+      supabase.from("gv_video_publications")
+        .select("id,project_id,youtube_title,description,tags,playlist_name,scheduled_at,status,youtube_video_id,error_message,visibility,created_at")
+        .eq("user_id", userId).order("created_at", { ascending: false })
+    ]);
+    if (projectResult.error) setError("Gagal memuat video siap publikasi: " + projectResult.error.message);
+    else setProjects(projectResult.data || []);
+    if (publicationResult.error) setError("Gagal memuat daftar publikasi: " + publicationResult.error.message);
+    else setPublications(publicationResult.data || []);
+    setLoading(false);
+  }
+  useEffect(() => { loadData(); }, [userId]);
+
+  const currentProject = projects.find(item => item.id === selectedProject);
+  function chooseProject(id) {
+    setSelectedProject(id);
+    const project = projects.find(item => item.id === id);
+    if (project) setTitle(project.title || "");
+  }
+  function resetForm() {
+    setEditingId(""); setSelectedProject(""); setTitle(""); setDescription("");
+    setTags(""); setPlaylist(""); setVisibility("private"); setScheduleDate("");
+    setScheduleTime("19:00"); setYoutubeVideoId("");
+  }
+  function editPublication(item) {
+    setEditingId(item.id); setSelectedProject(item.project_id); setTitle(item.youtube_title || "");
+    setDescription(item.description || ""); setTags((item.tags || []).join(", "));
+    setPlaylist(item.playlist_name || ""); setVisibility(item.visibility || "private");
+    if (item.scheduled_at) {
+      const date = new Date(item.scheduled_at);
+      const local = new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString();
+      setScheduleDate(local.slice(0,10)); setScheduleTime(local.slice(11,16));
+    } else { setScheduleDate(""); setScheduleTime("19:00"); }
+    setYoutubeVideoId(item.youtube_video_id || "");
+    setMessage(""); setError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  async function savePublication(asScheduled) {
+    if (!selectedProject) { setError("Pilih video yang akan dipublikasikan."); return; }
+    if (!title.trim()) { setError("Judul YouTube wajib diisi."); return; }
+    let scheduledAt = null;
+    if (asScheduled) {
+      if (!scheduleDate || !scheduleTime) { setError("Isi tanggal dan jam publikasi."); return; }
+      const parsed = new Date(scheduleDate + "T" + scheduleTime);
+      if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) { setError("Jadwal harus berada di waktu mendatang."); return; }
+      scheduledAt = parsed.toISOString();
+    }
+    setSaving(true); setError(""); setMessage("");
+    const payload = {
+      user_id: userId, project_id: selectedProject, youtube_title: title.trim(),
+      description, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean),
+      playlist_name: playlist || null, visibility, scheduled_at: scheduledAt,
+      status: asScheduled ? "scheduled" : "draft",
+      youtube_video_id: youtubeVideoId.trim() || null, error_message: null
+    };
+    const result = editingId
+      ? await supabase.from("gv_video_publications").update(payload).eq("id", editingId).eq("user_id", userId)
+      : await supabase.from("gv_video_publications").insert(payload);
+    if (result.error) setError("Gagal menyimpan publikasi: " + result.error.message);
+    else { setMessage(asScheduled ? "Jadwal publikasi tersimpan. Video belum diunggah otomatis ke YouTube." : "Draft publikasi berhasil disimpan."); resetForm(); await loadData(); }
+    setSaving(false);
+  }
+  async function deletePublication(item) {
+    if (!window.confirm("Hapus draft/jadwal publikasi ini?")) return;
+    const { error: deleteError } = await supabase.from("gv_video_publications").delete().eq("id", item.id).eq("user_id", userId);
+    if (deleteError) setError("Gagal menghapus publikasi: " + deleteError.message);
+    else { setMessage("Data publikasi dihapus."); if (editingId === item.id) resetForm(); await loadData(); }
+  }
+  const statusLabel = { draft:"Draft", scheduled:"Terjadwal", uploading:"Sedang diunggah", published:"Tayang", failed:"Gagal" };
+  const projectLabel = id => projects.find(project => project.id === id)?.title || "Video tidak ditemukan";
+  return <section className="content publication-content">
+    <div className="publication-heading"><div><div className="eyebrow">YOUTUBE STUDIO WORKSPACE</div><h1>Publikasi <em>YouTube.</em></h1><p>Siapkan metadata, thumbnail, visibilitas, dan rencana waktu tayang video.</p></div><span className="publication-connection">MODE PERSIAPAN</span></div>
+    <div className="publication-notice"><strong>Catatan integrasi</strong><span>Draft dan jadwal disimpan di GETARAN. Pengunggahan otomatis ke YouTube belum aktif karena koneksi OAuth dan YouTube Data API belum dihubungkan.</span></div>
+    <div className="publication-layout">
+      <div className="publication-editor">
+        <div className="publication-section-title"><span>01 / DETAIL VIDEO</span><h2>{editingId ? "Edit publikasi" : "Buat publikasi baru"}</h2></div>
+        <label>Video siap publikasi</label>
+        <select value={selectedProject} onChange={event=>chooseProject(event.target.value)}>
+          <option value="">Pilih video dari hasil produksi...</option>
+          {projects.map(project=><option key={project.id} value={project.id}>{project.title} · {project.aspect_ratio}</option>)}
+        </select>
+        {currentProject && <div className="publication-selected"><strong>{currentProject.title}</strong><span>{currentProject.aspect_ratio} · {currentProject.status}</span><small>{currentProject.thumbnail_asset_id ? "Thumbnail terpasang pada proyek" : "Thumbnail belum dipilih pada proyek"}</small></div>}
+        <label htmlFor="publication-title">Judul YouTube</label>
+        <input id="publication-title" value={title} maxLength={100} onChange={event=>setTitle(event.target.value)} placeholder="Masukkan judul video..." />
+        <div className="publication-count">{title.length}/100 karakter</div>
+        <label htmlFor="publication-description">Deskripsi</label>
+        <textarea id="publication-description" rows="6" value={description} onChange={event=>setDescription(event.target.value)} placeholder="Tulis deskripsi video YouTube..." />
+        <label htmlFor="publication-tags">Tag (pisahkan dengan koma)</label>
+        <input id="publication-tags" value={tags} onChange={event=>setTags(event.target.value)} placeholder="musik indonesia, lagu terbaru, getaran virtual" />
+        <label htmlFor="publication-playlist">Playlist channel</label>
+        <select id="publication-playlist" value={playlist} onChange={event=>setPlaylist(event.target.value)}>
+          <option value="">Tanpa playlist</option>
+          <option>LAGU GALAU & PATAH HATI</option><option>LAGU CINTA & ROMANTIS</option>
+          <option>MUSIK AKUSTIK & SANTAI</option><option>DANGDUT POP MODERN</option>
+          <option>Motivasi</option><option>Kehidupan</option><option>Renungan</option>
+        </select>
+        <label htmlFor="publication-visibility">Visibilitas YouTube</label>
+        <select id="publication-visibility" value={visibility} onChange={event=>setVisibility(event.target.value)}>
+          <option value="private">Privat</option><option value="unlisted">Tidak Publik</option><option value="public">Publik</option>
+        </select>
+        <div className="publication-section-title schedule-title"><span>02 / WAKTU TAYANG</span><h2>Jadwalkan publikasi</h2></div>
+        <div className="publication-schedule-fields"><div><label htmlFor="publication-date">Tanggal</label><input id="publication-date" type="date" value={scheduleDate} min={new Date().toLocaleDateString("en-CA")} onChange={event=>setScheduleDate(event.target.value)} /></div><div><label htmlFor="publication-time">Jam</label><input id="publication-time" type="time" value={scheduleTime} onChange={event=>setScheduleTime(event.target.value)} /></div></div>
+        <label htmlFor="publication-youtube-id">ID video YouTube (diisi setelah upload)</label>
+        <input id="publication-youtube-id" value={youtubeVideoId} onChange={event=>setYoutubeVideoId(event.target.value)} placeholder="Contoh: dQw4w9WgXcQ" />
+        {error && <div className="publication-feedback error">{error}</div>}
+        {message && <div className="publication-feedback success">{message}</div>}
+        <div className="publication-form-actions"><button type="button" className="publication-secondary" onClick={resetForm}>Kosongkan</button><button type="button" disabled={saving} className="publication-secondary" onClick={()=>savePublication(false)}>{saving ? "Menyimpan..." : "Simpan Draft"}</button><button type="button" disabled={saving} className="publication-primary" onClick={()=>savePublication(true)}>{saving ? "Menyimpan..." : "Simpan Jadwal"}</button></div>
+      </div>
+      <aside className="publication-side">
+        <div className="publication-section-title"><span>03 / RINGKASAN</span><h2>Daftar publikasi</h2></div>
+        <div className="publication-stat-grid"><div><strong>{publications.length}</strong><span>Total</span></div><div><strong>{publications.filter(item=>item.status==="draft").length}</strong><span>Draft</span></div><div><strong>{publications.filter(item=>item.status==="scheduled").length}</strong><span>Jadwal</span></div></div>
+        {loading ? <div className="publication-empty">Memuat data publikasi...</div> : publications.length===0 ? <div className="publication-empty">Belum ada draft atau jadwal. Pilih video untuk mulai menyiapkan publikasi.</div> :
+          <div className="publication-list">{publications.map(item=><article className="publication-item" key={item.id}>
+            <div className="publication-item-top"><span className={"publication-status "+item.status}>{statusLabel[item.status] || item.status}</span><small>{new Date(item.created_at).toLocaleDateString("id-ID")}</small></div>
+            <strong>{item.youtube_title || projectLabel(item.project_id)}</strong><span>{projectLabel(item.project_id)}</span>
+            {item.scheduled_at && <small>Rencana tayang: {new Date(item.scheduled_at).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"})}</small>}
+            {item.youtube_video_id && <a href={"https://www.youtube.com/watch?v="+encodeURIComponent(item.youtube_video_id)} target="_blank" rel="noreferrer">Buka video YouTube ↗</a>}
+            <div className="publication-item-actions"><button type="button" onClick={()=>editPublication(item)}>Edit</button><button type="button" className="danger" onClick={()=>deletePublication(item)}>Hapus</button></div>
+          </article>)}</div>}
+      </aside>
+    </div>
+  </section>;
+}
+
+\nfunction LoginScreen() {
   const [email, setEmail] = useState("admin@getaran.com");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1501,13 +1650,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item") + (item.label==="Buat Berkas" ? " nav-subitem" : "")} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Produksi Musik" && item.label!=="Video 16:9" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Produksi Musik" && item.label!=="Video 16:9" && item.label!=="Publikasi" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Publikasi" ? <PublicationManager userId={user.id}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
