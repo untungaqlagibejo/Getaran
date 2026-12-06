@@ -200,7 +200,8 @@ function PublicationManager({ userId }) {
   </section>;
 }
 
-\nfunction LoginScreen() {
+
+function LoginScreen() {
   const [email, setEmail] = useState("admin@getaran.com");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
