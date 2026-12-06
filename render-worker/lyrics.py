@@ -50,10 +50,10 @@ def align_lyrics_with_transcript(reference_lyrics, transcript_words, duration):
         and float(word["end"]) > float(word["start"])
     ]
     duration = max(0.0, float(duration or 0.0))
-    if not reference:
+    if not reference or not source:
+        # Never display an entire lyric sheet when the audio contains no
+        # recognized vocal evidence; that would invent words over instrumentals.
         return source
-    if not source:
-        return _weighted_timing(reference, 0.0, duration)
 
     ref_keys = [_normalize(token) for token in reference]
     src_keys = [_normalize(word.get("text")) for word in source]
