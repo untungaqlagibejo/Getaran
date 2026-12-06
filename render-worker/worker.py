@@ -262,25 +262,44 @@ def storage_upload_image(bucket, object_path, source):
 
 
 _ACTIVE_FFMPEG_PROCESS = None
+_ACTIVE_FFMPEG_LOG_PATH = None
+
+
+def _print_ffmpeg_log_tail(label="FFMPEG"):
+    log_path = _ACTIVE_FFMPEG_LOG_PATH
+    if not log_path or not os.path.isfile(log_path):
+        return
+    try:
+        with open(log_path, "r", encoding="utf-8", errors="replace") as log_file:
+            log_file.seek(0, os.SEEK_END)
+            size = log_file.tell()
+            log_file.seek(max(0, size - 12000))
+            tail = log_file.read()
+        if tail.strip():
+            print(f"[{label}] Log tail ({len(tail)} chars):\\n{tail}", flush=True)
+        else:
+            print(f"[{label}] Log file is empty: {log_path}", flush=True)
+    except Exception as error:
+        print(f"[{label}] Unable to read log {log_path}: {error}", flush=True)
 
 
 def stop_active_ffmpeg():
-    """Stop the active FFmpeg process promptly when the runner is cancelled."""
+    """Stop FFmpeg on runner shutdown and preserve its diagnostic output."""
     process = _ACTIVE_FFMPEG_PROCESS
-    if process is None or process.poll() is not None:
-        return
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        return
-    try:
-        process.wait(timeout=15)
-    except subprocess.TimeoutExpired:
+    if process is not None and process.poll() is None:
         try:
-            os.killpg(process.pid, signal.SIGKILL)
+            os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
-        process.wait(timeout=15)
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait(timeout=15)
+    _print_ffmpeg_log_tail("FFMPEG-SHUTDOWN")
 
 
 def probe_duration(path):
@@ -493,8 +512,11 @@ def transcribe_music_words(music_path, duration):
         cpu_threads=max(1, min(8, os.cpu_count() or 2)),
         download_root=cache_dir,
     )
+    language = os.getenv("WHISPER_LANGUAGE", "id").strip() or "id"
+    print(f"[LYRICS] Forcing Whisper language: {language}", flush=True)
     segments, info = model.transcribe(
         str(music_path),
+        language=language,
         beam_size=5,
         word_timestamps=True,
         condition_on_previous_text=False,
@@ -1059,11 +1081,15 @@ def render_video(project, music_asset, background_asset, music_path, background_
         "-c:a", "aac", "-b:a", audio_rate, "-movflags", "+faststart",
         output_path,
     ]
-    global _ACTIVE_FFMPEG_PROCESS
+    global _ACTIVE_FFMPEG_PROCESS, _ACTIVE_FFMPEG_LOG_PATH
+    ffmpeg_log_path = str(Path(tempfile.gettempdir()) / f"getaran-ffmpeg-{job_id}.log")
+    _ACTIVE_FFMPEG_LOG_PATH = ffmpeg_log_path
+    print(f"[FFMPEG] Starting encode; diagnostics={ffmpeg_log_path}", flush=True)
+    ffmpeg_log_file = open(ffmpeg_log_path, "w", encoding="utf-8", errors="replace")
     process = subprocess.Popen(
         command,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stderr=ffmpeg_log_file,
         text=True,
         bufsize=1,
         start_new_session=True,
@@ -1082,17 +1108,23 @@ def render_video(project, music_asset, background_asset, music_path, background_
                         last_progress_update = now
                 except (ValueError, ZeroDivisionError):
                     pass
-        stderr = process.stderr.read()
         try:
             return_code = process.wait(timeout=5 * 60 * 60)
         except subprocess.TimeoutExpired:
             stop_active_ffmpeg()
             raise RuntimeError("Proses FFmpeg melewati batas waktu 5 jam.")
+        ffmpeg_log_file.flush()
+        _print_ffmpeg_log_tail("FFMPEG")
         if return_code != 0:
-            raise RuntimeError(f"FFmpeg gagal (kode {return_code}): {stderr[-2500:]}")
+            raise RuntimeError(
+                f"FFmpeg gagal (kode {return_code}). Log: {ffmpeg_log_path}"
+            )
+        print(f"[FFMPEG] Encode completed successfully; log={ffmpeg_log_path}", flush=True)
         return duration
     finally:
+        ffmpeg_log_file.close()
         _ACTIVE_FFMPEG_PROCESS = None
+        _ACTIVE_FFMPEG_LOG_PATH = None
 
 def project_video_filename(project, existing_paths):
     """Use exactly two title words; add 01, 02, ... when the name is already used."""
