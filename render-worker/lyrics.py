@@ -80,7 +80,7 @@ def align_lyrics_with_transcript(reference_lyrics, transcript_words, duration):
             # tokens when their concatenated spelling strongly matches the lyric.
             if len(ref_chunk) == 1 and len(src_chunk) > 1:
                 combined = "".join(str(item.get("text") or "") for item in src_chunk)
-                if _similarity(ref_chunk[0], combined) >= 0.55:
+                if _similarity(ref_chunk[0], combined) >= 0.90:
                     output.append({
                         "text": ref_chunk[0],
                         "start": float(src_chunk[0]["start"]),
@@ -90,7 +90,7 @@ def align_lyrics_with_transcript(reference_lyrics, transcript_words, duration):
             if len(src_chunk) == 1 and len(ref_chunk) > 1:
                 recognized = dict(src_chunk[0])
                 combined_reference = "".join(ref_chunk)
-                if _similarity(combined_reference, recognized.get("text")) >= 0.55:
+                if _similarity(combined_reference, recognized.get("text")) >= 0.90:
                     generated = _weighted_timing(
                         ref_chunk, float(recognized["start"]), float(recognized["end"])
                     )
