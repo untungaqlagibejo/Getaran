@@ -36,11 +36,20 @@ HEADERS = {"apikey": SERVICE_KEY, "Content-Type": "application/json"}
 if not SERVICE_KEY.startswith("sb_secret_"):
     HEADERS["Authorization"] = f"Bearer {SERVICE_KEY}"
 HTTP = requests.Session()
+_API_TIMEOUT_SECONDS = 180
+
+
+def set_shutdown_mode():
+    """Bound network waits while handling a runner termination signal."""
+    global _API_TIMEOUT_SECONDS
+    _API_TIMEOUT_SECONDS = 4
+    print("[SHUTDOWN] Supabase request timeout reduced to 4 seconds.", flush=True)
 
 
 def api(method, path, **kwargs):
     headers = kwargs.pop("headers", HEADERS)
-    response = HTTP.request(method, f"{SUPABASE_URL}{path}", headers=headers, timeout=180, **kwargs)
+    timeout = kwargs.pop("timeout", _API_TIMEOUT_SECONDS)
+    response = HTTP.request(method, f"{SUPABASE_URL}{path}", headers=headers, timeout=timeout, **kwargs)
     if not response.ok:
         raise RuntimeError(f"Supabase {method} {path} failed ({response.status_code}): {response.text[:1200]}")
     if response.content and "application/json" in response.headers.get("content-type", ""):
@@ -292,13 +301,14 @@ def stop_active_ffmpeg():
         except ProcessLookupError:
             pass
         try:
-            process.wait(timeout=15)
+            process.wait(timeout=3)
         except subprocess.TimeoutExpired:
+            print("[FFMPEG-SHUTDOWN] FFmpeg did not stop after SIGTERM; sending SIGKILL.", flush=True)
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            process.wait(timeout=15)
+            process.wait(timeout=3)
     _print_ffmpeg_log_tail("FFMPEG-SHUTDOWN")
 
 
@@ -1197,12 +1207,14 @@ def process_job(job):
         music_path = folder / "music.mp3" if music_asset else None
         background_path = folder / "background.mp4" if video_asset else None
         output_path = folder / "final.mp4"
+        print(f"[STAGE] job={job_id}: downloading source assets.", flush=True)
         if music_asset:
             storage_download(music_asset["storage_bucket"], music_asset["storage_path"], music_path)
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 8})
         if video_asset:
             storage_download(video_asset["storage_bucket"], video_asset["storage_path"], background_path)
         db_patch("gv_render_jobs", {"id": job_id}, {"progress": 15})
+        print(f"[STAGE] job={job_id}: source downloads complete; preparing narration/render.", flush=True)
         if is_kata_bijak:
             selected_voice = settings.get("narration_voice") or "id-ID-GadisNeural"
             is_cloned_voice = selected_voice in ("laras-cloned", "laras-female-cloned", "laras-male-cloned")
@@ -1232,6 +1244,7 @@ def process_job(job):
                                     narration_path=narration_path, narration_words=narration_words)
         else:
             duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder, job_id)
+        print(f"[STAGE] job={job_id}: FFmpeg render completed; preparing output upload.", flush=True)
         output_size = os.path.getsize(output_path)
         print(
             f"[RENDER] MP4 ready: {output_size / (1024 * 1024):.1f} MiB "
@@ -1261,6 +1274,7 @@ def process_job(job):
         existing_names.extend(storage_list_names("gv-rendered-videos", job["user_id"]))
         output_filename = project_video_filename(project, existing_names)
         output_object = f"{job['user_id']}/{output_filename}"
+        print(f"[STAGE] job={job_id}: uploading MP4 to Supabase Storage.", flush=True)
         storage_upload("gv-rendered-videos", output_object, output_path)
         completed_settings = dict(project.get("project_settings") or {})
         completed_settings.pop("subtitle_reference_lyrics", None)
