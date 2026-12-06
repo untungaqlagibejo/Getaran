@@ -38,12 +38,9 @@ class LyricsAlignmentTests(unittest.TestCase):
         self.assertGreaterEqual(result[1]["start"], result[0]["end"])
         self.assertLessEqual(result[1]["end"], result[2]["start"])
 
-    def test_uses_reference_when_asr_returns_no_words(self):
+    def test_does_not_invent_lyrics_without_vocal_evidence(self):
         result = align_lyrics_with_transcript("Aku masih di sini", [], 4.0)
-        self.assertEqual([item["text"] for item in result], ["Aku", "masih", "di", "sini"])
-        self.assertTrue(all(item["needs_review"] for item in result))
-        self.assertAlmostEqual(result[0]["start"], 0.0)
-        self.assertAlmostEqual(result[-1]["end"], 4.0)
+        self.assertEqual(result, [])
 
 
 if __name__ == "__main__":
