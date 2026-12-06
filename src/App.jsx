@@ -1376,6 +1376,10 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
               disabled={uploadingThumbnailId === video.id}
               onChange={event => uploadVideoThumbnail(video, event)} />
             <button type="button" className="video-result-management-item" onClick={() => onEdit(video)}>✎ Edit video</button>
+            {video.shorts?.length > 0 && <button className="shorts-folder-toggle video-result-management-item" type="button"
+              onClick={() => setExpandedShortsId(current => current === video.id ? "" : video.id)}>
+              ▣ Folder 7 Shorts ({video.shorts.length}/7) {expandedShortsId === video.id ? "−" : "+"}
+            </button>}
             <button type="button" className="video-result-management-item danger" disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)} onClick={() => deleteVideo(video)}>
               {deletingId === video.id ? "Menghapus..." : "⌫ Hapus video"}
             </button>
@@ -1394,10 +1398,6 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
               : <small>Audio dari video induk · satu video latar dipotong manual untuk semua Shorts · subtitle dibuat ulang.</small>}
             {video.project_settings?.shorts_batch_error && video.project_settings?.shorts_batch_status === "failed"
               && <small className="shorts-folder-error">{video.project_settings.shorts_batch_error}</small>}
-            {video.shorts?.length > 0 && <button className="shorts-folder-toggle" type="button"
-              onClick={() => setExpandedShortsId(current => current === video.id ? "" : video.id)}>
-              ▣ Folder 7 Shorts ({video.shorts.length}/7) {expandedShortsId === video.id ? "−" : "+"}
-            </button>}
             {(isLandscapeResults || expandedShortsId === video.id) && video.shorts?.length > 0 && <div className={isLandscapeResults ? "shorts-folder-grid landscape-shorts-row" : "shorts-folder-grid"}>
               {video.shorts.map(short => <div className="shorts-child-card" key={short.id}>
                 {short.videoUrl ? <video src={short.videoUrl} controls playsInline preload="metadata" /> : <div className="shorts-child-placeholder">VIDEO SHORT {short.project_settings?.short_index || ""}</div>}
