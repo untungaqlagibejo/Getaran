@@ -540,7 +540,7 @@ function VideoStudio({ userId, initialProject }) {
     return corrections;
   }
 
-  const category = classifyCategory(title + " " + quote);
+  const category = classifyCategory(title);
 
   async function createProject(event) {
     event.preventDefault();
