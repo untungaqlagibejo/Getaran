@@ -886,7 +886,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
   async function createShortsBatch(video, cropCenter = 50) {
     const currentStatus = video.project_settings?.shorts_batch_status;
     if (["queued", "processing"].includes(currentStatus)) return;
-    if (currentStatus === "completed") {
+    if (currentStatus === "completed" && (video.shorts?.length || 0) === 7) {
       window.alert("Tujuh Shorts untuk video ini sudah selesai dibuat.");
       return;
     }
@@ -1391,11 +1391,11 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
           {isLandscapeResults && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
             <button className="shorts-create-button" type="button"
-              disabled={shortsBusyId === video.id || ["queued", "processing", "completed"].includes(video.project_settings?.shorts_batch_status) || Number(video.output_duration_seconds || 0) < 110}              onClick={() => openShortsCropModal(video)}>
+              disabled={shortsBusyId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status) || (video.project_settings?.shorts_batch_status === "completed" && (video.shorts?.length || 0) === 7) || Number(video.output_duration_seconds || 0) < 110}              onClick={() => openShortsCropModal(video)}>
               {shortsBusyId === video.id ? "Menyiapkan..." :
                 video.project_settings?.shorts_batch_status === "queued" || video.project_settings?.shorts_batch_status === "processing"
                   ? "Sedang membuat " + Number(video.project_settings?.shorts_batch_completed_count || 0) + "/7 Shorts..."
-                  : video.project_settings?.shorts_batch_status === "completed" ? "✓ 7 Shorts selesai"
+                  : video.project_settings?.shorts_batch_status === "completed" && (video.shorts?.length || 0) === 7 ? "✓ 7 Shorts selesai"
                   : video.project_settings?.shorts_batch_status === "failed" ? "↻ Coba Lagi Buat 7 Shorts"
                   : "▶ Buat 7 Shorts"}
             </button>
