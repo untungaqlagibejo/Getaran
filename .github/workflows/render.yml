@@ -67,8 +67,17 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           WHISPER_MODEL: small
+          WHISPER_LANGUAGE: id
           MAX_RENDER_UPLOAD_BYTES: 50331648
           WHISPER_CACHE_DIR: /home/runner/.cache/huggingface
           LARAS_MODELS_DIR: /home/runner/.cache/laras/models
           KATA_BIJAK_VOICE_USER_ID: b48efd1a-7c41-4bb1-b921-77adf73b3b77
         run: python run_once.py
+      - name: Upload FFmpeg diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: getaran-ffmpeg-diagnostics-${{ github.run_id }}
+          path: /tmp/getaran-ffmpeg-*.log
+          if-no-files-found: ignore
+          retention-days: 7
