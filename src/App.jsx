@@ -580,6 +580,9 @@ function VideoStudio({ userId, initialProject }) {
       });
       if (dispatchError) {
         await supabase.from("gv_render_jobs").update({ status: "failed", error_message: dispatchError.message }).eq("id", job.id);
+        const clearedSettings = { ...values.project_settings };
+        delete clearedSettings.subtitle_reference_lyrics;
+        await supabase.from("gv_video_projects").update({ project_settings: clearedSettings }).eq("id", project.id).eq("user_id", userId);
         throw new Error(dispatchError.message);
       }
       setProjects(current => [project, ...current]);
@@ -625,6 +628,9 @@ function VideoStudio({ userId, initialProject }) {
       });
       if (dispatchError) {
         await supabase.from("gv_render_jobs").update({ status: "failed", error_message: dispatchError.message }).eq("id", job.id);
+        const clearedSettings = { ...nextProjectSettings };
+        delete clearedSettings.subtitle_reference_lyrics;
+        await supabase.from("gv_video_projects").update({ project_settings: clearedSettings }).eq("id", editingId).eq("user_id", userId);
         throw new Error(dispatchError.message);
       }
       setRendering(true);
