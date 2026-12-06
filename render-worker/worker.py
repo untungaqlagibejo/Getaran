@@ -722,7 +722,7 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project, words_ov
     saved_words = settings.get("subtitle_words")
     words = words_override if words_override is not None else (saved_words if saved_words else transcribe_music_words(music_path, duration))
     reference_lyrics = settings.get("subtitle_reference_lyrics")
-    if reference_lyrics and words:
+    if reference_lyrics:
         words = align_lyrics_with_transcript(reference_lyrics, words, duration)
         settings["subtitle_words"] = words
         db_patch("gv_video_projects", {"id": project["id"]}, {"project_settings": settings})
