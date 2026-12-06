@@ -389,8 +389,6 @@ def _render_short(background_path, audio_path, output_path, duration, crop_cente
 def process_kata_bijak_shorts_batch(project, job, helpers):
     """Analyze one finished 16:9 master and render seven child Shorts in its folder."""
     parent_id = project["id"]
-    settings["short_edit_status"] = "processing"
-    helpers["db_patch"]("gv_video_projects", {"id": project["id"]}, {"project_settings": settings})
     user_id = job["user_id"]
     settings = dict(project.get("project_settings") or {})
     batch_id = settings.get("shorts_batch_id")
@@ -568,6 +566,8 @@ def process_music_short_edit(project, job, helpers):
     settings = dict(project.get("project_settings") or {})
     if settings.get("workflow_type") != "kata_bijak_short" or settings.get("short_edit_status") not in ("queued", "processing"):
         raise RuntimeError("Jenis render edit Shorts tidak valid.")
+    settings["short_edit_status"] = "processing"
+    helpers["db_patch"]("gv_video_projects", {"id": project["id"]}, {"project_settings": settings})
     parent_id = settings.get("parent_project_id")
     source_path_value = settings.get("source_video_path")
     start = float(settings.get("source_start_seconds") or 0)
