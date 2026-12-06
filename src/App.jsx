@@ -395,7 +395,6 @@ function ThumbnailLibrary({ userId }) {
 
 function VideoStudio({ userId, initialProject }) {
   const [title, setTitle] = useState("");
-  const [quote, setQuote] = useState("");
   const [referenceLyrics, setReferenceLyrics] = useState("");
   const [subtitleCorrections, setSubtitleCorrections] = useState("");
   const [typingSpeed, setTypingSpeed] = useState(55);
@@ -465,7 +464,6 @@ function VideoStudio({ userId, initialProject }) {
   function openProject(project) {
     setEditingId(project.id);
     setTitle(project.title || "");
-    setQuote(project.quote_text || "");
     setReferenceLyrics("");
     const savedCorrections = project.project_settings?.subtitle_corrections || {};
     setSubtitleCorrections(Object.entries(savedCorrections).map(([wrong, right]) => `${wrong}=${right}`).join("\n"));
@@ -482,7 +480,7 @@ function VideoStudio({ userId, initialProject }) {
   }
 
   function resetEditor() {
-    setEditingId(""); setTitle(""); setQuote(""); setReferenceLyrics(""); setSubtitleCorrections(""); setTypingSpeed(55); setTextSize(72); setTextColor("cyan"); setTextPosition("center"); setRatio("9:16");
+    setEditingId(""); setTitle(""); setReferenceLyrics(""); setSubtitleCorrections(""); setTypingSpeed(55); setTextSize(72); setTextColor("cyan"); setTextPosition("center"); setRatio("9:16");
     setMusicId(""); setBackgroundId(""); setThumbnailId("");
     setError(""); setMessage("Form siap untuk proyek baru.");
   }
@@ -555,7 +553,7 @@ function VideoStudio({ userId, initialProject }) {
     let createdProjectId = "";
     try {
       const values = {
-        user_id: userId, title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
+        user_id: userId, title: title.trim(), quote_text: "", category, aspect_ratio: ratio,
         typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
         music_asset_id: musicId, background_asset_id: backgroundId, thumbnail_asset_id: thumbnailId || null,
         project_settings: {
@@ -625,7 +623,7 @@ function VideoStudio({ userId, initialProject }) {
       else delete nextProjectSettings.subtitle_reference_lyrics;
       pendingProjectSettings = nextProjectSettings;
       const { error: projectError } = await supabase.from("gv_video_projects").update({
-        title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
+        title: title.trim(), quote_text: "", category, aspect_ratio: ratio,
         typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
         music_asset_id: musicId, background_asset_id: backgroundId, thumbnail_asset_id: thumbnailId || null,
         project_settings: nextProjectSettings,
@@ -649,7 +647,7 @@ function VideoStudio({ userId, initialProject }) {
       setRendering(true);
       setRenderProgress(1);
       setProjects(current => current.map(project => project.id === editingId ? {
-        ...project, title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio, status: "queued"
+        ...project, title: title.trim(), quote_text: "", category, aspect_ratio: ratio, status: "queued"
       } : project));
       setMessage("Proses pembuatan MP4 dimulai. Kamu bisa menunggu di halaman ini.");
     } catch (renderError) {
@@ -714,7 +712,6 @@ function VideoStudio({ userId, initialProject }) {
         <div className="studio-section-title"><span>01 / PENGATURAN VIDEO</span><strong>Siapkan video baru</strong></div>
         <div className="studio-category-hint">Playlist ditentukan otomatis: <strong>{category}</strong></div>
         <label className="studio-label">Nama proyek<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Contoh: Semangat menjalani hari" maxLength={120} required /></label>
-        <label className="studio-label">Teks / kata-kata<textarea value={quote} onChange={e=>setQuote(e.target.value)} placeholder="Tuliskan kata-kata yang akan ditampilkan dalam video..." rows={5} maxLength={3000} /></label>
         <label className="studio-label">Lirik Lagu (opsional)
           <textarea value={referenceLyrics} onChange={e=>setReferenceLyrics(e.target.value)} placeholder="Tempelkan lirik lagu di sini untuk membantu koreksi subtitle..." rows={7} maxLength={20000} />
           <small>Lirik hanya dipakai sementara sebagai referensi koreksi dan pelengkapan subtitle. Setelah render selesai, lirik dihapus. Kata tambahan dan pengulangan penyanyi tetap mengikuti audio. Subtitle maksimal dua baris; kalimat pendek tetap satu baris.</small>
@@ -749,7 +746,7 @@ function VideoStudio({ userId, initialProject }) {
       </form>
       <aside className="studio-summary">
         <div className="studio-section-title"><span>PRATINJAU PENGATURAN</span><strong>Ringkasan proyek</strong></div>
-        <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}><span>{ratio}</span><strong>{title.trim() || "Judul proyek"}</strong><p>{quote.trim() || "Tanpa teks utama — video tetap dapat dibuat."}</p><small>PRATINJAU KONSEP</small></div></div>
+        <div className="studio-canvas-wrap"><div className={ratio==="9:16" ? "studio-canvas canvas-vertical" : "studio-canvas canvas-horizontal"}><span>{ratio}</span><strong>{title.trim() || "Judul proyek"}</strong><small>PRATINJAU KONSEP</small></div></div>
         <div className="studio-live-previews">
           {backgroundId && <div className="studio-live-preview"><span>PRATINJAU VIDEO LATAR</span>{previewUrls.background ? <video src={previewUrls.background} controls playsInline crossOrigin="anonymous" /> : <small>Memuat pratinjau video...</small>}</div>}
           {musicId && <div className="studio-live-preview"><span>PRATINJAU MUSIK</span>{previewUrls.music ? <audio src={previewUrls.music} controls crossOrigin="anonymous" /> : <small>Memuat pratinjau musik...</small>}</div>}
