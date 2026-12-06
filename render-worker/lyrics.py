@@ -71,7 +71,8 @@ def align_lyrics_with_transcript(reference_lyrics, transcript_words, duration):
             for lyric, recognized in zip(ref_chunk, src_chunk):
                 item = dict(recognized)
                 item["text"] = lyric
-                item.pop("needs_review", None)
+                if not item.get("timing_estimated"):
+                    item.pop("needs_review", None)
                 output.append(item)
         elif tag == "replace":
             # Whisper sometimes splits one lyric word into multiple tokens
