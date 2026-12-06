@@ -503,15 +503,32 @@ def transcribe_music_words(music_path, duration):
 
     words = []
     for segment in segments:
-        for item in (segment.words or []):
-            token = (item.word or "").strip()
-            if not token:
-                continue
-            start = max(0.0, min(float(item.start), float(duration)))
-            end = max(start, min(float(item.end), float(duration)))
-            if end <= start:
-                continue
-            words.append({"text": token, "start": start, "end": end})
+        segment_words = segment.words or []
+        if segment_words:
+            for item in segment_words:
+                token = (item.word or "").strip()
+                if not token:
+                    continue
+                start = max(0.0, min(float(item.start), float(duration)))
+                end = max(start, min(float(item.end), float(duration)))
+                if end <= start:
+                    continue
+                words.append({"text": token, "start": start, "end": end})
+        else:
+            # Some Whisper segments contain vocal text but no word-level
+            # timestamps. Use the detected vocal segment as timing evidence,
+            # then divide only that segment across its recognized tokens.
+            tokens = str(segment.text or "").split()
+            segment_start = max(0.0, min(float(segment.start), float(duration)))
+            segment_end = max(segment_start, min(float(segment.end), float(duration)))
+            weights = [max(1, len(token.strip(".,!?;:\"'()[]{}"))) for token in tokens]
+            total_weight = sum(weights) or 1
+            cursor = segment_start
+            for token, weight in zip(tokens, weights):
+                next_cursor = cursor + (segment_end - segment_start) * weight / total_weight
+                if next_cursor > cursor:
+                    words.append({"text": token, "start": cursor, "end": next_cursor})
+                cursor = next_cursor
 
     if not words:
         print(
