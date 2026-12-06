@@ -1355,6 +1355,8 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
         </a>
         {video.videoUrl && <button className="video-result-download video-result-subtitle-edit" type="button"
           onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
+          {video.videoUrl && <button className="video-result-download" type="button"
+            onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
         <div className="video-result-info">
           <div className="video-result-actions">
             <strong title={video.quote_text || video.title || "Video tanpa judul"}>{video.quote_text || video.title || "Video tanpa judul"}</strong>
@@ -1379,8 +1381,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           <span className="video-result-category">{displayCategory(video.category)}</span>
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
-          {video.videoUrl && <button className="video-result-download" type="button"
-            onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
+
           {isLandscapeResults && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
             <button className="shorts-create-button" type="button"
               disabled={shortsBusyId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status) || (video.project_settings?.shorts_batch_status === "completed" && (video.shorts?.length || 0) === 7) || Number(video.output_duration_seconds || 0) < 110}              onClick={() => openShortsCropModal(video)}>
