@@ -1367,27 +1367,22 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
                   : video.project_settings?.shorts_batch_status === "failed" ? "↻ Coba Lagi Buat 7 Shorts"
                   : "▶ Buat 7 Shorts"}
             </button>
+          <div className="video-result-management-actions">
+            <label className="video-result-management-item" htmlFor={"thumbnail-upload-" + video.id}>
+              {uploadingThumbnailId === video.id ? "Mengunggah..." : "▧ Upload Thumbnail"}
+            </label>
+            <input id={"thumbnail-upload-" + video.id} className="video-result-file-input" type="file"
+              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              disabled={uploadingThumbnailId === video.id}
+              onChange={event => uploadVideoThumbnail(video, event)} />
+            <button type="button" className="video-result-management-item" onClick={() => onEdit(video)}>✎ Edit video</button>
+            <button type="button" className="video-result-management-item danger" disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)} onClick={() => deleteVideo(video)}>
+              {deletingId === video.id ? "Menghapus..." : "⌫ Hapus video"}
+            </button>
+          </div>
         </div>
         <div className="video-result-info">
           <div className="video-result-actions">
-            <strong title={video.quote_text || video.title || "Video tanpa judul"}>{video.quote_text || video.title || "Video tanpa judul"}</strong>
-            <div className="video-result-menu-wrap">
-              <button className="video-result-menu-trigger" type="button" aria-label="Menu video"
-                aria-expanded={openMenuId === video.id} onClick={() => setOpenMenuId(current => current === video.id ? "" : video.id)}>⋮</button>
-              {openMenuId === video.id && <div className="video-result-menu">
-                <label className="video-result-menu-item" htmlFor={"thumbnail-upload-" + video.id}>
-                  {uploadingThumbnailId === video.id ? "Mengunggah..." : "▧ Upload Thumbnail"}
-                </label>
-                <input id={"thumbnail-upload-" + video.id} className="video-result-file-input" type="file"
-                  accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-                  disabled={uploadingThumbnailId === video.id}
-                  onChange={event => uploadVideoThumbnail(video, event)} />
-                <button type="button" onClick={() => { onEdit(video); setOpenMenuId(""); }}>✎ Edit video</button>
-                <button type="button" className="danger" disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)} onClick={() => deleteVideo(video)}>
-                  {deletingId === video.id ? "Menghapus..." : "⌫ Hapus video"}
-                </button>
-              </div>}
-            </div>
           </div>
           <span className="video-result-category">{displayCategory(video.category)}</span>
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
