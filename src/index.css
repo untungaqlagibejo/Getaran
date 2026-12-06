@@ -576,3 +576,5 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .publication-item-actions button.danger{color:#ffaaaa;border-color:#75434b}
 @media(max-width:850px){.publication-layout{grid-template-columns:1fr}.publication-heading{align-items:flex-start;flex-direction:column}}
 @media(max-width:520px){.publication-editor,.publication-side{padding:13px}.publication-form-actions{display:grid;grid-template-columns:1fr 1fr}.publication-form-actions .publication-primary{grid-column:1/-1}.publication-schedule-fields{grid-template-columns:1fr 1fr}}
+
+.publication-form-actions button:focus-visible,.publication-item-actions button:focus-visible{outline:2px solid #b5a5ff;outline-offset:2px}
