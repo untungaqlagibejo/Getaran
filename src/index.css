@@ -511,3 +511,12 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
   border-color:#b42318!important;background:#b42318!important;color:#fff!important;
 }
 .video-results-content .landscape-family-list .video-result-management-item:disabled{opacity:.55!important;cursor:not-allowed!important}
+
+
+/* Lebarkan area tujuh Shorts sedikit dengan mengecilkan kolom thumbnail video induk */
+@media(min-width:761px){
+  .video-results-content .landscape-family-list>.video-result-card{
+    grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr)!important;
+    column-gap:10px!important;
+  }
+}
