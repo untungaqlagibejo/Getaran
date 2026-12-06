@@ -4,7 +4,7 @@
 import signal
 import traceback
 
-from worker import claim_job, fail_job, process_job, stop_active_ffmpeg
+from worker import claim_job, fail_job, process_job, set_shutdown_mode, stop_active_ffmpeg
 
 
 _active_job = None
@@ -15,8 +15,15 @@ def handle_shutdown(signum, _frame):
     if _active_job:
         reason = f"Render dihentikan oleh runner GitHub (signal {signum}). Silakan ulangi proses dari Studio Video."
         print(f"[SHUTDOWN] {reason}", flush=True)
-        stop_active_ffmpeg()
-        fail_job(_active_job, reason)
+        set_shutdown_mode()
+        try:
+            stop_active_ffmpeg()
+        except Exception:
+            traceback.print_exc()
+        try:
+            fail_job(_active_job, reason)
+        except Exception:
+            traceback.print_exc()
     raise SystemExit(128 + signum)
 
 
