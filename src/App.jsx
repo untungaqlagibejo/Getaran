@@ -1353,13 +1353,6 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           <span className="video-result-status is-completed">SELESAI</span>
           {video.videoUrl && <span className="video-result-play">▶</span>}
         </a>
-        {isLandscapeResults && <button type="button"
-          disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)}
-          title={["queued", "processing"].includes(video.project_settings?.shorts_batch_status) ? "Tunggu proses pembuatan Shorts selesai sebelum menghapus." : "Hapus video 16:9 beserta semua Shorts"}
-          onClick={() => deleteVideo(video)}
-          style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", marginTop: "4px", padding: "7px 8px", border: "1px solid #b42318", borderRadius: "6px", background: "#b42318", color: "#fff", fontSize: "8px", fontWeight: 700, cursor: "pointer", opacity: deletingId === video.id ? 0.65 : 1 }}>
-          {deletingId === video.id ? "Menghapus video + Shorts..." : "⌫ HAPUS VIDEO 16:9 + SEMUA SHORTS"}
-        </button>}
         <div className="video-result-info">
           <div className="video-result-actions">
             <strong title={video.quote_text || video.title || "Video tanpa judul"}>{video.quote_text || video.title || "Video tanpa judul"}</strong>
@@ -1422,6 +1415,13 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
             </div>}
           </div>}
         </div>
+        {isLandscapeResults && <button type="button"
+          disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)}
+          title={["queued", "processing"].includes(video.project_settings?.shorts_batch_status) ? "Tunggu proses pembuatan Shorts selesai sebelum menghapus." : "Hapus video 16:9 beserta semua Shorts"}
+          onClick={() => deleteVideo(video)}
+          style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", marginTop: "4px", padding: "7px 8px", border: "1px solid #b42318", borderRadius: "6px", background: "#b42318", color: "#fff", fontSize: "8px", fontWeight: 700, cursor: "pointer", opacity: deletingId === video.id ? 0.65 : 1 }}>
+          {deletingId === video.id ? "Menghapus video + Shorts..." : "⌫ HAPUS VIDEO 16:9 + SEMUA SHORTS"}
+        </button>}
       </article>)}</div>}
     {editingShort && <div className="shorts-crop-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !shortEditBusy) setEditingShort(null); }}>
       <div className="shorts-crop-modal" role="dialog" aria-modal="true" aria-label="Edit video Short">
