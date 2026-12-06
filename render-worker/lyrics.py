@@ -142,11 +142,12 @@ def align_lyrics_with_transcript(reference_lyrics, transcript_words, duration):
     # monotonic non-negative intervals for FFmpeg's frame sequence.
     previous_start = 0.0
     for item in output:
-        start = max(0.0, min(float(item["start"]), duration))
-        end = max(start + 0.02, min(float(item["end"]), duration))
+        latest_start = max(0.0, duration - 0.02)
+        start = max(previous_start, max(0.0, min(float(item["start"]), latest_start)))
+        end = min(duration, max(start + 0.02, float(item["end"])))
         if end <= start:
-            end = min(duration, start + 0.02)
-        item["start"] = max(previous_start, start)
-        item["end"] = max(item["start"] + 0.02, end)
-        previous_start = item["start"]
+            end = duration
+        item["start"] = start
+        item["end"] = end
+        previous_start = start
     return output
