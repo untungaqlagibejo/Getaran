@@ -88,20 +88,28 @@ def align_lyrics_with_transcript(reference_lyrics, transcript_words, duration):
                     })
                     continue
             if len(src_chunk) == 1 and len(ref_chunk) > 1:
-                recognized = src_chunk[0]
-                generated = _weighted_timing(
-                    ref_chunk, float(recognized["start"]), float(recognized["end"])
-                )
-                output.extend(generated)
+                recognized = dict(src_chunk[0])
+                combined_reference = "".join(ref_chunk)
+                if _similarity(combined_reference, recognized.get("text")) >= 0.55:
+                    generated = _weighted_timing(
+                        ref_chunk, float(recognized["start"]), float(recognized["end"])
+                    )
+                    output.extend(generated)
+                else:
+                    recognized["needs_review"] = True
+                    output.append(recognized)
                 continue
             paired = min(len(ref_chunk), len(src_chunk))
             for index in range(paired):
                 lyric = ref_chunk[index]
                 recognized = dict(src_chunk[index])
-                recognized["text"] = lyric
-                if _similarity(lyric, src_chunk[index].get("text")) < 0.45:
+                if _similarity(lyric, src_chunk[index].get("text")) < 0.55:
+                    # A genuinely different sung word may be an ad-lib or an
+                    # alternate lyric, not a spelling error. Keep what audio
+                    # recognition heard and ask the user to review it.
                     recognized["needs_review"] = True
                 else:
+                    recognized["text"] = lyric
                     recognized.pop("needs_review", None)
                 output.append(recognized)
             append_missing(ref_chunk[paired:])
