@@ -74,6 +74,25 @@ def align_lyrics_with_transcript(reference_lyrics, transcript_words, duration):
                 item.pop("needs_review", None)
                 output.append(item)
         elif tag == "replace":
+            # Whisper sometimes splits one lyric word into multiple tokens
+            # (for example, "mencintai mu" versus "mencintaimu"). Merge those
+            # tokens when their concatenated spelling strongly matches the lyric.
+            if len(ref_chunk) == 1 and len(src_chunk) > 1:
+                combined = "".join(str(item.get("text") or "") for item in src_chunk)
+                if _similarity(ref_chunk[0], combined) >= 0.55:
+                    output.append({
+                        "text": ref_chunk[0],
+                        "start": float(src_chunk[0]["start"]),
+                        "end": float(src_chunk[-1]["end"]),
+                    })
+                    continue
+            if len(src_chunk) == 1 and len(ref_chunk) > 1:
+                recognized = src_chunk[0]
+                generated = _weighted_timing(
+                    ref_chunk, float(recognized["start"]), float(recognized["end"])
+                )
+                output.extend(generated)
+                continue
             paired = min(len(ref_chunk), len(src_chunk))
             for index in range(paired):
                 lyric = ref_chunk[index]
