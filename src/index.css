@@ -371,6 +371,19 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .video-results-content .landscape-shorts-row .shorts-child-placeholder{
   display:block;width:100%;max-height:none;aspect-ratio:9/16;object-fit:cover;
 }
+/* Tempatkan dua aksi video induk bertumpuk tepat di bawah thumbnail kiri */
+.video-results-content .landscape-family-list>.video-result-card>.video-result-subtitle-edit{
+  grid-column:1!important;grid-row:2!important;width:100%!important;margin:0!important;
+}
+.video-results-content .landscape-family-list>.video-result-card>.video-result-download:not(.video-result-subtitle-edit){
+  grid-column:1!important;grid-row:3!important;width:100%!important;margin:0!important;
+}
+@media(max-width:760px){
+  .video-results-content .landscape-family-list>.video-result-card>.video-result-subtitle-edit{grid-column:1!important;grid-row:2!important}
+  .video-results-content .landscape-family-list>.video-result-card>.video-result-download:not(.video-result-subtitle-edit){grid-column:1!important;grid-row:3!important}
+  .video-results-content .landscape-family-list>.video-result-card>.video-result-info{grid-column:1!important;grid-row:4!important}
+}
+
 @media(max-width:760px){
   .video-results-content .landscape-family-list>.video-result-card{
     grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto!important;
