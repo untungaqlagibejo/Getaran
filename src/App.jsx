@@ -2182,6 +2182,8 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           <span className="video-result-category">{displayCategory(video.category)}</span>
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
+          {video.videoUrl && (video.project_settings || {}).workflow_type !== "kata_bijak" && <button className="video-result-download" type="button"
+            onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
           {video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
           {(isKataBijakResults || isLandscapeResults) && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
