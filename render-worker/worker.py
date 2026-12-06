@@ -14,6 +14,7 @@ from urllib.parse import quote
 import requests
 from PIL import Image, ImageDraw, ImageFont
 from shorts import process_kata_bijak_shorts_batch
+from lyrics import align_lyrics_with_transcript
 # Shorts batches reuse the completed Kata Bijak master and never re-run narration.
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
@@ -717,10 +718,17 @@ def draw_main_quote(image, quote, project):
 
 def make_karaoke_sequence(duration, folder, music_path, quote, project, words_override=None):
     """Render word-synchronized karaoke from saved timing or fresh Whisper transcription."""
-    saved_words = (project.get("project_settings") or {}).get("subtitle_words")
+    settings = dict(project.get("project_settings") or {})
+    saved_words = settings.get("subtitle_words")
     words = words_override if words_override is not None else (saved_words if saved_words else transcribe_music_words(music_path, duration))
-    if words and not saved_words and project.get("id"):
-        settings = dict(project.get("project_settings") or {})
+    reference_lyrics = settings.get("subtitle_reference_lyrics")
+    if reference_lyrics and words:
+        words = align_lyrics_with_transcript(reference_lyrics, words, duration)
+        settings["subtitle_words"] = words
+        db_patch("gv_video_projects", {"id": project["id"]}, {"project_settings": settings})
+        project["project_settings"] = settings
+        print(f"[LYRICS] Applied temporary lyric reference to {len(words)} timed words.", flush=True)
+    elif words and not saved_words and project.get("id"):
         settings["subtitle_words"] = words
         db_patch("gv_video_projects", {"id": project["id"]}, {"project_settings": settings})
         project["project_settings"] = settings
@@ -1162,12 +1170,15 @@ def process_job(job):
         output_filename = project_video_filename(project, existing_names)
         output_object = f"{job['user_id']}/{output_filename}"
         storage_upload("gv-rendered-videos", output_object, output_path)
+        completed_settings = dict(project.get("project_settings") or {})
+        completed_settings.pop("subtitle_reference_lyrics", None)
         db_patch("gv_video_projects", {"id": project_id}, {
             "status": "completed",
             "output_bucket": "gv-rendered-videos",
             "output_path": output_object,
             "output_duration_seconds": round(duration, 3),
             "render_error": None,
+            "project_settings": completed_settings,
         })
         db_patch("gv_render_jobs", {"id": job_id}, {
             "status": "completed", "progress": 100, "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -1185,6 +1196,9 @@ def fail_job(job, error):
         })
         project_rows = db_rows("gv_video_projects", id=f"eq.{job['project_id']}", select="id,project_settings,output_path")
         project_settings = (project_rows[0].get("project_settings") or {}) if project_rows else {}
+        if "subtitle_reference_lyrics" in project_settings:
+            project_settings.pop("subtitle_reference_lyrics", None)
+            db_patch("gv_video_projects", {"id": job["project_id"]}, {"project_settings": project_settings})
         if project_settings.get("shorts_batch_status") in ("queued", "processing"):
             project_settings.update({
                 "shorts_batch_status": "failed",
