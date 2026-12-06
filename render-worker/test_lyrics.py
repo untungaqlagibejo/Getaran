@@ -15,6 +15,16 @@ class LyricsAlignmentTests(unittest.TestCase):
         self.assertEqual(result[1]["start"], 0.6)
         self.assertEqual(result[1]["end"], 1.2)
 
+    def test_keeps_a_distinct_sung_word_for_manual_review(self):
+        source = [
+            {"text": "Aku", "start": 0.0, "end": 0.2},
+            {"text": "rindu", "start": 0.3, "end": 0.6},
+            {"text": "kamu", "start": 0.7, "end": 1.0},
+        ]
+        result = align_lyrics_with_transcript("Aku cinta kamu", source, 1.5)
+        self.assertEqual([item["text"] for item in result], ["Aku", "rindu", "kamu"])
+        self.assertTrue(result[1]["needs_review"])
+
     def test_keeps_repeated_and_extra_sung_words(self):
         source = [
             {"text": "Aku", "start": 0.0, "end": 0.2},
