@@ -603,8 +603,8 @@ def process_music_short_edit(project, job, helpers):
             if abs(clip_len - 8.0) > 0.75:
                 raise RuntimeError("Masing-masing video Flow harus berdurasi 8 detik.")
         with open(playlist, "w", encoding="utf-8") as listing:
-            listing.write(f"file '{bg_a.as_posix()}'\\n")
-            listing.write(f"file '{bg_b.as_posix()}'\\n")
+            listing.write(f"file '{bg_a.as_posix()}'\n")
+            listing.write(f"file '{bg_b.as_posix()}'\n")
         loop_background = folder / "flow-pair.mp4"
         subprocess.run([
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
