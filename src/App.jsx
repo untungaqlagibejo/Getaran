@@ -1353,6 +1353,8 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           <span className="video-result-status is-completed">SELESAI</span>
           {video.videoUrl && <span className="video-result-play">▶</span>}
         </a>
+        {video.videoUrl && <button className="video-result-download video-result-subtitle-edit" type="button"
+          onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
         <div className="video-result-info">
           <div className="video-result-actions">
             <strong title={video.quote_text || video.title || "Video tanpa judul"}>{video.quote_text || video.title || "Video tanpa judul"}</strong>
@@ -1368,7 +1370,6 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
                   disabled={uploadingThumbnailId === video.id}
                   onChange={event => uploadVideoThumbnail(video, event)} />
                 <button type="button" onClick={() => { onEdit(video); setOpenMenuId(""); }}>✎ Edit video</button>
-                <button type="button" onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>
                 <button type="button" className="danger" disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)} onClick={() => deleteVideo(video)}>
                   {deletingId === video.id ? "Menghapus..." : "⌫ Hapus video"}
                 </button>
@@ -1378,8 +1379,6 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           <span className="video-result-category">{displayCategory(video.category)}</span>
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
-          {video.videoUrl && <button className="video-result-download" type="button"
-            onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
           {video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
           {isLandscapeResults && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
