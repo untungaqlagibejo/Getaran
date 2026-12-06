@@ -772,6 +772,34 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project, words_ov
                 item["text"] = prefix + replacement + suffix
         print(f"[KARAOKE] Applied {len(corrections)} manual spelling correction(s).", flush=True)
 
+    # Whisper can return a phrase containing multiple display words in one
+    # timed segment. The subtitle layout splits that phrase into individual
+    # words, so expand its timing interval proportionally before calculating
+    # frame offsets. This keeps display-word indices aligned with timed words.
+    expanded_words = []
+    for item in words or []:
+        parts = str(item.get("text") or "").split()
+        if not parts:
+            continue
+        if len(parts) == 1:
+            expanded_words.append(item)
+            continue
+        try:
+            segment_start = float(item.get("start", 0))
+            segment_end = float(item.get("end", segment_start))
+        except (TypeError, ValueError):
+            expanded_words.extend({**item, "text": part} for part in parts)
+            continue
+        segment_span = max(0.0, segment_end - segment_start)
+        for part_index, part in enumerate(parts):
+            expanded_words.append({
+                **item,
+                "text": part,
+                "start": segment_start + segment_span * part_index / len(parts),
+                "end": segment_start + segment_span * (part_index + 1) / len(parts),
+            })
+    words = expanded_words
+
     if not words:
         # Instrumental tracks still produce a valid MP4; show only the channel logo.
         image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
