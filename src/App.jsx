@@ -396,6 +396,7 @@ function ThumbnailLibrary({ userId }) {
 function VideoStudio({ userId, initialProject }) {
   const [title, setTitle] = useState("");
   const [quote, setQuote] = useState("");
+  const [referenceLyrics, setReferenceLyrics] = useState("");
   const [subtitleCorrections, setSubtitleCorrections] = useState("");
   const [typingSpeed, setTypingSpeed] = useState(55);
   const [textSize, setTextSize] = useState(72);
@@ -465,6 +466,7 @@ function VideoStudio({ userId, initialProject }) {
     setEditingId(project.id);
     setTitle(project.title || "");
     setQuote(project.quote_text || "");
+    setReferenceLyrics("");
     const savedCorrections = project.project_settings?.subtitle_corrections || {};
     setSubtitleCorrections(Object.entries(savedCorrections).map(([wrong, right]) => `${wrong}=${right}`).join("\n"));
     setTypingSpeed(Number(project.typing_speed_ms || 55));
@@ -480,7 +482,7 @@ function VideoStudio({ userId, initialProject }) {
   }
 
   function resetEditor() {
-    setEditingId(""); setTitle(""); setQuote(""); setSubtitleCorrections(""); setTypingSpeed(55); setTextSize(72); setTextColor("cyan"); setTextPosition("center"); setRatio("9:16");
+    setEditingId(""); setTitle(""); setQuote(""); setReferenceLyrics(""); setSubtitleCorrections(""); setTypingSpeed(55); setTextSize(72); setTextColor("cyan"); setTextPosition("center"); setRatio("9:16");
     setMusicId(""); setBackgroundId(""); setThumbnailId("");
     setError(""); setMessage("Form siap untuk proyek baru.");
   }
@@ -555,7 +557,13 @@ function VideoStudio({ userId, initialProject }) {
         user_id: userId, title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
         typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
         music_asset_id: musicId, background_asset_id: backgroundId, thumbnail_asset_id: thumbnailId || null,
-        project_settings: { editor_version: 1, canvas_ratio: ratio, subtitle_corrections: parseSubtitleCorrections(subtitleCorrections) }, status: "queued"
+        project_settings: {
+          editor_version: 1,
+          canvas_ratio: ratio,
+          subtitle_corrections: parseSubtitleCorrections(subtitleCorrections),
+          ...(referenceLyrics.trim() ? { subtitle_reference_lyrics: referenceLyrics.trim() } : {})
+        },
+        status: "queued"
       };
       const { data: project, error: projectError } = await supabase.from("gv_video_projects")
         .insert(values)
@@ -592,11 +600,19 @@ function VideoStudio({ userId, initialProject }) {
     setError(""); setMessage(""); setRenderedUrl(""); setRenderProgress(0);
     setSaving(true);
     try {
+      const nextProjectSettings = {
+        ...(projects.find(project => project.id === editingId)?.project_settings || {}),
+        editor_version: 1,
+        canvas_ratio: ratio,
+        subtitle_corrections: parseSubtitleCorrections(subtitleCorrections)
+      };
+      if (referenceLyrics.trim()) nextProjectSettings.subtitle_reference_lyrics = referenceLyrics.trim();
+      else delete nextProjectSettings.subtitle_reference_lyrics;
       const { error: projectError } = await supabase.from("gv_video_projects").update({
         title: title.trim(), quote_text: quote.trim(), category, aspect_ratio: ratio,
         typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition,
         music_asset_id: musicId, background_asset_id: backgroundId, thumbnail_asset_id: thumbnailId || null,
-        project_settings: { ...(projects.find(project => project.id === editingId)?.project_settings || {}), editor_version: 1, canvas_ratio: ratio, subtitle_corrections: parseSubtitleCorrections(subtitleCorrections) },
+        project_settings: nextProjectSettings,
         status: "queued", output_path: null, render_error: null, updated_at: new Date().toISOString()
       }).eq("id", editingId).eq("user_id", userId);
       if (projectError) throw projectError;
@@ -656,6 +672,7 @@ function VideoStudio({ userId, initialProject }) {
         setRendering(false);
         setRenderProgress(100);
         setMessage("Selesai! Video MP4 sudah jadi dan tersimpan.");
+        setReferenceLyrics("");
         await loadStudio();
       }
     };
@@ -673,6 +690,10 @@ function VideoStudio({ userId, initialProject }) {
         <div className="studio-category-hint">Playlist ditentukan otomatis: <strong>{category}</strong></div>
         <label className="studio-label">Nama proyek<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Contoh: Semangat menjalani hari" maxLength={120} required /></label>
         <label className="studio-label">Teks / kata-kata<textarea value={quote} onChange={e=>setQuote(e.target.value)} placeholder="Tuliskan kata-kata yang akan ditampilkan dalam video..." rows={5} maxLength={3000} /></label>
+        <label className="studio-label">Lirik Lagu (opsional)
+          <textarea value={referenceLyrics} onChange={e=>setReferenceLyrics(e.target.value)} placeholder="Tempelkan lirik lagu di sini untuk membantu koreksi subtitle..." rows={7} maxLength={20000} />
+          <small>Lirik hanya dipakai sementara sebagai referensi koreksi dan pelengkapan subtitle. Setelah render selesai, lirik dihapus. Kata tambahan dan pengulangan penyanyi tetap mengikuti audio. Subtitle maksimal dua baris; kalimat pendek tetap satu baris.</small>
+        </label>
         <label className="studio-label">Koreksi ejaan subtitle lagu (opsional)<textarea value={subtitleCorrections} onChange={e=>setSubtitleCorrections(e.target.value)} placeholder={"Salah=Benar\ncontoh: bahagya=bahagia"} rows={4} /><small>Satu koreksi per baris dengan format kata salah=kata benar. Koreksi diterapkan pada kata hasil deteksi Whisper tanpa mengubah waktu karaoke. Gunakan hanya kata yang memang terdengar di lagu.</small></label>
         <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Pilih rasio layar</strong></div>
         <div className="ratio-options">
@@ -2046,8 +2067,9 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
         <p>Edit teks pada setiap baris. Waktu karaoke tiap kata dipertahankan, jadi jangan menghapus atau menambah baris.</p>
         <div className="subtitle-word-editor">
           {subtitleDraft.map((word, index) => <label key={index}>
-            <small>{index + 1} · {Number(word.start).toFixed(2)}s</small>
+            <small>{index + 1} · {Number(word.start).toFixed(2)}s {word.needs_review ? "· ⚠ Perlu diperiksa" : ""}</small>
             <input value={word.text} onChange={event => setSubtitleDraft(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, text: event.target.value } : item))} />
+            {word.needs_review && <button type="button" className="preview-button" onClick={() => setSubtitleDraft(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, needs_review: false } : item))}>Tandai sudah diperiksa</button>}
           </label>)}
         </div>
         {subtitleProgress && <div className="music-message success">{subtitleProgress}</div>}
