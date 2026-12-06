@@ -132,6 +132,12 @@ def align_lyrics_with_transcript(reference_lyrics, transcript_words, duration):
         next_start = float(output[run_end]["start"]) if run_end < len(output) else duration
         if next_start < previous_end:
             next_start = previous_end
+        # Do not fill a long silent/instrumental gap just because words exist
+        # in the reference lyric. Only infer missing words when nearby vocal
+        # timestamps provide reasonable evidence that the phrase was sung.
+        if next_start - previous_end > 1.25:
+            del output[run_start:run_end]
+            continue
         generated = _weighted_timing(
             [item["text"] for item in output[run_start:run_end]],
             previous_end,
