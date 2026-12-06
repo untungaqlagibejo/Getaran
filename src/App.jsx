@@ -1344,6 +1344,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
         <p>{videos.length ? "Pilih kategori lain untuk melihat video yang tersimpan." : "Video yang berhasil dibuat dari Studio Video akan otomatis muncul di halaman ini."}</p>
       </div> :
       <div className={isLandscapeResults ? "video-results-grid landscape-family-list" : "video-results-grid"}>{visibleVideos.map((video, index) => <article className={"video-result-card " + (String(video.aspect_ratio || "").includes("16:9") ? "is-landscape" : "is-portrait")} key={video.id}>
+        <div className={isLandscapeResults ? "video-result-main" : undefined}>
         <a className="video-result-cover" href={video.videoUrl || undefined} target={video.videoUrl ? "_blank" : undefined}
           rel="noreferrer" aria-label="Tonton video">
           {video.thumbnailUrl
@@ -1357,6 +1358,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
           onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
           {video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
+        </div>
         <div className="video-result-info">
           <div className="video-result-actions">
             <strong title={video.quote_text || video.title || "Video tanpa judul"}>{video.quote_text || video.title || "Video tanpa judul"}</strong>
