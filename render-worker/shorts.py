@@ -559,3 +559,92 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
             "error_message": None,
         })
         print(f"[SHORTS] Batch complete: parent={parent_id} children={len(child_ids)}", flush=True)
+
+
+def process_music_short_edit(project, job, helpers):
+    """Re-render one existing music Short with two alternating Flow backgrounds."""
+    settings = dict(project.get("project_settings") or {})
+    if settings.get("workflow_type") != "kata_bijak_short" or settings.get("short_edit_status") not in ("queued", "processing"):
+        raise RuntimeError("Jenis render edit Shorts tidak valid.")
+    settings["short_edit_status"] = "processing"
+    helpers["db_patch"]("gv_video_projects", {"id": project["id"]}, {"project_settings": settings})
+    parent_id = settings.get("parent_project_id")
+    source_path_value = settings.get("source_video_path")
+    start = float(settings.get("source_start_seconds") or 0)
+    duration = float(project.get("output_duration_seconds") or 0)
+    ids = settings.get("edit_background_asset_ids") or []
+    if not parent_id or not source_path_value or duration <= 0 or len(ids) != 2:
+        raise RuntimeError("Data sumber atau dua video latar edit Shorts belum lengkap.")
+    user_id = job["user_id"]
+    rows = helpers["db_rows"](
+        "gv_media_assets", id="in.(" + ",".join(ids) + ")",
+        user_id=f"eq.{user_id}", asset_type="eq.background", select="*"
+    )
+    assets = {row["id"]: row for row in rows}
+    if any(asset_id not in assets for asset_id in ids):
+        raise RuntimeError("Salah satu video latar Flow tidak ditemukan.")
+    parent_rows = helpers["db_rows"](
+        "gv_video_projects", id=f"eq.{parent_id}", user_id=f"eq.{user_id}", select="id,output_path,output_bucket"
+    )
+    if not parent_rows or not parent_rows[0].get("output_path"):
+        raise RuntimeError("Video induk sumber tidak ditemukan.")
+    parent = parent_rows[0]
+    with tempfile.TemporaryDirectory(prefix=f"getaran-short-edit-{project['id'][:8]}-") as temp:
+        folder = Path(temp)
+        source = folder / "master.mp4"
+        audio = folder / "short-audio.wav"
+        bg_a, bg_b = folder / "flow-a.mp4", folder / "flow-b.mp4"
+        playlist = folder / "backgrounds.txt"
+        output = folder / "edited-short.mp4"
+        helpers["storage_download"](parent.get("output_bucket") or "gv-rendered-videos", parent["output_path"], source)
+        for asset_id, destination in zip(ids, (bg_a, bg_b)):
+            helpers["storage_download"]("gv-backgrounds", assets[asset_id]["storage_path"], destination)
+            clip_len = helpers["probe_duration"](destination)
+            if abs(clip_len - 8.0) > 0.75:
+                raise RuntimeError("Masing-masing video Flow harus berdurasi 8 detik.")
+        with open(playlist, "w", encoding="utf-8") as listing:
+            listing.write(f"file '{bg_a.as_posix()}'\n")
+            listing.write(f"file '{bg_b.as_posix()}'\n")
+        loop_background = folder / "flow-pair.mp4"
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "concat", "-safe", "0", "-i", str(playlist),
+            "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+            str(loop_background)
+        ], check=True, capture_output=True, text=True, timeout=600)
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-ss", f"{start:.3f}", "-i", str(source), "-t", f"{duration:.3f}",
+            "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(audio)
+        ], check=True, capture_output=True, text=True, timeout=300)
+        words = helpers["transcribe_music_words"](audio, duration)
+        karaoke = helpers["make_karaoke_sequence"](
+            duration, folder, audio, project.get("quote_text") or "",
+            {"project_settings": {"workflow_type": "kata_bijak_short"}},
+            words_override=words,
+        )
+        _render_short(
+            loop_background, audio, output, duration,
+            float(settings.get("background_crop_center", 0.5)), karaoke,
+        )
+        new_path = f"{user_id}/shorts/{parent_id}/edited-{project['id']}-{job['job_id']}.mp4"
+        helpers["storage_upload"]("gv-rendered-videos", new_path, output)
+        helpers["db_patch"]("gv_video_projects", {"id": project["id"]}, {
+            "output_bucket": "gv-rendered-videos",
+            "output_path": new_path,
+            "project_settings": {
+                **settings,
+                "workflow_type": "kata_bijak_short",
+                "edit_background_asset_ids": ids,
+                "short_edit_status": "completed",
+                "short_edit_error": None,
+                "subtitle_generated_from_audio": True,
+            },
+            "status": "completed",
+            "render_error": None,
+        })
+        helpers["db_patch"]("gv_render_jobs", {"id": job["job_id"]}, {
+            "status": "completed", "progress": 100,
+            "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "error_message": None,
+        })

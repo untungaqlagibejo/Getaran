@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import requests
 from PIL import Image, ImageDraw, ImageFont
-from shorts import process_kata_bijak_shorts_batch
+from shorts import process_kata_bijak_shorts_batch, process_music_short_edit
 from lyrics import align_lyrics_with_transcript
 # Shorts batches reuse the completed Kata Bijak master and never re-run narration.
 
@@ -1097,6 +1097,15 @@ def process_job(job):
     project = project_rows[0]
     WIDTH, HEIGHT = (1080, 1920) if project.get("aspect_ratio", "9:16") == "9:16" else (1920, 1080)
     settings = project.get("project_settings") or {}
+    if settings.get("short_edit_status") in ("queued", "processing"):
+        WIDTH, HEIGHT = 1080, 1920
+        process_music_short_edit(project, job, {
+            "db_rows": db_rows, "db_patch": db_patch, "storage_download": storage_download,
+            "storage_upload": storage_upload, "probe_duration": probe_duration,
+            "transcribe_music_words": transcribe_music_words,
+            "make_karaoke_sequence": make_karaoke_sequence,
+        })
+        return
     if settings.get("shorts_batch_status") in ("queued", "processing"):
         WIDTH, HEIGHT = 1080, 1920
         process_kata_bijak_shorts_batch(project, job, {
@@ -1222,7 +1231,10 @@ def fail_job(job, error):
         if "subtitle_reference_lyrics" in project_settings:
             project_settings.pop("subtitle_reference_lyrics", None)
             db_patch("gv_video_projects", {"id": job["project_id"]}, {"project_settings": project_settings})
-        if project_settings.get("shorts_batch_status") in ("queued", "processing"):
+        if project_settings.get("short_edit_status") in ("queued", "processing"):
+            project_settings.update({"short_edit_status": "failed", "short_edit_error": message})
+            db_patch("gv_video_projects", {"id": job["project_id"]}, {"project_settings": project_settings})
+        elif project_settings.get("shorts_batch_status") in ("queued", "processing"):
             project_settings.update({
                 "shorts_batch_status": "failed",
                 "shorts_batch_error": message,
