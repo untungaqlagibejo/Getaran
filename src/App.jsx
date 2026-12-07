@@ -200,13 +200,15 @@ function PublicationManager({ userId }) {
           <option value="">Pilih video dari hasil produksi...</option>
           {projects.map(project=><option key={project.id} value={project.id}>{project.title} · {project.aspect_ratio}</option>)}
         </select>
-        {currentProject && <div className="publication-selected"><strong>{currentProject.title}</strong><span>{currentProject.aspect_ratio} · {currentProject.status}</span><small>{currentProject.thumbnailUrl ? "Thumbnail video" : "Thumbnail belum dipilih pada proyek"}</small></div>
-        <div className="publication-thumbnail-preview">
-          <div className="publication-thumbnail-heading">Thumbnail</div>
-          {currentProject.thumbnailUrl
-            ? <img src={currentProject.thumbnailUrl} alt={"Thumbnail " + currentProject.title} style={{ aspectRatio: String(currentProject.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9" }} />
-            : <div className="publication-thumbnail-empty" style={{ aspectRatio: String(currentProject.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9" }}>Belum ada thumbnail untuk video ini.</div>}
-        </div>}
+        {currentProject && <>
+          <div className="publication-selected"><strong>{currentProject.title}</strong><span>{currentProject.aspect_ratio} · {currentProject.status}</span><small>{currentProject.thumbnailUrl ? "Thumbnail video" : "Thumbnail belum dipilih pada proyek"}</small></div>
+          <div className="publication-thumbnail-preview">
+            <div className="publication-thumbnail-heading">Thumbnail</div>
+            {currentProject.thumbnailUrl
+              ? <img src={currentProject.thumbnailUrl} alt={"Thumbnail " + currentProject.title} style={{ aspectRatio: String(currentProject.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9" }} />
+              : <div className="publication-thumbnail-empty" style={{ aspectRatio: String(currentProject.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9" }}>Belum ada thumbnail untuk video ini.</div>}
+          </div>
+        </>}
         <label htmlFor="publication-title">Judul YouTube</label>
         <input id="publication-title" value={title} maxLength={100} onChange={event=>setTitle(event.target.value)} placeholder={metadataGenerating ? "AI sedang membuat judul YouTube..." : "Judul YouTube otomatis muncul setelah video dipilih."} />
         <div className="publication-count">{title.length}/100 karakter</div>
