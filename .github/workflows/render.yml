@@ -2,10 +2,6 @@ name: GETARAN VIRTUAL Render
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "render-worker/**"
-      - ".github/workflows/render.yml"
 
 permissions:
   contents: read
