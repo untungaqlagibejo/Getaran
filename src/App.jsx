@@ -52,7 +52,7 @@ const navigation = [
 ];
 
 
-function PublicationManager({ userId }) {
+function PublicationManager({ userId, initialProjectId = "" }) {
   const [projects, setProjects] = useState([]);
   const [publications, setPublications] = useState([]);
   const [selectedProject, setSelectedProject] = useState("");
@@ -125,6 +125,11 @@ function PublicationManager({ userId }) {
   }, [userId]);
 
   const currentProject = projects.find(item => item.id === selectedProject);
+  useEffect(() => {
+    if (initialProjectId && projects.some(project => project.id === initialProjectId) && selectedProject !== initialProjectId) {
+      chooseProject(initialProjectId);
+    }
+  }, [initialProjectId, projects]);
   async function chooseProject(id) {
     const requestId = ++metadataRequestRef.current;
     setSelectedProject(id);
@@ -1033,7 +1038,7 @@ function VideoStudio({ userId, initialProject }) {
 
 
 
-function VideoResults({ userId, onEdit, resultType = "studio" }) {
+function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const isLandscapeResults = resultType === "landscape";
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1687,6 +1692,7 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
                     accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                     disabled={uploadingThumbnailId === short.id}
                     onChange={event => uploadVideoThumbnail(short, event)} />
+                  <button type="button" onClick={() => onPublish?.(short)}>↗ Kirim ke YouTube</button>
                   <button type="button" onClick={() => openShortEdit(short)}>✎ Edit</button>{short.videoUrl && <button type="button" onClick={() => downloadMp4Direct(short.videoUrl, short.output_path?.split("/").pop() || "getaran-short.mp4").catch(error => window.alert(error.message))}>↓ Unduh</button>}
                   <button type="button" className="danger" disabled={deletingId === short.id} onClick={() => deleteShort(video, short)}>{deletingId === short.id ? "Menghapus..." : "Hapus Short"}</button>
                 </div>
@@ -1753,6 +1759,7 @@ function App() {
   const [signingOut, setSigningOut] = useState(false);
   const [activePage, setActivePage] = useState("Ringkasan");
   const [projectToEdit, setProjectToEdit] = useState(null);
+  const [projectToPublish, setProjectToPublish] = useState("");
   useEffect(() => {
     if (!supabase) { setDatabaseStatus("missing-config"); setAuthReady(true); return; }
     let active = true;
@@ -1789,7 +1796,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Publikasi" ? <PublicationManager userId={user.id}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape"/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
