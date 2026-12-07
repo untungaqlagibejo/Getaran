@@ -64,6 +64,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
   const [publications, setPublications] = useState([]);
   const [selectedProject, setSelectedProject] = useState("");
   const [publicationType, setPublicationType] = useState("video");
+  const [selectedShortParent, setSelectedShortParent] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState("");
@@ -133,13 +134,22 @@ function PublicationManager({ userId, initialProjectId = "" }) {
   }, [userId]);
 
   const currentProject = projects.find(item => item.id === selectedProject);
-  const selectableProjects = projects.filter(project => publicationType === "short"
-    ? project.project_settings?.workflow_type === "kata_bijak_short"
-    : project.project_settings?.workflow_type !== "kata_bijak_short");
+  const selectableProjects = projects.filter(project => project.project_settings?.workflow_type !== "kata_bijak_short"
+    && String(project.aspect_ratio || "").includes("16:9"));
+  const selectableShorts = projects.filter(project => {
+    const settings = project.project_settings || {};
+    const parent = projects.find(item => item.id === selectedShortParent);
+    return settings.workflow_type === "kata_bijak_short"
+      && settings.parent_project_id === selectedShortParent
+      && (!parent?.project_settings?.shorts_batch_id || settings.shorts_batch_id === parent.project_settings.shorts_batch_id);
+  }).sort((a, b) => Number(a.project_settings?.short_index || 0) - Number(b.project_settings?.short_index || 0));
   useEffect(() => {
     if (initialProjectId && projects.some(project => project.id === initialProjectId) && selectedProject !== initialProjectId) {
       const initialProject = projects.find(project => project.id === initialProjectId);
-      setPublicationType(initialProject?.project_settings?.workflow_type === "kata_bijak_short" ? "short" : "video");
+      if (initialProject?.project_settings?.workflow_type === "kata_bijak_short") {
+        setPublicationType("short");
+        setSelectedShortParent(initialProject.project_settings.parent_project_id || "");
+      } else setPublicationType("video");
       chooseProject(initialProjectId);
     }
   }, [initialProjectId, projects]);
@@ -174,7 +184,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
   function resetForm() {
     metadataRequestRef.current += 1;
     setMetadataGenerating(false); setMetadataMessage("");
-    setEditingId(""); setSelectedProject(""); setPublicationType("video"); setTitle(""); setDescription("");
+    setEditingId(""); setSelectedProject(""); setPublicationType("video"); setSelectedShortParent(""); setTitle(""); setDescription("");
     setTags(""); setPlaylist(""); setScheduleDate("");
     setScheduleTime("19:00"); setYoutubeVideoId("");
   }
@@ -183,6 +193,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     setMetadataGenerating(false); setMetadataMessage("");
     const publicationProject = projects.find(project => project.id === item.project_id);
     setPublicationType(publicationProject?.project_settings?.workflow_type === "kata_bijak_short" ? "short" : "video");
+    setSelectedShortParent(publicationProject?.project_settings?.parent_project_id || "");
     setEditingId(item.id); setSelectedProject(item.project_id); setTitle(item.youtube_title || "");
     setDescription(item.description || ""); setTags((item.tags || []).join(", "));
     setPlaylist(item.playlist_name || "");
@@ -295,16 +306,34 @@ function PublicationManager({ userId, initialProjectId = "" }) {
         {!editingId && <div className="publication-type-picker">
           <div className="publication-section-title"><span>00 / PILIH KONTEN</span><h2>Pilih Video atau Short</h2></div>
           <div className="publication-form-actions">
-            <button type="button" className={publicationType === "video" ? "publication-primary" : "publication-secondary"} onClick={() => { setPublicationType("video"); setSelectedProject(""); setTitle(""); setDescription(""); setTags(""); setMetadataMessage(""); }}>Pilih video</button>
-            <button type="button" className={publicationType === "short" ? "publication-primary" : "publication-secondary"} onClick={() => { setPublicationType("short"); setSelectedProject(""); setTitle(""); setDescription(""); setTags(""); setMetadataMessage(""); }}>Pilih Short</button>
+            <button type="button" className={publicationType === "video" ? "publication-primary" : "publication-secondary"} onClick={() => { setPublicationType("video"); setSelectedProject(""); setSelectedShortParent(""); setTitle(""); setDescription(""); setTags(""); setMetadataMessage(""); }}>Pilih video</button>
+            <button type="button" className={publicationType === "short" ? "publication-primary" : "publication-secondary"} onClick={() => { setPublicationType("short"); setSelectedProject(""); setSelectedShortParent(""); setTitle(""); setDescription(""); setTags(""); setMetadataMessage(""); }}>Pilih Short</button>
           </div>
         </div>}
         <div className="publication-section-title"><span>01 / DETAIL VIDEO</span><h2>{editingId ? "Edit publikasi" : "Buat publikasi baru"}</h2></div>
-        <label>{publicationType === "short" ? "Short siap publikasi" : "Video siap publikasi"}</label>
-        <select value={selectedProject} onChange={event=>chooseProject(event.target.value)}>
-          <option value="">{publicationType === "short" ? "Pilih Short dari hasil produksi..." : "Pilih video dari hasil produksi..."}</option>
-          {selectableProjects.map(project=><option key={project.id} value={project.id}>{project.title} · {project.aspect_ratio}</option>)}
-        </select>
+        {publicationType === "video" ? <>
+          <label>Video 16:9 siap publikasi</label>
+          <select value={selectedProject} onChange={event=>chooseProject(event.target.value)}>
+            <option value="">Pilih video 16:9 dari hasil produksi...</option>
+            {selectableProjects.map(project=><option key={project.id} value={project.id}>{project.title}</option>)}
+          </select>
+        </> : <>
+          <label>1. Pilih video induk 16:9</label>
+          <select value={selectedShortParent} onChange={event=>{ setSelectedShortParent(event.target.value); setSelectedProject(""); setTitle(""); setDescription(""); setTags(""); setMetadataMessage(""); }}>
+            <option value="">Pilih video 16:9 untuk melihat Shorts...</option>
+            {selectableProjects.map(project=><option key={project.id} value={project.id}>{project.title}</option>)}
+          </select>
+          {selectedShortParent && <div className="publication-short-choices">
+            <label>2. Pilih Short yang akan di-upload ke YouTube</label>
+            {selectableShorts.length ? <div className="publication-short-choice-list">
+              {selectableShorts.map(short=><button key={short.id} type="button" className={selectedProject === short.id ? "publication-short-choice selected" : "publication-short-choice"} onClick={()=>chooseProject(short.id)}>
+                {short.thumbnailUrl ? <img src={short.thumbnailUrl} alt={"Thumbnail " + short.title} /> : <span className="publication-short-choice-placeholder">▶</span>}
+                <span><strong>Short {short.project_settings?.short_index || ""}</strong><small>{short.title || short.quote_text || "Short siap publikasi"}</small></span>
+                {selectedProject === short.id && <strong>✓</strong>}
+              </button>)}
+            </div> : <div className="publication-empty">Belum ada Short siap publikasi untuk video ini.</div>}
+          </div>}
+        </>}
         {currentProject && <>
           <div className="publication-selected"><strong>{currentProject.title}</strong><span>{currentProject.aspect_ratio} · {currentProject.status}</span><small>{currentProject.thumbnailUrl ? "Thumbnail video" : "Thumbnail belum dipilih pada proyek"}</small></div>
           <div className="publication-thumbnail-preview">
