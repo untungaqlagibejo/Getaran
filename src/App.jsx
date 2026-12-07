@@ -1295,8 +1295,10 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
       if (signedError) throw signedError;
       setVideos(current => current.map(item => item.id === video.id
         ? { ...item, thumbnail_asset_id: asset.id, thumbnailUrl: signed.signedUrl }
-        : item));
-      setThumbnailMessage("Thumbnail berhasil dipasang pada video.");
+        : { ...item, shorts: (item.shorts || []).map(short => short.id === video.id
+          ? { ...short, thumbnail_asset_id: asset.id, thumbnailUrl: signed.signedUrl }
+          : short) }));
+      setThumbnailMessage("Thumbnail berhasil dipasang pada " + (video.project_settings?.workflow_type === "kata_bijak_short" || video.project_settings?.short_index ? "Short." : "video."));
       setOpenMenuId("");
     } catch (uploadError) {
       setError("Gagal mengunggah thumbnail: " + (uploadError?.message || "Silakan coba lagi."));
@@ -1677,6 +1679,14 @@ function VideoResults({ userId, onEdit, resultType = "studio" }) {
                 <p>{short.quote_text}</p>
                 <small>{formatDuration(short.output_duration_seconds)} · {Number(short.project_settings?.source_start_seconds || 0).toFixed(1)}–{Number(short.project_settings?.source_end_seconds || 0).toFixed(1)} detik pada video induk</small>
                 <div className="shorts-child-actions">
+                  <label className="video-result-management-item" htmlFor={"short-thumbnail-upload-" + short.id}
+                    style={{ cursor: uploadingThumbnailId === short.id ? "wait" : "pointer", opacity: uploadingThumbnailId === short.id ? 0.65 : 1 }}>
+                    {uploadingThumbnailId === short.id ? "Mengunggah..." : "＋ Add Thumbnail"}
+                  </label>
+                  <input id={"short-thumbnail-upload-" + short.id} className="video-result-file-input" type="file"
+                    accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                    disabled={uploadingThumbnailId === short.id}
+                    onChange={event => uploadVideoThumbnail(short, event)} />
                   <button type="button" onClick={() => openShortEdit(short)}>✎ Edit</button>{short.videoUrl && <button type="button" onClick={() => downloadMp4Direct(short.videoUrl, short.output_path?.split("/").pop() || "getaran-short.mp4").catch(error => window.alert(error.message))}>↓ Unduh</button>}
                   <button type="button" className="danger" disabled={deletingId === short.id} onClick={() => deleteShort(video, short)}>{deletingId === short.id ? "Menghapus..." : "Hapus Short"}</button>
                 </div>
