@@ -63,6 +63,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
   const [projects, setProjects] = useState([]);
   const [publications, setPublications] = useState([]);
   const [selectedProject, setSelectedProject] = useState("");
+  const [publicationType, setPublicationType] = useState("video");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState("");
@@ -86,7 +87,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     setLoading(true); setError("");
     const [projectResult, publicationResult] = await Promise.all([
       supabase.from("gv_video_projects")
-        .select("id,title,aspect_ratio,status,output_path,thumbnail_asset_id,video_asset_id,category,created_at")
+        .select("id,title,aspect_ratio,status,output_path,thumbnail_asset_id,video_asset_id,category,project_settings,created_at")
         .eq("user_id", userId).in("status", ["ready","completed","published"])
         .order("created_at", { ascending: false }),
       supabase.from("gv_video_publications")
@@ -132,8 +133,13 @@ function PublicationManager({ userId, initialProjectId = "" }) {
   }, [userId]);
 
   const currentProject = projects.find(item => item.id === selectedProject);
+  const selectableProjects = projects.filter(project => publicationType === "short"
+    ? project.project_settings?.workflow_type === "kata_bijak_short"
+    : project.project_settings?.workflow_type !== "kata_bijak_short");
   useEffect(() => {
     if (initialProjectId && projects.some(project => project.id === initialProjectId) && selectedProject !== initialProjectId) {
+      const initialProject = projects.find(project => project.id === initialProjectId);
+      setPublicationType(initialProject?.project_settings?.workflow_type === "kata_bijak_short" ? "short" : "video");
       chooseProject(initialProjectId);
     }
   }, [initialProjectId, projects]);
@@ -168,13 +174,15 @@ function PublicationManager({ userId, initialProjectId = "" }) {
   function resetForm() {
     metadataRequestRef.current += 1;
     setMetadataGenerating(false); setMetadataMessage("");
-    setEditingId(""); setSelectedProject(""); setTitle(""); setDescription("");
+    setEditingId(""); setSelectedProject(""); setPublicationType("video"); setTitle(""); setDescription("");
     setTags(""); setPlaylist(""); setScheduleDate("");
     setScheduleTime("19:00"); setYoutubeVideoId("");
   }
   function editPublication(item) {
     metadataRequestRef.current += 1;
     setMetadataGenerating(false); setMetadataMessage("");
+    const publicationProject = projects.find(project => project.id === item.project_id);
+    setPublicationType(publicationProject?.project_settings?.workflow_type === "kata_bijak_short" ? "short" : "video");
     setEditingId(item.id); setSelectedProject(item.project_id); setTitle(item.youtube_title || "");
     setDescription(item.description || ""); setTags((item.tags || []).join(", "));
     setPlaylist(item.playlist_name || "");
@@ -284,11 +292,18 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     <div className="publication-notice"><strong>{youtubeConnection.connected ? "YouTube terhubung" : "Hubungkan YouTube"}</strong><span>{youtubeConnection.connected ? "Channel aktif: " + youtubeConnection.channel_title + ". Tombol Publikasikan akan mengunggah video sebagai publik." : "Hubungkan akun Google pemilik channel GETARAN VIRTUAL untuk mengaktifkan publikasi langsung."}</span><div className="publication-youtube-connect"><span className={youtubeConnection.connected ? "youtube-connected" : "youtube-disconnected"}>{youtubeConnection.connected ? "TERHUBUNG" : "BELUM TERHUBUNG"}</span>{youtubeConnection.connected ? <button type="button" className="publication-secondary" disabled={youtubeBusy} onClick={disconnectYoutube}>{youtubeBusy ? "Memproses..." : "Putuskan koneksi"}</button> : <button type="button" className="publication-primary" disabled={youtubeBusy} onClick={connectYoutube}>{youtubeBusy ? "Menghubungkan..." : "Hubungkan akun Google / YouTube"}</button>}</div></div>
     <div className="publication-layout">
       <div className="publication-editor">
+        {!editingId && <div className="publication-type-picker">
+          <div className="publication-section-title"><span>00 / PILIH KONTEN</span><h2>Pilih Video atau Short</h2></div>
+          <div className="publication-form-actions">
+            <button type="button" className={publicationType === "video" ? "publication-primary" : "publication-secondary"} onClick={() => { setPublicationType("video"); setSelectedProject(""); setTitle(""); setDescription(""); setTags(""); setMetadataMessage(""); }}>Pilih video</button>
+            <button type="button" className={publicationType === "short" ? "publication-primary" : "publication-secondary"} onClick={() => { setPublicationType("short"); setSelectedProject(""); setTitle(""); setDescription(""); setTags(""); setMetadataMessage(""); }}>Pilih Short</button>
+          </div>
+        </div>}
         <div className="publication-section-title"><span>01 / DETAIL VIDEO</span><h2>{editingId ? "Edit publikasi" : "Buat publikasi baru"}</h2></div>
-        <label>Video siap publikasi</label>
+        <label>{publicationType === "short" ? "Short siap publikasi" : "Video siap publikasi"}</label>
         <select value={selectedProject} onChange={event=>chooseProject(event.target.value)}>
-          <option value="">Pilih video dari hasil produksi...</option>
-          {projects.map(project=><option key={project.id} value={project.id}>{project.title} · {project.aspect_ratio}</option>)}
+          <option value="">{publicationType === "short" ? "Pilih Short dari hasil produksi..." : "Pilih video dari hasil produksi..."}</option>
+          {selectableProjects.map(project=><option key={project.id} value={project.id}>{project.title} · {project.aspect_ratio}</option>)}
         </select>
         {currentProject && <>
           <div className="publication-selected"><strong>{currentProject.title}</strong><span>{currentProject.aspect_ratio} · {currentProject.status}</span><small>{currentProject.thumbnailUrl ? "Thumbnail video" : "Thumbnail belum dipilih pada proyek"}</small></div>
