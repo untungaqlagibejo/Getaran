@@ -969,6 +969,9 @@ function VideoStudio({ userId, initialProject }) {
         canvas_ratio: ratio,
         subtitle_corrections: parseSubtitleCorrections(subtitleCorrections)
       };
+      if (Array.isArray(nextProjectSettings.subtitle_words) && nextProjectSettings.subtitle_words.length) {
+        nextProjectSettings.subtitle_locked = true;
+      }
       if (referenceLyrics.trim()) nextProjectSettings.subtitle_reference_lyrics = referenceLyrics.trim();
       else delete nextProjectSettings.subtitle_reference_lyrics;
       pendingProjectSettings = nextProjectSettings;
