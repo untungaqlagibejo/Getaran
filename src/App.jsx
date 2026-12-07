@@ -102,11 +102,11 @@ function PublicationManager({ userId }) {
       setMetadataGenerating(false);
       return;
     }
-    setTitle(project.title || "");
+    setTitle("");
     setDescription("");
     setTags("");
     setMetadataGenerating(true);
-    setMetadataMessage("AI sedang menyusun deskripsi dan tag dari judul, genre, serta subtitle/lirik video...");
+    setMetadataMessage("AI sedang membuat judul YouTube baru, deskripsi, dan tag dari genre serta subtitle/lirik video...");
     const { data, error: metadataError } = await supabase.functions.invoke("generate-publication-metadata", {
       body: { project_id: id }
     });
@@ -116,9 +116,10 @@ function PublicationManager({ userId }) {
       setMetadataMessage("Metadata otomatis gagal dibuat: " + (data?.error || metadataError?.message || "Kesalahan tidak diketahui") + ". Kamu tetap bisa mengisi kolom secara manual.");
       return;
     }
+    setTitle((data.title || "").slice(0, 100));
     setDescription(data.description || "");
     setTags(Array.isArray(data.tags) ? data.tags.join(", ") : "");
-    setMetadataMessage("Deskripsi dan tag berhasil dibuat otomatis. Silakan periksa atau edit sebelum menyimpan.");
+    setMetadataMessage("Judul YouTube, deskripsi, dan tag berhasil dibuat otomatis. Silakan periksa atau edit sebelum menyimpan.");
   }
   function resetForm() {
     metadataRequestRef.current += 1;
@@ -188,7 +189,7 @@ function PublicationManager({ userId }) {
         </select>
         {currentProject && <div className="publication-selected"><strong>{currentProject.title}</strong><span>{currentProject.aspect_ratio} · {currentProject.status}</span><small>{currentProject.thumbnail_asset_id ? "Thumbnail terpasang pada proyek" : "Thumbnail belum dipilih pada proyek"}</small></div>}
         <label htmlFor="publication-title">Judul YouTube</label>
-        <input id="publication-title" value={title} maxLength={100} onChange={event=>setTitle(event.target.value)} placeholder="Masukkan judul video..." />
+        <input id="publication-title" value={title} maxLength={100} onChange={event=>setTitle(event.target.value)} placeholder={metadataGenerating ? "AI sedang membuat judul YouTube..." : "Judul YouTube otomatis muncul setelah video dipilih."} />
         <div className="publication-count">{title.length}/100 karakter</div>
         <label htmlFor="publication-description">Deskripsi</label>
         <textarea id="publication-description" rows="6" value={description} onChange={event=>setDescription(event.target.value)} placeholder={metadataGenerating ? "AI sedang menyusun deskripsi..." : "Deskripsi otomatis akan muncul setelah video dipilih."} />
