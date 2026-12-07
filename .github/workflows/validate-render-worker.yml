@@ -1,4 +1,4 @@
-name: GETARAN VIRTUAL Validate Render Worker
+name: GETARAN VIRTUAL VALIDASI SAJA (TANPA RENDER)
 
 on:
   workflow_dispatch:
@@ -6,13 +6,14 @@ on:
     paths:
       - "render-worker/**"
       - ".github/workflows/validate-render-worker.yml"
+      - ".github/workflows/render.yml"
 
 permissions:
   contents: read
 
 jobs:
   validate:
-    name: Validate render worker (no rendering)
+    name: Validasi kode dan tes (tidak memproses antrean)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
