@@ -60,7 +60,6 @@ function PublicationManager({ userId }) {
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState("");
   const [playlist, setPlaylist] = useState("");
-  const [visibility, setVisibility] = useState("private");
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleTime, setScheduleTime] = useState("19:00");
   const [youtubeVideoId, setYoutubeVideoId] = useState("");
@@ -85,7 +84,21 @@ function PublicationManager({ userId }) {
         .eq("user_id", userId).order("created_at", { ascending: false })
     ]);
     if (projectResult.error) setError("Gagal memuat video siap publikasi: " + projectResult.error.message);
-    else setProjects(projectResult.data || []);
+    else {
+      const projectRows = projectResult.data || [];
+      const thumbnailIds = [...new Set(projectRows.map(project => project.thumbnail_asset_id).filter(Boolean))];
+      let thumbnailMap = {};
+      if (thumbnailIds.length) {
+        const { data: assets } = await supabase.from("gv_media_assets")
+          .select("id,storage_path").in("id", thumbnailIds).eq("user_id", userId).eq("asset_type", "thumbnail");
+        const signed = await Promise.all((assets || []).map(async asset => {
+          const { data } = await supabase.storage.from("gv-thumbnails").createSignedUrl(asset.storage_path, 60 * 60);
+          return [asset.id, data?.signedUrl || ""];
+        }));
+        thumbnailMap = Object.fromEntries(signed);
+      }
+      setProjects(projectRows.map(project => ({ ...project, thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "" })));
+    }
     if (publicationResult.error) setError("Gagal memuat daftar publikasi: " + publicationResult.error.message);
     else setPublications(publicationResult.data || []);
     setLoading(false);
@@ -125,7 +138,7 @@ function PublicationManager({ userId }) {
     metadataRequestRef.current += 1;
     setMetadataGenerating(false); setMetadataMessage("");
     setEditingId(""); setSelectedProject(""); setTitle(""); setDescription("");
-    setTags(""); setPlaylist(""); setVisibility("private"); setScheduleDate("");
+    setTags(""); setPlaylist(""); setScheduleDate("");
     setScheduleTime("19:00"); setYoutubeVideoId("");
   }
   function editPublication(item) {
@@ -133,7 +146,7 @@ function PublicationManager({ userId }) {
     setMetadataGenerating(false); setMetadataMessage("");
     setEditingId(item.id); setSelectedProject(item.project_id); setTitle(item.youtube_title || "");
     setDescription(item.description || ""); setTags((item.tags || []).join(", "));
-    setPlaylist(item.playlist_name || ""); setVisibility(item.visibility || "private");
+    setPlaylist(item.playlist_name || "");
     if (item.scheduled_at) {
       const date = new Date(item.scheduled_at);
       const local = new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString();
@@ -157,7 +170,7 @@ function PublicationManager({ userId }) {
     const payload = {
       user_id: userId, project_id: selectedProject, youtube_title: title.trim(),
       description, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean),
-      playlist_name: playlist || null, visibility, scheduled_at: scheduledAt,
+      playlist_name: playlist || null, scheduled_at: scheduledAt,
       status: asScheduled ? "scheduled" : "draft",
       youtube_video_id: youtubeVideoId.trim() || null, error_message: null
     };
@@ -177,7 +190,7 @@ function PublicationManager({ userId }) {
   const statusLabel = { draft:"Draft", scheduled:"Terjadwal", uploading:"Sedang diunggah", published:"Tayang", failed:"Gagal" };
   const projectLabel = id => projects.find(project => project.id === id)?.title || "Video tidak ditemukan";
   return <section className="content publication-content">
-    <div className="publication-heading"><div><div className="eyebrow">YOUTUBE STUDIO WORKSPACE</div><h1>Publikasi <em>YouTube.</em></h1><p>Siapkan metadata, thumbnail, visibilitas, dan rencana waktu tayang video.</p></div><span className="publication-connection">MODE PERSIAPAN</span></div>
+    <div className="publication-heading"><div><div className="eyebrow">YOUTUBE STUDIO WORKSPACE</div><h1>Publikasi <em>YouTube.</em></h1><p>Siapkan metadata, thumbnail, dan rencana waktu tayang video.</p></div><span className="publication-connection">MODE PERSIAPAN</span></div>
     <div className="publication-notice"><strong>Catatan integrasi</strong><span>Draft dan jadwal disimpan di GETARAN. Pengunggahan otomatis ke YouTube belum aktif karena koneksi OAuth dan YouTube Data API belum dihubungkan.</span></div>
     <div className="publication-layout">
       <div className="publication-editor">
@@ -187,7 +200,13 @@ function PublicationManager({ userId }) {
           <option value="">Pilih video dari hasil produksi...</option>
           {projects.map(project=><option key={project.id} value={project.id}>{project.title} · {project.aspect_ratio}</option>)}
         </select>
-        {currentProject && <div className="publication-selected"><strong>{currentProject.title}</strong><span>{currentProject.aspect_ratio} · {currentProject.status}</span><small>{currentProject.thumbnail_asset_id ? "Thumbnail terpasang pada proyek" : "Thumbnail belum dipilih pada proyek"}</small></div>}
+        {currentProject && <div className="publication-selected"><strong>{currentProject.title}</strong><span>{currentProject.aspect_ratio} · {currentProject.status}</span><small>{currentProject.thumbnailUrl ? "Thumbnail video" : "Thumbnail belum dipilih pada proyek"}</small></div>
+        <div className="publication-thumbnail-preview">
+          <div className="publication-thumbnail-heading">Thumbnail</div>
+          {currentProject.thumbnailUrl
+            ? <img src={currentProject.thumbnailUrl} alt={"Thumbnail " + currentProject.title} />
+            : <div className="publication-thumbnail-empty">Belum ada thumbnail untuk video ini.</div>}
+        </div>}
         <label htmlFor="publication-title">Judul YouTube</label>
         <input id="publication-title" value={title} maxLength={100} onChange={event=>setTitle(event.target.value)} placeholder={metadataGenerating ? "AI sedang membuat judul YouTube..." : "Judul YouTube otomatis muncul setelah video dipilih."} />
         <div className="publication-count">{title.length}/100 karakter</div>
@@ -201,11 +220,6 @@ function PublicationManager({ userId }) {
           <option value="">Tanpa playlist</option>
           <option>LAGU GALAU & PATAH HATI</option><option>LAGU CINTA & ROMANTIS</option>
           <option>MUSIK AKUSTIK & SANTAI</option><option>DANGDUT POP MODERN</option>
-          <option>Motivasi</option><option>Kehidupan</option><option>Renungan</option>
-        </select>
-        <label htmlFor="publication-visibility">Visibilitas YouTube</label>
-        <select id="publication-visibility" value={visibility} onChange={event=>setVisibility(event.target.value)}>
-          <option value="private">Privat</option><option value="unlisted">Tidak Publik</option><option value="public">Publik</option>
         </select>
         <div className="publication-section-title schedule-title"><span>02 / WAKTU TAYANG</span><h2>Jadwalkan publikasi</h2></div>
         <div className="publication-schedule-fields"><div><label htmlFor="publication-date">Tanggal</label><input id="publication-date" type="date" value={scheduleDate} min={new Date().toLocaleDateString("en-CA")} onChange={event=>setScheduleDate(event.target.value)} /></div><div><label htmlFor="publication-time">Jam</label><input id="publication-time" type="time" value={scheduleTime} onChange={event=>setScheduleTime(event.target.value)} /></div></div>
