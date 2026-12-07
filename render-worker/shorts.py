@@ -502,6 +502,7 @@ def process_kata_bijak_shorts_batch(project, job, helpers):
                 "manual_background_crop": True,
                 "background_crop_center": crop_center,
                 "subtitle_generated_from_audio": True,
+                "subtitle_locked_during_background_edit": True,
                 "source_video_path": project["output_path"],
             }
             child = {
@@ -584,11 +585,40 @@ def process_music_short_edit(project, job, helpers):
     if any(asset_id not in assets for asset_id in ids):
         raise RuntimeError("Salah satu video latar Flow tidak ditemukan.")
     parent_rows = helpers["db_rows"](
-        "gv_video_projects", id=f"eq.{parent_id}", user_id=f"eq.{user_id}", select="id,output_path,output_bucket"
+        "gv_video_projects", id=f"eq.{parent_id}", user_id=f"eq.{user_id}", select="id,output_path,output_bucket,project_settings"
     )
     if not parent_rows or not parent_rows[0].get("output_path"):
         raise RuntimeError("Video induk sumber tidak ditemukan.")
     parent = parent_rows[0]
+
+    # Keep the user's latest subtitle edits locked while only the background changes.
+    saved_words = settings.get("subtitle_words")
+    if isinstance(saved_words, list) and saved_words:
+        locked_words = [
+            {"text": str(word.get("text") or ""), "start": float(word.get("start") or 0), "end": float(word.get("end") or 0)}
+            for word in saved_words
+            if isinstance(word, dict) and str(word.get("text") or "").strip()
+        ]
+    else:
+        # Older Shorts may not have their own word timings; reuse the saved parent
+        # timings for this exact clip, never run a fresh transcription.
+        parent_settings = parent.get("project_settings") or {}
+        parent_words = parent_settings.get("subtitle_words") or []
+        clip_end = start + duration
+        locked_words = [
+            {
+                "text": str(word.get("text") or ""),
+                "start": max(0.0, float(word.get("start") or 0) - start),
+                "end": min(duration, float(word.get("end") or 0) - start),
+            }
+            for word in parent_words
+            if isinstance(word, dict)
+            and str(word.get("text") or "").strip()
+            and float(word.get("end") or 0) > start
+            and float(word.get("start") or 0) < clip_end
+        ]
+    if not locked_words:
+        raise RuntimeError("Subtitle tersimpan untuk Short ini tidak ditemukan. Edit video latar dibatalkan agar subtitle tidak berubah.")
     with tempfile.TemporaryDirectory(prefix=f"getaran-short-edit-{project['id'][:8]}-") as temp:
         folder = Path(temp)
         source = folder / "master.mp4"
@@ -617,11 +647,10 @@ def process_music_short_edit(project, job, helpers):
             "-ss", f"{start:.3f}", "-i", str(source), "-t", f"{duration:.3f}",
             "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(audio)
         ], check=True, capture_output=True, text=True, timeout=300)
-        words = helpers["transcribe_music_words"](audio, duration)
         karaoke = helpers["make_karaoke_sequence"](
             duration, folder, audio, project.get("quote_text") or "",
             {"project_settings": {"workflow_type": "kata_bijak_short"}},
-            words_override=words,
+            words_override=locked_words,
         )
         _render_short(
             loop_background, audio, output, duration,
