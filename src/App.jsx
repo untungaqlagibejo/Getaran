@@ -47,6 +47,7 @@ const navigation = [
   { label: "Ringkasan", icon: "⌂" },
   { label: "Produksi Musik", icon: "▣" },
   { label: "Video 16:9", icon: "▰" },
+  { label: "Short 9:16", icon: "▯" },
   { label: "Publikasi", icon: "↗" },
   { label: "Pengaturan", icon: "⚙" },
 ];
@@ -1043,6 +1044,7 @@ function VideoStudio({ userId, initialProject }) {
 
 function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const isLandscapeResults = resultType === "landscape";
+  const isPortraitMusicResults = resultType === "portrait-music";
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1088,6 +1090,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       const projects = allProjects.filter(project => {
         const workflow = (project.project_settings || {}).workflow_type;
         if (isLandscapeResults) return true;
+        if (isPortraitMusicResults) return workflow !== "kata_bijak" && workflow !== "kata_bijak_short"
+          && String(project.aspect_ratio || "").includes("9:16");
         return workflow !== "kata_bijak" && workflow !== "kata_bijak_short";
       });
       const thumbnailIds = [...new Set(projects.map(project => project.thumbnail_asset_id).filter(Boolean))];
@@ -1587,13 +1591,13 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       </div>
     </div>}
     <div className="music-heading">
-      <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>{isLandscapeResults ? <>Video <em>16:9.</em></> : <>Hasil <em>Video.</em></>}</h1>
-        <p>{isLandscapeResults ? "Video utama 16:9 dan tujuh Shorts anaknya, dikelompokkan per playlist." : "Semua video dari Studio Video tersimpan di sini."}</p></div>
+      <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>{isLandscapeResults ? <>Video <em>16:9.</em></> : isPortraitMusicResults ? <>Short <em>9:16.</em></> : <>Hasil <em>Video.</em></>}</h1>
+        <p>{isLandscapeResults ? "Video utama 16:9 dan tujuh Shorts anaknya, dikelompokkan per playlist." : isPortraitMusicResults ? "Hasil produksi musik dengan rasio layar 9:16 tersimpan di sini." : "Semua video dari Studio Video tersimpan di sini."}</p></div>
       <button className="upload-button" type="button" onClick={() => loadVideos(true)} disabled={refreshing}>
         {refreshing ? "Memuat..." : "↻ Muat Ulang"}
       </button>
     </div>
-    {!isLandscapeResults && <div className="video-results-category-tabs video-results-ratio-tabs" role="tablist" aria-label="Filter rasio video">
+    {!isLandscapeResults && !isPortraitMusicResults && <div className="video-results-category-tabs video-results-ratio-tabs" role="tablist" aria-label="Filter rasio video">
       {[
         { label: "Semua Rasio", value: "Semua" },
         { label: "16:9", value: "16:9" },
@@ -1793,13 +1797,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item") + (item.label==="Buat Berkas" ? " nav-subitem" : "")} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Produksi Musik" && item.label!=="Video 16:9" && item.label!=="Publikasi" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Produksi Musik" && item.label!=="Video 16:9" && item.label!=="Short 9:16" && item.label!=="Publikasi" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
