@@ -23,6 +23,12 @@ const PLAYLISTS = [
   "MUSIK AKUSTIK & SANTAI",
   "DANGDUT POP MODERN"
 ];
+const PLAYLIST_DESCRIPTIONS = {
+  "LAGU GALAU & PATAH HATI": "Kumpulan lagu tentang patah hati, kehilangan, perpisahan, rindu yang menyakitkan, dan perjalanan untuk bangkit kembali. Temani setiap rasa yang sulit diungkapkan lewat musik.",
+  "LAGU CINTA & ROMANTIS": "Kumpulan lagu tentang cinta, kasih sayang, kesetiaan, jatuh hati, dan kisah romantis. Musik untuk menemani momen bersama orang tersayang dan setiap cerita cinta.",
+  "MUSIK AKUSTIK & SANTAI": "Pilihan musik akustik dan lagu bernuansa lembut untuk bersantai, menemani waktu luang, bekerja, menikmati pagi atau senja, dan menenangkan pikiran.",
+  "DANGDUT POP MODERN": "Kumpulan lagu dangdut pop modern dengan sentuhan koplo, melodi pop yang mudah diingat, dan irama yang enerjik. Cocok untuk menemani suasana ceria dan bergoyang."
+};
 
 const categoryLabels = Object.fromEntries(PLAYLISTS.map(name => [name, name]));
 
@@ -1049,6 +1055,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [syncingPlaylists, setSyncingPlaylists] = useState(false);
+  const [playlistSyncMessage, setPlaylistSyncMessage] = useState("");
   const [activeCategory, setActiveCategory] = useState("Semua");
   const [activeRatio, setActiveRatio] = useState("Semua");
   const [openMenuId, setOpenMenuId] = useState("");
@@ -1132,6 +1140,30 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     }
     setLoading(false);
     setRefreshing(false);
+  }
+
+
+  async function syncYoutubePlaylists() {
+    const approved = window.confirm("Samakan empat playlist resmi GETARAN VIRTUAL di YouTube? Sistem akan membuat atau memperbarui nama dan deskripsi playlist, lalu mengelompokkan seluruh video channel ke playlist yang paling sesuai. Video akan dipindahkan antar empat playlist resmi. Playlist lain di luar empat playlist ini tidak dihapus.");
+    if (!approved) return;
+    setSyncingPlaylists(true);
+    setPlaylistSyncMessage("");
+    setError("");
+    try {
+      const { data, error: syncError } = await supabase.functions.invoke("youtube-upload", {
+        body: { action: "sync_playlists" }
+      });
+      if (syncError || data?.error || !data?.success) {
+        throw new Error(data?.error || syncError?.message || (data?.errors || []).slice(0, 3).join(" | ") || "Sinkronisasi belum selesai.");
+      }
+      const counts = data.category_counts || {};
+      setPlaylistSyncMessage("Playlist YouTube berhasil disamakan. " + data.videos_scanned + " video diperiksa; " + data.added + " video ditambahkan dan " + data.removed + " keanggotaan playlist lama dipindahkan. " +
+        PLAYLISTS.map(name => name + ": " + (counts[name] || 0)).join(" • "));
+    } catch (syncError) {
+      setError("Sinkronisasi playlist YouTube gagal: " + (syncError?.message || "Silakan coba lagi."));
+    } finally {
+      setSyncingPlaylists(false);
+    }
   }
 
   useEffect(() => { loadVideos(); }, [userId]);
@@ -1593,9 +1625,14 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     <div className="music-heading">
       <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>{isLandscapeResults ? <>Video <em>16:9.</em></> : isPortraitMusicResults ? <>Short <em>9:16.</em></> : <>Hasil <em>Video.</em></>}</h1>
         <p>{isLandscapeResults ? "Video utama 16:9 dan tujuh Shorts anaknya, dikelompokkan per playlist." : isPortraitMusicResults ? "Hasil produksi musik dengan rasio layar 9:16 tersimpan di sini." : "Semua video dari Studio Video tersimpan di sini."}</p></div>
-      <button className="upload-button" type="button" onClick={() => loadVideos(true)} disabled={refreshing}>
-        {refreshing ? "Memuat..." : "↻ Muat Ulang"}
-      </button>
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+        {isLandscapeResults && <button className="upload-button" type="button" onClick={syncYoutubePlaylists} disabled={syncingPlaylists}>
+          {syncingPlaylists ? "Menyamakan..." : "Samakan Playlist YouTube"}
+        </button>}
+        <button className="upload-button" type="button" onClick={() => loadVideos(true)} disabled={refreshing}>
+          {refreshing ? "Memuat..." : "↻ Muat Ulang"}
+        </button>
+      </div>
     </div>
     {!isLandscapeResults && !isPortraitMusicResults && <div className="video-results-category-tabs video-results-ratio-tabs" role="tablist" aria-label="Filter rasio video">
       {[
@@ -1621,6 +1658,11 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           onClick={() => setActiveCategory(category)}><strong>{category} ({count})</strong></button>;
       })}
     </div>
+    {activeCategory !== "Semua" && <div style={{ margin: "12px 0 18px", padding: "14px 16px", borderRadius: "12px", background: "var(--panel, rgba(127,127,127,.08))", border: "1px solid var(--border, rgba(127,127,127,.18))" }}>
+      <strong>{activeCategory}</strong>
+      <p style={{ margin: "6px 0 0", lineHeight: 1.6 }}>{PLAYLIST_DESCRIPTIONS[activeCategory] || ""}</p>
+    </div>}
+    {playlistSyncMessage && <div className="music-message success">{playlistSyncMessage}</div>}
     {error && <div className="music-message error">{error}</div>}
     {thumbnailMessage && <div className="music-message success">{thumbnailMessage}</div>}
     {shortsMessage && <div className="music-message success">{shortsMessage}</div>}
