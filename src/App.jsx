@@ -1065,6 +1065,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [thumbnailMessage, setThumbnailMessage] = useState("");
   const [shortsBusyId, setShortsBusyId] = useState("");
   const [expandedShortsId, setExpandedShortsId] = useState("");
+  const [playingShortId, setPlayingShortId] = useState("");
   const [shortsMessage, setShortsMessage] = useState("");
   const [shortsCropVideo, setShortsCropVideo] = useState(null);
   const [shortsCropUrl, setShortsCropUrl] = useState("");
@@ -1728,7 +1729,10 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
               && <small className="shorts-folder-error">{video.project_settings.shorts_batch_error}</small>}
             {(isLandscapeResults || expandedShortsId === video.id) && video.shorts?.length > 0 && <div className={isLandscapeResults ? "shorts-folder-grid landscape-shorts-row" : "shorts-folder-grid"}>
               {video.shorts.map(short => <div className="shorts-child-card" key={short.id}>
-                {short.videoUrl ? <video src={short.videoUrl} poster={short.thumbnailUrl || undefined} controls playsInline preload="metadata" /> : short.thumbnailUrl ? <img src={short.thumbnailUrl} alt={"Thumbnail Short " + (short.project_settings?.short_index || "")} style={{ width: "100%", aspectRatio: "9 / 16", objectFit: "cover", borderRadius: "8px" }} /> : <div className="shorts-child-placeholder">VIDEO SHORT {short.project_settings?.short_index || ""}</div>}
+                <div className="shorts-child-media" style={{ position: "relative", width: "100%", aspectRatio: "9 / 16", overflow: "hidden", borderRadius: "8px", background: "#111" }}>
+                  {short.videoUrl ? <video id={"short-video-" + short.id} className="shorts-child-video" src={short.videoUrl} poster={short.thumbnailUrl || undefined} playsInline preload="metadata" onEnded={() => setPlayingShortId("")} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : short.thumbnailUrl ? <img src={short.thumbnailUrl} alt={"Thumbnail Short " + (short.project_settings?.short_index || "")} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div className="shorts-child-placeholder">VIDEO SHORT {short.project_settings?.short_index || ""}</div>}
+                  {short.videoUrl && <button type="button" aria-label={playingShortId === short.id ? "Jeda Short" : "Putar Short"} onClick={() => { const player = document.getElementById("short-video-" + short.id); if (!player) return; if (playingShortId === short.id) { player.pause(); setPlayingShortId(""); } else { document.querySelectorAll(".shorts-child-video").forEach(item => item.pause()); player.play().then(() => setPlayingShortId(short.id)).catch(() => setError("Video Short tidak dapat diputar.")); } }} style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: "52px", height: "52px", border: "0", borderRadius: "50%", background: "rgba(0,0,0,.72)", color: "#fff", fontSize: "22px", cursor: "pointer", display: "grid", placeItems: "center" }}>{playingShortId === short.id ? "Ⅱ" : "▶"}</button>}
+                </div>
                 <strong>Short {short.project_settings?.short_index || ""}</strong>
                 <p>{short.quote_text}</p>
                 <small>{formatDuration(short.output_duration_seconds)} · {Number(short.project_settings?.source_start_seconds || 0).toFixed(1)}–{Number(short.project_settings?.source_end_seconds || 0).toFixed(1)} detik pada video induk</small>
