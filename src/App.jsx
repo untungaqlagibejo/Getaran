@@ -327,8 +327,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
             <label>2. Pilih Short yang akan di-upload ke YouTube</label>
             {selectableShorts.length ? <div className="publication-short-choice-list">
               {selectableShorts.map(short=><button key={short.id} type="button" className={selectedProject === short.id ? "publication-short-choice selected" : "publication-short-choice"} onClick={()=>chooseProject(short.id)}>
-                {short.thumbnailUrl ? <img src={short.thumbnailUrl} alt={"Thumbnail " + short.title} /> : <span className="publication-short-choice-placeholder">▶</span>}
-                <span><strong>Short {short.project_settings?.short_index || ""}</strong><small>{short.title || short.quote_text || "Short siap publikasi"}</small></span>
+                <span><strong>Short {short.project_settings?.short_index || ""}</strong> — {short.title || short.quote_text || "Short siap publikasi"}</span>
                 {selectedProject === short.id && <strong>✓</strong>}
               </button>)}
             </div> : <div className="publication-empty">Belum ada Short siap publikasi untuk video ini.</div>}
