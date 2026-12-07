@@ -2,12 +2,19 @@ name: GETARAN VIRTUAL Render
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_render:
+        description: "Aktifkan hanya jika memang ingin merender satu video dari antrean."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   render:
+    if: inputs.confirm_render
     name: Render one queued video
     runs-on: ubuntu-latest
     timeout-minutes: 360
