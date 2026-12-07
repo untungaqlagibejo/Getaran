@@ -71,6 +71,9 @@ function PublicationManager({ userId }) {
   const [metadataGenerating, setMetadataGenerating] = useState(false);
   const [metadataMessage, setMetadataMessage] = useState("");
   const metadataRequestRef = useRef(0);
+  const [youtubeConnection, setYoutubeConnection] = useState({ connected: false, channel_title: "" });
+  const [youtubeBusy, setYoutubeBusy] = useState(false);
+  const [uploadingId, setUploadingId] = useState("");
 
   async function loadData() {
     setLoading(true); setError("");
@@ -103,7 +106,23 @@ function PublicationManager({ userId }) {
     else setPublications(publicationResult.data || []);
     setLoading(false);
   }
-  useEffect(() => { loadData(); }, [userId]);
+  async function loadYoutubeConnection() {
+    const { data, error: connectionError } = await supabase.functions.invoke("youtube-oauth", { body: { action: "status" } });
+    if (!connectionError && data) setYoutubeConnection({ connected: Boolean(data.connected), channel_title: data.channel_title || "" });
+  }
+  useEffect(() => {
+    loadData();
+    loadYoutubeConnection();
+    const params = new URLSearchParams(window.location.search);
+    const youtubeStatus = params.get("youtube");
+    if (youtubeStatus === "connected") setMessage("Akun YouTube berhasil dihubungkan: " + (params.get("youtube_message") || "Channel terhubung") + ".");
+    if (youtubeStatus === "error") setError("Koneksi YouTube gagal: " + (params.get("youtube_message") || "Silakan coba lagi."));
+    if (youtubeStatus) {
+      params.delete("youtube"); params.delete("youtube_message");
+      const query = params.toString();
+      window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+    }
+  }, [userId]);
 
   const currentProject = projects.find(item => item.id === selectedProject);
   async function chooseProject(id) {
@@ -181,17 +200,73 @@ function PublicationManager({ userId }) {
     else { setMessage(asScheduled ? "Jadwal publikasi tersimpan. Video belum diunggah otomatis ke YouTube." : "Draft publikasi berhasil disimpan."); resetForm(); await loadData(); }
     setSaving(false);
   }
+  async function connectYoutube() {
+    setYoutubeBusy(true); setError(""); setMessage("");
+    const { data, error: connectError } = await supabase.functions.invoke("youtube-oauth", { body: { action: "start" } });
+    setYoutubeBusy(false);
+    if (connectError || !data?.authorization_url) {
+      setError("Gagal memulai koneksi Google: " + (data?.error || connectError?.message || "Konfigurasi OAuth belum lengkap."));
+      return;
+    }
+    window.location.assign(data.authorization_url);
+  }
+  async function disconnectYoutube() {
+    if (!window.confirm("Putuskan koneksi akun YouTube dari GETARAN VIRTUAL?")) return;
+    setYoutubeBusy(true);
+    const { error: disconnectError } = await supabase.functions.invoke("youtube-oauth", { body: { action: "disconnect" } });
+    setYoutubeBusy(false);
+    if (disconnectError) setError("Gagal memutus koneksi: " + disconnectError.message);
+    else { setYoutubeConnection({ connected: false, channel_title: "" }); setMessage("Koneksi YouTube berhasil diputus."); }
+  }
+  async function publishToYoutube(item) {
+    if (!youtubeConnection.connected) { setError("Hubungkan akun YouTube terlebih dahulu."); return; }
+    if (!window.confirm("Publikasikan video ini ke channel YouTube " + youtubeConnection.channel_title + " sebagai video PUBLIK?")) return;
+    setUploadingId(item.id); setError(""); setMessage("");
+    try {
+      const { data: prepared, error: prepareError } = await supabase.functions.invoke("youtube-upload", {
+        body: { action: "prepare", publication_id: item.id }
+      });
+      if (prepareError || !prepared?.upload_url) throw new Error(prepared?.error || prepareError?.message || "Gagal menyiapkan upload YouTube.");
+      const videoResponse = await fetch(prepared.video_url);
+      if (!videoResponse.ok) throw new Error("Gagal mengambil MP4 dari penyimpanan GETARAN.");
+      const videoBlob = await videoResponse.blob();
+      const uploadResponse = await fetch(prepared.upload_url, {
+        method: "PUT",
+        headers: { "Content-Type": prepared.mime_type || videoBlob.type || "video/mp4" },
+        body: videoBlob
+      });
+      const uploadResult = await uploadResponse.json().catch(() => ({}));
+      if (!uploadResponse.ok || !uploadResult.id) {
+        const detail = uploadResult?.error?.message || ("HTTP " + uploadResponse.status);
+        throw new Error("YouTube gagal menyelesaikan upload: " + detail);
+      }
+      const { data: completed, error: completeError } = await supabase.functions.invoke("youtube-upload", {
+        body: { action: "complete", publication_id: item.id, youtube_video_id: uploadResult.id }
+      });
+      if (completeError || !completed?.success) throw new Error(completed?.error || completeError?.message || "Video terunggah, tetapi status publikasi gagal diperbarui.");
+      setMessage(completed.warning || "Video berhasil dipublikasikan ke channel YouTube " + youtubeConnection.channel_title + ".");
+      await loadData();
+    } catch (uploadError) {
+      await supabase.functions.invoke("youtube-upload", {
+        body: { action: "failed", publication_id: item.id, error_message: uploadError instanceof Error ? uploadError.message : "Upload gagal." }
+      });
+      setError(uploadError instanceof Error ? uploadError.message : "Upload YouTube gagal.");
+      await loadData();
+    } finally {
+      setUploadingId("");
+    }
+  }
   async function deletePublication(item) {
     if (!window.confirm("Hapus draft/jadwal publikasi ini?")) return;
     const { error: deleteError } = await supabase.from("gv_video_publications").delete().eq("id", item.id).eq("user_id", userId);
     if (deleteError) setError("Gagal menghapus publikasi: " + deleteError.message);
     else { setMessage("Data publikasi dihapus."); if (editingId === item.id) resetForm(); await loadData(); }
   }
-  const statusLabel = { draft:"Draft", scheduled:"Terjadwal", uploading:"Sedang diunggah", published:"Tayang", failed:"Gagal" };
+  const statusLabel = { draft:"Draft", scheduled:"Terjadwal", uploading:"Sedang diunggah", published:"Terunggah", failed:"Gagal" };
   const projectLabel = id => projects.find(project => project.id === id)?.title || "Video tidak ditemukan";
   return <section className="content publication-content">
     <div className="publication-heading"><div><div className="eyebrow">YOUTUBE STUDIO WORKSPACE</div><h1>Publikasi <em>YouTube.</em></h1><p>Siapkan metadata, thumbnail, dan rencana waktu tayang video.</p></div><span className="publication-connection">MODE PERSIAPAN</span></div>
-    <div className="publication-notice"><strong>Catatan integrasi</strong><span>Draft dan jadwal disimpan di GETARAN. Pengunggahan otomatis ke YouTube belum aktif karena koneksi OAuth dan YouTube Data API belum dihubungkan.</span></div>
+    <div className="publication-notice"><strong>{youtubeConnection.connected ? "YouTube terhubung" : "Hubungkan YouTube"}</strong><span>{youtubeConnection.connected ? "Channel aktif: " + youtubeConnection.channel_title + ". Tombol Publikasikan akan mengunggah video sebagai publik." : "Hubungkan akun Google pemilik channel GETARAN VIRTUAL untuk mengaktifkan publikasi langsung."}</span><div className="publication-youtube-connect"><span className={youtubeConnection.connected ? "youtube-connected" : "youtube-disconnected"}>{youtubeConnection.connected ? "TERHUBUNG" : "BELUM TERHUBUNG"}</span>{youtubeConnection.connected ? <button type="button" className="publication-secondary" disabled={youtubeBusy} onClick={disconnectYoutube}>{youtubeBusy ? "Memproses..." : "Putuskan koneksi"}</button> : <button type="button" className="publication-primary" disabled={youtubeBusy} onClick={connectYoutube}>{youtubeBusy ? "Menghubungkan..." : "Hubungkan akun Google / YouTube"}</button>}</div></div>
     <div className="publication-layout">
       <div className="publication-editor">
         <div className="publication-section-title"><span>01 / DETAIL VIDEO</span><h2>{editingId ? "Edit publikasi" : "Buat publikasi baru"}</h2></div>
@@ -240,7 +315,7 @@ function PublicationManager({ userId }) {
             <strong>{item.youtube_title || projectLabel(item.project_id)}</strong><span>{projectLabel(item.project_id)}</span>
             {item.scheduled_at && <small>Rencana tayang: {new Date(item.scheduled_at).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"})}</small>}
             {item.youtube_video_id && <a href={"https://www.youtube.com/watch?v="+encodeURIComponent(item.youtube_video_id)} target="_blank" rel="noreferrer">Buka video YouTube ↗</a>}
-            <div className="publication-item-actions"><button type="button" onClick={()=>editPublication(item)}>Edit</button><button type="button" className="danger" onClick={()=>deletePublication(item)}>Hapus</button></div>
+            <div className="publication-item-actions">{item.status !== "published" && <button type="button" className="publication-primary" disabled={!youtubeConnection.connected || Boolean(uploadingId)} onClick={()=>publishToYoutube(item)}>{uploadingId === item.id ? "Mengunggah..." : "Publikasikan ke YouTube"}</button>}<button type="button" onClick={()=>editPublication(item)}>Edit</button><button type="button" className="danger" onClick={()=>deletePublication(item)}>Hapus</button></div>
           </article>)}</div>}
       </aside>
     </div>
