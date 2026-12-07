@@ -204,8 +204,8 @@ function PublicationManager({ userId }) {
         <div className="publication-thumbnail-preview">
           <div className="publication-thumbnail-heading">Thumbnail</div>
           {currentProject.thumbnailUrl
-            ? <img src={currentProject.thumbnailUrl} alt={"Thumbnail " + currentProject.title} />
-            : <div className="publication-thumbnail-empty">Belum ada thumbnail untuk video ini.</div>}
+            ? <img src={currentProject.thumbnailUrl} alt={"Thumbnail " + currentProject.title} style={{ aspectRatio: String(currentProject.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9" }} />
+            : <div className="publication-thumbnail-empty" style={{ aspectRatio: String(currentProject.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9" }}>Belum ada thumbnail untuk video ini.</div>}
         </div>}
         <label htmlFor="publication-title">Judul YouTube</label>
         <input id="publication-title" value={title} maxLength={100} onChange={event=>setTitle(event.target.value)} placeholder={metadataGenerating ? "AI sedang membuat judul YouTube..." : "Judul YouTube otomatis muncul setelah video dipilih."} />
