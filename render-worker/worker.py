@@ -1010,7 +1010,12 @@ def render_video(project, music_asset, background_asset, music_path, background_
             f"trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]"
         )
     else:
-        crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
+        # Main 16:9 videos need a longer blend at each repeated background seam.
+        # Keep the existing short crossfade untouched for the 9:16 Shorts pipeline.
+        if aspect_ratio == "16:9":
+            crossfade = min(1.5, clip_duration / 4)
+        else:
+            crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
         step = clip_duration - crossfade
         segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
         for _ in range(segments):
