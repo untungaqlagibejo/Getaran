@@ -1078,7 +1078,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     setError("");
     const { data, error: queryError } = await supabase.from("gv_video_projects")
       .select("id,title,quote_text,category,aspect_ratio,output_bucket,output_path,output_duration_seconds,created_at,updated_at,status,render_error,thumbnail_asset_id,music_asset_id,background_asset_id,typing_speed_ms,text_size,text_color,text_position,project_settings")
-      .eq("user_id", userId).eq("status", "completed").not("output_path", "is", null)
+      .eq("user_id", userId).or("status.eq.completed,and(project_settings->>workflow_type.eq.kata_bijak_short,status.in.(failed,rendering,completed))").not("output_path", "is", null)
       .order("updated_at", { ascending: false });
     if (queryError) {
       setError("Gagal memuat hasil video: " + queryError.message);
