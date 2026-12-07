@@ -278,7 +278,28 @@ function PublicationManager({ userId, initialProjectId = "" }) {
         body: { action: "complete", publication_id: item.id, youtube_video_id: uploadResult.id }
       });
       if (completeError || !completed?.success) throw new Error(completed?.error || completeError?.message || "Video terunggah, tetapi status publikasi gagal diperbarui.");
-      setMessage(completed.warning || "Video berhasil dipublikasikan ke channel YouTube " + youtubeConnection.channel_title + ".");
+      let thumbnailMessage = "";
+      try {
+        for (let attempt = 0; attempt < 60; attempt++) {
+          const { data: thumbnailResult, error: thumbnailError } = await supabase.functions.invoke("youtube-upload", {
+            body: { action: "set_thumbnail", publication_id: item.id, youtube_video_id: uploadResult.id }
+          });
+          if (thumbnailError) throw thumbnailError;
+          if (thumbnailResult?.status === "set" || thumbnailResult?.status === "skipped" || thumbnailResult?.status === "failed") {
+            thumbnailMessage = thumbnailResult.message || "";
+            break;
+          }
+          if (thumbnailResult?.status !== "pending") {
+            thumbnailMessage = thumbnailResult?.message || "Status thumbnail belum dapat dipastikan.";
+            break;
+          }
+          if (attempt === 59) thumbnailMessage = "Video sudah terkirim, tetapi YouTube masih memprosesnya. Thumbnail belum dipastikan terpasang; coba lagi setelah beberapa menit.";
+          await new Promise(resolve => window.setTimeout(resolve, 10000));
+        }
+      } catch (thumbnailError) {
+        thumbnailMessage = "Video berhasil terkirim, tetapi pemasangan thumbnail gagal: " + (thumbnailError?.message || "silakan coba lagi.");
+      }
+      setMessage([completed.warning, thumbnailMessage, "Video berhasil dikirim ke channel YouTube " + youtubeConnection.channel_title + "."].filter(Boolean).join(" "));
       await loadData();
     } catch (uploadError) {
       await supabase.functions.invoke("youtube-upload", {
@@ -1354,16 +1375,27 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
     setUploadingThumbnailId(video.id);
     try {
-      const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "thumbnail";
+      let uploadFile = file;
+      if (file.type === "image/webp" || /\.webp$/i.test(file.name)) {
+        const bitmap = await createImageBitmap(file);
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width; canvas.height = bitmap.height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Browser tidak dapat mengonversi thumbnail WEBP.");
+        context.drawImage(bitmap, 0, 0); bitmap.close();
+        const pngBlob = await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Konversi thumbnail ke PNG gagal.")), "image/png"));
+        uploadFile = new File([pngBlob], file.name.replace(/\.webp$/i, ".png"), { type: "image/png" });
+      }
+      const safeName = uploadFile.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "thumbnail.png";
       const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
-      const { error: storageError } = await supabase.storage.from("gv-thumbnails").upload(path, file, {
-        contentType: file.type || "image/jpeg", upsert: false
+      const { error: storageError } = await supabase.storage.from("gv-thumbnails").upload(path, uploadFile, {
+        contentType: uploadFile.type || "image/png", upsert: false
       });
       if (storageError) throw storageError;
 
       const { data: asset, error: insertError } = await supabase.from("gv_media_assets").insert({
-        user_id: userId, asset_type: "thumbnail", name: file.name, storage_path: path,
-        mime_type: file.type || null, size_bytes: file.size, metadata: { original_name: file.name }
+        user_id: userId, asset_type: "thumbnail", name: uploadFile.name, storage_path: path,
+        mime_type: uploadFile.type || null, size_bytes: uploadFile.size, metadata: { original_name: file.name }
       }).select("id").single();
       if (insertError) {
         await supabase.storage.from("gv-thumbnails").remove([path]);
@@ -1378,8 +1410,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         throw projectError;
       }
 
-      const { data: signed, error: signedError } = await supabase.storage.from("gv-thumbnails")
-        .createSignedUrl(path, 60 * 60);
+      const { data: signed, error: signedError } = await supabase.storage.from("gv-thumbnails").createSignedUrl(path, 60 * 60);
       if (signedError) throw signedError;
       setVideos(current => current.map(item => item.id === video.id
         ? { ...item, thumbnail_asset_id: asset.id, thumbnailUrl: signed.signedUrl }
@@ -1393,14 +1424,6 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     } finally {
       setUploadingThumbnailId("");
     }
-  }
-
-
-  function openShortEdit(short) {
-    setEditingShort(short);
-    setShortEditFiles([null, null]);
-    setShortEditMessage("");
-    setError("");
   }
 
   async function saveShortEdit() {
