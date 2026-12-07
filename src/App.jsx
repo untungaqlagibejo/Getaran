@@ -83,7 +83,7 @@ function PublicationManager({ userId }) {
         .eq("user_id", userId).in("status", ["ready","completed","published"])
         .order("created_at", { ascending: false }),
       supabase.from("gv_video_publications")
-        .select("id,project_id,youtube_title,description,tags,playlist_name,scheduled_at,status,youtube_video_id,error_message,visibility,created_at")
+        .select("id,project_id,youtube_title,description,tags,playlist_name,scheduled_at,status,youtube_video_id,error_message,created_at")
         .eq("user_id", userId).order("created_at", { ascending: false })
     ]);
     if (projectResult.error) setError("Gagal memuat video siap publikasi: " + projectResult.error.message);
@@ -197,7 +197,7 @@ function PublicationManager({ userId }) {
       ? await supabase.from("gv_video_publications").update(payload).eq("id", editingId).eq("user_id", userId)
       : await supabase.from("gv_video_publications").insert(payload);
     if (result.error) setError("Gagal menyimpan publikasi: " + result.error.message);
-    else { setMessage(asScheduled ? "Jadwal publikasi tersimpan. Video belum diunggah otomatis ke YouTube." : "Draft publikasi berhasil disimpan."); resetForm(); await loadData(); }
+    else { setMessage(asScheduled ? "Jadwal publikasi tersimpan. GETARAN akan mengunggahnya otomatis pada waktu yang ditentukan." : "Draft publikasi berhasil disimpan."); resetForm(); await loadData(); }
     setSaving(false);
   }
   async function connectYoutube() {
@@ -315,7 +315,7 @@ function PublicationManager({ userId }) {
             <strong>{item.youtube_title || projectLabel(item.project_id)}</strong><span>{projectLabel(item.project_id)}</span>
             {item.scheduled_at && <small>Rencana tayang: {new Date(item.scheduled_at).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"})}</small>}
             {item.youtube_video_id && <a href={"https://www.youtube.com/watch?v="+encodeURIComponent(item.youtube_video_id)} target="_blank" rel="noreferrer">Buka video YouTube ↗</a>}
-            <div className="publication-item-actions">{item.status !== "published" && <button type="button" className="publication-primary" disabled={!youtubeConnection.connected || Boolean(uploadingId)} onClick={()=>publishToYoutube(item)}>{uploadingId === item.id ? "Mengunggah..." : "Publikasikan ke YouTube"}</button>}<button type="button" onClick={()=>editPublication(item)}>Edit</button><button type="button" className="danger" onClick={()=>deletePublication(item)}>Hapus</button></div>
+            <div className="publication-item-actions">{item.status !== "published" && item.status !== "scheduled" && <button type="button" className="publication-primary" disabled={!youtubeConnection.connected || Boolean(uploadingId)} onClick={()=>publishToYoutube(item)}>{uploadingId === item.id ? "Mengunggah..." : "Publikasikan ke YouTube"}</button>}{item.status === "scheduled" && <small>Menunggu jadwal otomatis</small>}<button type="button" onClick={()=>editPublication(item)}>Edit</button><button type="button" className="danger" onClick={()=>deletePublication(item)}>Hapus</button></div>
           </article>)}</div>}
       </aside>
     </div>
