@@ -1728,7 +1728,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
               && <small className="shorts-folder-error">{video.project_settings.shorts_batch_error}</small>}
             {(isLandscapeResults || expandedShortsId === video.id) && video.shorts?.length > 0 && <div className={isLandscapeResults ? "shorts-folder-grid landscape-shorts-row" : "shorts-folder-grid"}>
               {video.shorts.map(short => <div className="shorts-child-card" key={short.id}>
-                {short.videoUrl ? <video src={short.videoUrl} controls playsInline preload="metadata" /> : <div className="shorts-child-placeholder">VIDEO SHORT {short.project_settings?.short_index || ""}</div>}
+                {short.videoUrl ? <video src={short.videoUrl} poster={short.thumbnailUrl || undefined} controls playsInline preload="metadata" /> : short.thumbnailUrl ? <img src={short.thumbnailUrl} alt={"Thumbnail Short " + (short.project_settings?.short_index || "")} style={{ width: "100%", aspectRatio: "9 / 16", objectFit: "cover", borderRadius: "8px" }} /> : <div className="shorts-child-placeholder">VIDEO SHORT {short.project_settings?.short_index || ""}</div>}
                 <strong>Short {short.project_settings?.short_index || ""}</strong>
                 <p>{short.quote_text}</p>
                 <small>{formatDuration(short.output_duration_seconds)} · {Number(short.project_settings?.source_start_seconds || 0).toFixed(1)}–{Number(short.project_settings?.source_end_seconds || 0).toFixed(1)} detik pada video induk</small>
