@@ -775,8 +775,9 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project, words_ov
     """Render word-synchronized karaoke from saved timing or fresh Whisper transcription."""
     settings = dict(project.get("project_settings") or {})
     saved_words = settings.get("subtitle_words")
+    subtitles_locked = bool(settings.get("subtitle_locked") and saved_words)
     words = words_override if words_override is not None else (saved_words if saved_words else transcribe_music_words(music_path, duration))
-    reference_lyrics = settings.get("subtitle_reference_lyrics")
+    reference_lyrics = None if subtitles_locked else settings.get("subtitle_reference_lyrics")
     if reference_lyrics:
         words = align_lyrics_with_transcript(reference_lyrics, words, duration)
         settings["subtitle_words"] = words
@@ -788,7 +789,7 @@ def make_karaoke_sequence(duration, folder, music_path, quote, project, words_ov
         db_patch("gv_video_projects", {"id": project["id"]}, {"project_settings": settings})
         project["project_settings"] = settings
         print(f"[LYRICS] Saved editable word transcript: {len(words)} words.", flush=True)
-    corrections = (project.get("project_settings") or {}).get("subtitle_corrections") or {}
+    corrections = {} if subtitles_locked else ((project.get("project_settings") or {}).get("subtitle_corrections") or {})
     if corrections:
         import re
         for item in words:
