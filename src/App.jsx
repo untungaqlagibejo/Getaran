@@ -4,12 +4,12 @@ import { supabase } from "./supabaseClient";
 
 function cleanYoutubeTitle(value) {
   return String(value || "")
-    .replace(/\\bshorts?\\b/gi, "")
-    .replace(/\\s*([|–—-])\\s*/g, " $1 ")
-    .replace(/\\s{2,}/g, " ")
-    .replace(/\\s+([|–—-])/g, "$1")
-    .replace(/([|–—-])\\s*([|–—-])/g, "$1")
-    .replace(/^\\s*[|–—-]+\\s*|\\s*[|–—-]+\\s*$/g, "")
+    .replace(/\bshorts?\b/gi, "")
+    .replace(/\s*([|–—-])\s*/g, " $1 ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([|–—-])/g, "$1")
+    .replace(/([|–—-])\s*([|–—-])/g, "$1")
+    .replace(/^\s*[|–—-]+\s*|\s*[|–—-]+\s*$/g, "")
     .trim()
     .slice(0, 100);
 }
