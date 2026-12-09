@@ -2,6 +2,18 @@ import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 
 
+function cleanYoutubeTitle(value) {
+  return String(value || "")
+    .replace(/\\bshorts?\\b/gi, "")
+    .replace(/\\s*([|–—-])\\s*/g, " $1 ")
+    .replace(/\\s{2,}/g, " ")
+    .replace(/\\s+([|–—-])/g, "$1")
+    .replace(/([|–—-])\\s*([|–—-])/g, "$1")
+    .replace(/^\\s*[|–—-]+\\s*|\\s*[|–—-]+\\s*$/g, "")
+    .trim()
+    .slice(0, 100);
+}
+
 async function downloadMp4Direct(url, filename) {
   if (!url) throw new Error("Tautan video tidak tersedia.");
   const response = await fetch(url);
@@ -180,7 +192,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       setMetadataMessage("Metadata otomatis gagal dibuat: " + (data?.error || metadataError?.message || "Kesalahan tidak diketahui") + ". Kamu tetap bisa mengisi kolom secara manual.");
       return;
     }
-    setTitle((data.title || "").slice(0, 100));
+    setTitle(cleanYoutubeTitle(data.title));
     setDescription(data.description || "");
     setTags(Array.isArray(data.tags) ? data.tags.join(", ") : "");
     setMetadataMessage("Judul YouTube, deskripsi, dan tag berhasil dibuat otomatis. Silakan periksa atau edit sebelum menyimpan.");
@@ -198,7 +210,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     setMetadataGenerating(false); setMetadataMessage("");
     setPublicationType(publicationProject?.project_settings?.workflow_type === "kata_bijak_short" ? "short" : "video");
     setSelectedShortParent(publicationProject?.project_settings?.parent_project_id || "");
-    setEditingId(item.id); setSelectedProject(item.project_id); setTitle(item.youtube_title || "");
+    setEditingId(item.id); setSelectedProject(item.project_id); setTitle(cleanYoutubeTitle(item.youtube_title));
     setDescription(item.description || ""); setTags((item.tags || []).join(", "));
     setPlaylist(item.playlist_name || "");
     if (item.scheduled_at) {
@@ -299,7 +311,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     }
     setSaving(true); setError(""); setMessage("");
     const payload = {
-      user_id: userId, project_id: selectedProject, youtube_title: title.trim(),
+      user_id: userId, project_id: selectedProject, youtube_title: cleanYoutubeTitle(title),
       description, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean),
       playlist_name: playlist || null, scheduled_at: scheduledAt,
       status: asScheduled ? "scheduled" : "draft",
