@@ -224,12 +224,14 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       }
       const nextDescription = hasDescription ? item.description : String(data.description).trim();
       const nextTags = existingTags.length ? existingTags : data.tags.map(tag => String(tag).trim()).filter(Boolean);
-      const { error: updateError } = await supabase.from("gv_video_publications")
+      const { data: updatedPublication, error: updateError } = await supabase.from("gv_video_publications")
         .update({ description: nextDescription, tags: nextTags })
-        .eq("id", item.id).eq("user_id", userId);
+        .eq("id", item.id).eq("user_id", userId)
+        .select("id").maybeSingle();
       if (requestId !== metadataRequestRef.current) return;
-      if (updateError) {
-        setMetadataMessage("Deskripsi dan tag berhasil dibuat, tetapi gagal disimpan: " + updateError.message);
+      if (updateError || !updatedPublication?.id) {
+        const saveReason = updateError?.message || "Database tidak mengonfirmasi perubahan pada baris antrean.";
+        setMetadataMessage("Deskripsi dan tag berhasil dibuat, tetapi belum terbukti tersimpan: " + saveReason + ". Jadwal tetap aman dan tidak diubah.");
         setDescription(nextDescription); setTags(nextTags.join(", "));
         return;
       }
