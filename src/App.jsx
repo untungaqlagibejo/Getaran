@@ -85,6 +85,8 @@ function PublicationManager({ userId, initialProjectId = "" }) {
   const [uploadingId, setUploadingId] = useState("");
   const [backfillBusy, setBackfillBusy] = useState(false);
   const [backfillProgress, setBackfillProgress] = useState("");
+  const [batchPublishing, setBatchPublishing] = useState(false);
+  const [batchProgress, setBatchProgress] = useState("");
 
   async function loadData() {
     setLoading(true); setError("");
@@ -328,12 +330,12 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     if (disconnectError) setError("Gagal memutus koneksi: " + disconnectError.message);
     else { setYoutubeConnection({ connected: false, channel_title: "" }); setMessage("Koneksi YouTube berhasil diputus."); }
   }
-  async function publishToYoutube(item) {
-    if (!youtubeConnection.connected) { setError("Hubungkan akun YouTube terlebih dahulu."); return; }
+  async function publishToYoutube(item, skipConfirmation = false) {
+    if (!youtubeConnection.connected) { setError("Hubungkan akun YouTube terlebih dahulu."); return false; }
     const plannedAt = item.scheduled_at ? new Date(item.scheduled_at) : null;
     const hasFutureSchedule = Boolean(plannedAt && plannedAt.getTime() > Date.now());
     const scheduleText = hasFutureSchedule ? " Video akan diunggah SEKARANG sebagai privat dan dijadwalkan YouTube untuk tayang " + plannedAt.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) + "." : " Video akan langsung dipublikasikan ke channel.";
-    if (!window.confirm("Kirim video ini sekarang ke channel YouTube " + youtubeConnection.channel_title + "?" + scheduleText)) return;
+    if (!skipConfirmation && !window.confirm("Kirim video ini sekarang ke channel YouTube " + youtubeConnection.channel_title + "?" + scheduleText)) return false;
     setUploadingId(item.id); setError(""); setMessage("");
     try {
       const { data: prepared, error: prepareError } = await supabase.functions.invoke("youtube-upload", {
@@ -380,13 +382,44 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       }
       setMessage([completed.warning, thumbnailMessage, "Video berhasil dikirim ke channel YouTube " + youtubeConnection.channel_title + "."].filter(Boolean).join(" "));
       await loadData();
+      return true;
     } catch (uploadError) {
       await supabase.functions.invoke("youtube-upload", {
         body: { action: "failed", publication_id: item.id, error_message: uploadError instanceof Error ? uploadError.message : "Upload gagal." }
       });
       setError(uploadError instanceof Error ? uploadError.message : "Upload YouTube gagal.");
       await loadData();
+      return false;
     } finally {
+      setUploadingId("");
+    }
+  }
+  async function publishAllToYoutube() {
+    if (!youtubeConnection.connected) { setError("Hubungkan akun YouTube terlebih dahulu."); return; }
+    const queue = publications.filter(item =>
+      item.status !== "published" &&
+      !(item.status === "scheduled" && item.youtube_video_id) &&
+      item.status !== "uploading"
+    );
+    if (!queue.length) { setMessage("Tidak ada publikasi yang menunggu dikirim ke YouTube."); return; }
+    if (!window.confirm("Kirim " + queue.length + " video ke channel YouTube " + youtubeConnection.channel_title + "? Proses berjalan SATU PER SATU. Video yang sudah berhasil tidak akan dikirim ulang. Jika satu gagal, proses lanjut ke video berikutnya.")) return;
+    setBatchPublishing(true); setBatchProgress(""); setError(""); setMessage("");
+    let succeeded = 0;
+    const failed = [];
+    try {
+      for (let index = 0; index < queue.length; index += 1) {
+        const item = queue[index];
+        setBatchProgress("Mengirim " + (index + 1) + " dari " + queue.length + ": " + (item.youtube_title || projectLabel(item.project_id)));
+        const ok = await publishToYoutube(item, true);
+        if (ok) succeeded += 1;
+        else failed.push(item.youtube_title || projectLabel(item.project_id));
+      }
+      setMessage("Antrean selesai: " + succeeded + " dari " + queue.length + " video berhasil dikirim." +
+        (failed.length ? " Gagal: " + failed.join("; ") + "." : " Semua video berhasil."));
+      setBatchProgress("");
+      await loadData();
+    } finally {
+      setBatchPublishing(false);
       setUploadingId("");
     }
   }
@@ -466,6 +499,8 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       </div>
       <aside className="publication-side">
         <div className="publication-section-title"><span>03 / RINGKASAN</span><h2>Daftar publikasi</h2></div>
+         <button type="button" className="publication-primary" style={{width:"100%", marginBottom:10}} disabled={!youtubeConnection.connected || batchPublishing || loading || Boolean(uploadingId)} onClick={publishAllToYoutube}>{batchPublishing ? "Mengirim antrean..." : "↗ KIRIM KE YOUTUBE SEMUA"}</button>
+         {batchProgress && <div className="publication-feedback">{batchProgress}</div>}
         <div className="publication-stat-grid"><div><strong>{publications.length}</strong><span>Total</span></div><div><strong>{publications.filter(item=>item.status==="draft").length}</strong><span>Draft</span></div><div><strong>{publications.filter(item=>item.status==="scheduled").length}</strong><span>Jadwal</span></div></div>
         {publications.some(item => !String(item.description || "").trim() || !Array.isArray(item.tags) || item.tags.length === 0) && <div className="publication-feedback"><strong>{publications.filter(item => !String(item.description || "").trim() || !Array.isArray(item.tags) || item.tags.length === 0).length} publikasi belum memiliki deskripsi/tag.</strong><button type="button" className="publication-primary" disabled={backfillBusy || loading} onClick={backfillMissingPublicationMetadata}>{backfillBusy ? "Sedang melengkapi..." : "Lengkapi semua metadata kosong"}</button>{backfillProgress && <small>{backfillProgress}</small>}</div>}
         {message && <div className="publication-feedback success">{message}</div>}
@@ -475,7 +510,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
             <strong>{item.youtube_title || projectLabel(item.project_id)}</strong><span>{projectLabel(item.project_id)}</span>
             {item.scheduled_at && <small>Rencana tayang: {new Date(item.scheduled_at).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"})}</small>}
             {item.youtube_video_id && <a href={"https://www.youtube.com/watch?v="+encodeURIComponent(item.youtube_video_id)} target="_blank" rel="noreferrer">{item.status === "scheduled" ? "Lihat jadwal di YouTube ↗" : "Buka video YouTube ↗"}</a>}
-            <div className="publication-item-actions">{item.status !== "published" && !(item.status === "scheduled" && item.youtube_video_id) && <button type="button" className="publication-primary" disabled={!youtubeConnection.connected || Boolean(uploadingId)} onClick={()=>publishToYoutube(item)}>{uploadingId === item.id ? "Mengunggah..." : "Kirim ke YouTube"}</button>}{item.status === "scheduled" && item.youtube_video_id && <small>Jadwal sudah diserahkan ke YouTube</small>}<button type="button" onClick={()=>editPublication(item)}>Edit</button><button type="button" className="danger" onClick={()=>deletePublication(item)}>Hapus</button></div>
+            <div className="publication-item-actions">{item.status !== "published" && !(item.status === "scheduled" && item.youtube_video_id) && <button type="button" className="publication-primary" disabled={!youtubeConnection.connected || Boolean(uploadingId) || batchPublishing} onClick={()=>publishToYoutube(item)}>{uploadingId === item.id ? "Mengunggah..." : "Kirim ke YouTube"}</button>}{item.status === "scheduled" && item.youtube_video_id && <small>Jadwal sudah diserahkan ke YouTube</small>}<button type="button" onClick={()=>editPublication(item)}>Edit</button><button type="button" className="danger" onClick={()=>deletePublication(item)}>Hapus</button></div>
           </article>)}</div>}
       </aside>
     </div>
