@@ -83,6 +83,8 @@ function PublicationManager({ userId, initialProjectId = "" }) {
   const [youtubeConnection, setYoutubeConnection] = useState({ connected: false, channel_title: "" });
   const [youtubeBusy, setYoutubeBusy] = useState(false);
   const [uploadingId, setUploadingId] = useState("");
+  const [backfillBusy, setBackfillBusy] = useState(false);
+  const [backfillProgress, setBackfillProgress] = useState("");
 
   async function loadData() {
     setLoading(true); setError("");
@@ -240,6 +242,48 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       setMetadataMessage("Deskripsi dan tag berhasil dibuat dan disimpan. Jadwal tayang tetap sama.");
       await loadData();
     }
+  }
+  async function backfillMissingPublicationMetadata() {
+    const pending = publications.filter(item =>
+      !String(item.description || "").trim() || !Array.isArray(item.tags) || item.tags.length === 0
+    );
+    if (!pending.length) {
+      setMessage("Semua publikasi sudah memiliki deskripsi dan tag.");
+      return;
+    }
+    setBackfillBusy(true); setError(""); setMessage("");
+    let saved = 0;
+    const failed = [];
+    for (let index = 0; index < pending.length; index += 1) {
+      const item = pending[index];
+      setBackfillProgress("Melengkapi metadata " + (index + 1) + " dari " + pending.length + ": " + (item.youtube_title || "Video"));
+      try {
+        const { data, error: metadataError } = await supabase.functions.invoke("generate-publication-metadata", {
+          body: { project_id: item.project_id }
+        });
+        if (metadataError || data?.error || !data?.description || !Array.isArray(data?.tags) || data.tags.length < 5) {
+          throw new Error(data?.error || metadataError?.message || "Hasil AI belum lengkap");
+        }
+        const nextDescription = String(item.description || "").trim() ? item.description : String(data.description).trim();
+        const nextTags = Array.isArray(item.tags) && item.tags.length
+          ? item.tags : data.tags.map(tag => String(tag).trim()).filter(Boolean);
+        const { data: updatedPublication, error: updateError } = await supabase.from("gv_video_publications")
+          .update({ description: nextDescription, tags: nextTags })
+          .eq("id", item.id).eq("user_id", userId)
+          .select("id").maybeSingle();
+        if (updateError || !updatedPublication?.id) {
+          throw new Error(updateError?.message || "Database tidak mengonfirmasi penyimpanan");
+        }
+        saved += 1;
+      } catch (err) {
+        failed.push((item.youtube_title || item.id) + ": " + (err instanceof Error ? err.message : "Gagal"));
+      }
+    }
+    setBackfillBusy(false); setBackfillProgress("");
+    await loadData();
+    setMessage("Pelengkapan metadata selesai: " + saved + " dari " + pending.length + " publikasi berhasil disimpan." +
+      (failed.length ? " " + failed.length + " belum berhasil; jadwal tetap tidak berubah." : " Semua deskripsi dan tag sudah tersimpan."));
+    if (failed.length) console.warn("Publication metadata backfill failures:", failed);
   }
   async function savePublication(asScheduled) {
     if (!selectedProject) { setError("Pilih video yang akan dipublikasikan."); return; }
@@ -423,6 +467,8 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       <aside className="publication-side">
         <div className="publication-section-title"><span>03 / RINGKASAN</span><h2>Daftar publikasi</h2></div>
         <div className="publication-stat-grid"><div><strong>{publications.length}</strong><span>Total</span></div><div><strong>{publications.filter(item=>item.status==="draft").length}</strong><span>Draft</span></div><div><strong>{publications.filter(item=>item.status==="scheduled").length}</strong><span>Jadwal</span></div></div>
+        {publications.some(item => !String(item.description || "").trim() || !Array.isArray(item.tags) || item.tags.length === 0) && <div className="publication-feedback"><strong>{publications.filter(item => !String(item.description || "").trim() || !Array.isArray(item.tags) || item.tags.length === 0).length} publikasi belum memiliki deskripsi/tag.</strong><button type="button" className="publication-primary" disabled={backfillBusy || loading} onClick={backfillMissingPublicationMetadata}>{backfillBusy ? "Sedang melengkapi..." : "Lengkapi semua metadata kosong"}</button>{backfillProgress && <small>{backfillProgress}</small>}</div>}
+        {message && <div className="publication-feedback success">{message}</div>}
         {loading ? <div className="publication-empty">Memuat data publikasi...</div> : publications.length===0 ? <div className="publication-empty">Belum ada draft atau jadwal. Pilih video untuk mulai menyiapkan publikasi.</div> :
           <div className="publication-list">{publications.map(item=><article className="publication-item" key={item.id}>
             <div className="publication-item-top"><span className={"publication-status "+item.status}>{item.status === "scheduled" && item.youtube_video_id ? "Terjadwal di YouTube" : (statusLabel[item.status] || item.status)}</span><small>{new Date(item.created_at).toLocaleDateString("id-ID")}</small></div>
