@@ -188,10 +188,10 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     setTags(""); setPlaylist(""); setScheduleDate("");
     setScheduleTime("19:00"); setYoutubeVideoId("");
   }
-  function editPublication(item) {
-    metadataRequestRef.current += 1;
-    setMetadataGenerating(false); setMetadataMessage("");
+  async function editPublication(item) {
+    const requestId = ++metadataRequestRef.current;
     const publicationProject = projects.find(project => project.id === item.project_id);
+    setMetadataGenerating(false); setMetadataMessage("");
     setPublicationType(publicationProject?.project_settings?.workflow_type === "kata_bijak_short" ? "short" : "video");
     setSelectedShortParent(publicationProject?.project_settings?.parent_project_id || "");
     setEditingId(item.id); setSelectedProject(item.project_id); setTitle(item.youtube_title || "");
@@ -205,6 +205,39 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     setYoutubeVideoId(item.youtube_video_id || "");
     setMessage(""); setError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
+
+    // Older scheduled items may have been queued before metadata generation was connected.
+    // Backfill only missing metadata; never change the scheduled time, status, playlist, or video ID.
+    const hasDescription = Boolean(String(item.description || "").trim());
+    const existingTags = Array.isArray(item.tags) ? item.tags : [];
+    if ((!hasDescription || existingTags.length === 0) && publicationProject) {
+      setMetadataGenerating(true);
+      setMetadataMessage("Melengkapi deskripsi dan tag otomatis dari lirik video...");
+      const { data, error: metadataError } = await supabase.functions.invoke("generate-publication-metadata", {
+        body: { project_id: item.project_id }
+      });
+      if (requestId !== metadataRequestRef.current) return;
+      setMetadataGenerating(false);
+      if (metadataError || data?.error || !data?.description || !Array.isArray(data?.tags) || data.tags.length < 5) {
+        setMetadataMessage("Metadata otomatis belum berhasil dibuat: " + (data?.error || metadataError?.message || "Hasil AI belum lengkap") + ". Jadwal tetap aman dan tidak diubah.");
+        return;
+      }
+      const nextDescription = hasDescription ? item.description : String(data.description).trim();
+      const nextTags = existingTags.length ? existingTags : data.tags.map(tag => String(tag).trim()).filter(Boolean);
+      const { error: updateError } = await supabase.from("gv_video_publications")
+        .update({ description: nextDescription, tags: nextTags })
+        .eq("id", item.id).eq("user_id", userId);
+      if (requestId !== metadataRequestRef.current) return;
+      if (updateError) {
+        setMetadataMessage("Deskripsi dan tag berhasil dibuat, tetapi gagal disimpan: " + updateError.message);
+        setDescription(nextDescription); setTags(nextTags.join(", "));
+        return;
+      }
+      setDescription(nextDescription);
+      setTags(nextTags.join(", "));
+      setMetadataMessage("Deskripsi dan tag berhasil dibuat dan disimpan. Jadwal tayang tetap sama.");
+      await loadData();
+    }
   }
   async function savePublication(asScheduled) {
     if (!selectedProject) { setError("Pilih video yang akan dipublikasikan."); return; }
