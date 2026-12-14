@@ -2003,6 +2003,61 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   </section>;
 }
 
+
+function CafeSessionStudio({ userId }) {
+  const storageKey = "gv-cafe-session-v1-" + userId;
+  const defaults = {
+    singerName: "Vokalis Utama",
+    singerLook: "Pria Indonesia dewasa, wajah oval, rambut hitam pendek rapi, kulit sawo matang, postur sedang, ekspresi hangat dan percaya diri.",
+    singerOutfit: "Kemeja hitam lengan panjang, celana hitam, tanpa topi, gaya smart casual.",
+    singerVoice: "Suara pria hangat, rendah, sedikit serak, lembut tetapi bertenaga saat mencapai reff.",
+    band: [
+      { role: "Gitaris", detail: "Pria Indonesia, gitar elektrik warna sunburst, kemeja gelap." },
+      { role: "Bassis", detail: "Pria Indonesia, bass elektrik hitam, kaus hitam." },
+      { role: "Drummer", detail: "Pria Indonesia, drum kit akustik hitam, kemeja gelap." },
+      { role: "Keyboardist", detail: "Pria Indonesia, keyboard hitam, kemeja gelap." }
+    ]
+  };
+  const [profile, setProfile] = useState(() => {
+    try { return { ...defaults, ...(JSON.parse(localStorage.getItem(storageKey) || "{}")) }; }
+    catch { return defaults; }
+  });
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    try { localStorage.setItem(storageKey, JSON.stringify(profile)); setSaved(true); }
+    catch { setSaved(false); }
+  }, [profile, storageKey]);
+  const update = (key, value) => setProfile(current => ({ ...current, [key]: value }));
+  const updateBand = (index, value) => setProfile(current => ({
+    ...current, band: current.band.map((member, i) => i === index ? { ...member, detail: value } : member)
+  }));
+  const prompt = [
+    "KONSISTENSI CAFE SESSION — gunakan identitas visual yang sama pada seluruh klip.",
+    "Vokalis: " + profile.singerName + ". " + profile.singerLook,
+    "Pakaian vokalis: " + profile.singerOutfit,
+    "Karakter penampilan: " + profile.singerVoice,
+    "Personel band pendukung: " + profile.band.map(member => member.role + " — " + member.detail).join("; "),
+    "Jangan mengubah wajah, usia, rambut, bentuk tubuh, kostum, atau instrumen antarklip. Pertahankan susunan panggung dan identitas setiap personel."
+  ].join("\n");
+  return <section className="content">
+    <div className="welcome-row"><div><div className="eyebrow">LIVE CAFE SESSION / SETUP 01</div><h1>Identitas <em>Penyanyi & Band.</em></h1><p>Tetapkan karakter yang sama agar penyanyi dan personel band tidak berubah di setiap klip Flow.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
+    <div className="section-heading"><div><span className="eyebrow">KARAKTER UTAMA</span><h2>Profil vokalis</h2></div><span className="setup-tag"><i /> {saved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
+    <div className="cafe-form-grid">
+      <label>Nama / label vokalis<input value={profile.singerName} onChange={e => update("singerName",e.target.value)} placeholder="Contoh: Vokalis Utama" /></label>
+      <label>Penampilan fisik<textarea rows="3" value={profile.singerLook} onChange={e => update("singerLook",e.target.value)} /></label>
+      <label>Kostum tetap<textarea rows="2" value={profile.singerOutfit} onChange={e => update("singerOutfit",e.target.value)} /></label>
+      <label>Karakter vokal & pembawaan<textarea rows="2" value={profile.singerVoice} onChange={e => update("singerVoice",e.target.value)} /></label>
+    </div>
+    <div className="section-heading cafe-subheading"><div><span className="eyebrow">PERSONEL PENDUKUNG</span><h2>Formasi band</h2></div></div>
+    <div className="cafe-band-grid">{profile.band.map((member,index)=><label className="cafe-band-member" key={member.role}><span>{String(index+1).padStart(2,"0")} / {member.role}</span><textarea rows="3" value={member.detail} onChange={e => updateBand(index,e.target.value)} /></label>)}</div>
+    <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Prompt identitas siap dipakai</strong><p>Deskripsi di bawah akan menjadi patokan karakter untuk semua prompt video Cafe Session.</p></div></div>
+    <pre className="cafe-prompt-preview">{prompt}</pre>
+    <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(prompt).then(() => window.alert("Prompt identitas berhasil disalin.")); }}>Salin Prompt Identitas</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan identitas ke pengaturan awal?")) setProfile(defaults); }}>Reset ke Awal</button></div>
+    <p className="cafe-storage-note">Perubahan tersimpan otomatis di browser/perangkat ini. Belum tersinkron ke perangkat lain.</p>
+    <footer>GETARAN VIRTUAL <span>•</span> CAFE SESSION / IDENTITAS</footer>
+  </section>;
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -2047,7 +2102,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Cafe Session" ? <section className="content"><div className="welcome-row"><div><div className="eyebrow">STUDIO VIDEO MUSIK</div><h1>Cafe <em>Session.</em></h1><p>Ruang khusus untuk seluruh proses produksi pertunjukan musik live di dalam kafe.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div><div className="section-heading"><div><span className="eyebrow">LIVE CAFE SESSION</span><h2>Pusat produksi Cafe Session</h2></div><span className="setup-tag"><i /> Persiapan konsep</span></div><div className="feature-grid"><article className="feature-card"><div className="card-icon purple">♟</div><div className="card-kicker">01 / IDENTITAS</div><h3>Penyanyi & Band</h3><p>Karakter penyanyi, personel band, kostum, dan referensi visual tetap.</p><span className="card-state">Tahap berikutnya</span></article><article className="feature-card"><div className="card-icon orange">☕</div><div className="card-kicker">02 / LOKASI</div><h3>Desain Kafe & Panggung</h3><p>Menentukan interior kafe, tata panggung, pencahayaan, dan suasana penonton.</p><span className="card-state">Tahap berikutnya</span></article><article className="feature-card"><div className="card-icon blue">▤</div><div className="card-kicker">03 / VIDEO FLOW</div><h3>Prompt & Klip Flow</h3><p>Menyusun prompt adegan 8 detik, mengelola klip, dan menjaga konsistensi visual.</p><span className="card-state">Tahap berikutnya</span></article><article className="feature-card"><div className="card-icon green">▶</div><div className="card-kicker">04 / PRODUKSI</div><h3>Susun & Render Video</h3><p>Menyusun adegan mengikuti lagu, merender video musik, dan menyiapkan Shorts.</p><span className="card-state">Tahap berikutnya</span></article></div><div className="bottom-note"><div className="note-icon">✦</div><div><strong>Semua kebutuhan Cafe Session berada di menu ini</strong><p>Menu ini disiapkan sebagai ruang kerja terpisah. Fitur produksi akan dibangun bertahap tanpa mengubah alur Produksi Musik, Video 16:9, Short 9:16, atau Publikasi yang sudah ada.</p></div></div><footer>GETARAN VIRTUAL <span>•</span> CAFE SESSION</footer></section> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="Cafe Session" ? <CafeSessionStudio userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
