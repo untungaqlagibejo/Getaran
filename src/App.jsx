@@ -2008,7 +2008,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 function CafeSessionRender({ userId }) {
   const [title,setTitle]=useState("");
   const [audio,setAudio]=useState(null);
-  const [clips,setClips]=useState(Array(8).fill(null));
+  const [clips,setClips]=useState(Array(5).fill(null));
   const [busy,setBusy]=useState(false);
   const [driveBusy,setDriveBusy]=useState(false);
   const [driveConnection,setDriveConnection]=useState({connected:false,google_email:""});
@@ -2017,7 +2017,7 @@ function CafeSessionRender({ userId }) {
   const [jobs,setJobs]=useState([]);
   const [outputUrl,setOutputUrl]=useState("");
   const bucket="gv-cafe-session-assets";
-  const clipNames=["01 · Panggung & penonton","02 · Vokalis","03 · Gitaris","04 · Bassis","05 · Drummer","06 · Keyboardist","07 · Reaksi penonton","08 · Vokalis & band"];
+  const clipNames=["01 · Panggung & penonton","02 · Vokalis","03 · Gitaris","04 · Bassis","05 · Drummer & keyboardist"];
   async function loadDriveConnection(){
     const {data,error:statusError}=await supabase.functions.invoke("google-drive-oauth-callback",{body:{action:"status"}});
     if(!statusError&&data)setDriveConnection({connected:Boolean(data.connected),google_email:data.google_email||""});
@@ -2051,7 +2051,7 @@ function CafeSessionRender({ userId }) {
     if(!driveConnection.connected){setError("Hubungkan Google Drive terlebih dahulu.");return;}
     if(!title.trim()){setError("Isi judul lagu terlebih dahulu.");return;}
     if(!audio){setError("Pilih file audio lagu.");return;}
-    if(clips.some(file=>!file)){setError("Lengkapi seluruh 8 klip Flow terlebih dahulu.");return;}
+    if(clips.some(file=>!file)){setError("Lengkapi seluruh 5 klip Flow terlebih dahulu.");return;}
     if(!audio.type.startsWith("audio/")&&!/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(audio.name)){setError("File lagu harus berupa audio.");return;}
     const invalid=clips.find(file=>!file.type.startsWith("video/")&&!/\.(mp4|mov|webm|m4v)$/i.test(file.name));
     if(invalid){setError("Semua klip harus berupa video MP4, MOV, atau WebM.");return;}
@@ -2065,7 +2065,7 @@ function CafeSessionRender({ userId }) {
       if(audioUpload.error)throw audioUpload.error;
       const clipPaths=[];
       for(let i=0;i<clips.length;i++){
-        setNotice("Mengunggah klip Flow "+(i+1)+" dari 8...");
+        setNotice("Mengunggah klip Flow "+(i+1)+" dari 5...");
         const path=base+"/clip-"+String(i+1).padStart(2,"0")+"-"+safe(clips[i].name);
         const result=await supabase.storage.from(bucket).upload(path,clips[i],{contentType:clips[i].type||"video/mp4",upsert:false});
         if(result.error)throw result.error;
@@ -2080,7 +2080,7 @@ function CafeSessionRender({ userId }) {
       const {data:dispatchData,error:dispatchError}=await supabase.functions.invoke("dispatch-cafe-render",{body:{job_id:job.id}});
       if(dispatchError||dispatchData?.error)throw new Error(dispatchData?.error||dispatchError?.message||"Worker belum berhasil dipanggil.");
       setNotice("Render masuk antrean. Hasil akhir akan disimpan ke Google Drive.");
-      setAudio(null);setClips(Array(8).fill(null));
+      setAudio(null);setClips(Array(5).fill(null));
       await loadJobs();
     }catch(err){
       setError("Gagal memulai render: "+(err?.message||"Kesalahan tidak diketahui")+". Jika antrean sudah tersimpan, periksa status render sebelum mengulang.");
@@ -2093,7 +2093,7 @@ function CafeSessionRender({ userId }) {
   return <div className="cafe-render-layout">
     <div className="cafe-render-editor">
       <div className="section-heading"><div><span className="eyebrow">WORKER TERPISAH</span><h2>Render Video Cafe Session</h2></div><span className="setup-tag"><i/> FFmpeg · 16:9</span></div>
-      <p className="cafe-storage-note">Gabungkan 8 klip Flow berdurasi 8 detik dengan audio lagu. Hasil MP4 disimpan langsung ke Google Drive, sementara file input sementara tetap diproses melalui penyimpanan GETARAN.</p>
+      <p className="cafe-storage-note">Gabungkan 5 klip Flow berdurasi 8 detik dengan audio lagu. Hasil MP4 disimpan langsung ke Google Drive, sementara file input sementara tetap diproses melalui penyimpanan GETARAN.</p>
       <div className="cafe-drive-connect">
         <div><strong>Google Drive</strong><small>{driveConnection.connected?"Terhubung: "+driveConnection.google_email:"Belum terhubung"}</small><small>Folder tujuan: GV / Cafe Session / Video Hasil Render</small></div>
         <button type="button" disabled={driveBusy} onClick={connectDrive}>{driveBusy?"Menghubungkan...":driveConnection.connected?"Hubungkan Ulang Google Drive":"Hubungkan Google Drive"}</button>
@@ -2226,22 +2226,19 @@ function CafeSessionStudio({ userId }) {
             ["02","Vokalis menyanyi","Medium shot vokalis utama menyanyikan lagu dengan ekspresi penuh penghayatan, memegang mikrofon di depan panggung, band terlihat lembut di latar belakang."],
             ["03","Gitaris bermain","Medium close-up gitaris memainkan gitar elektrik dengan gerakan tangan natural mengikuti irama, vokalis dan panggung tetap terlihat samar di latar."],
             ["04","Bassis bermain","Medium shot bassist memainkan bass elektrik dengan groove santai, ekspresi fokus, pencahayaan panggung hangat."],
-            ["05","Drummer bermain","Medium shot drummer memainkan drum kit secara natural dan ritmis, cymbal bergerak realistis, panggung kafe tetap konsisten."],
-            ["06","Keyboardist bermain","Medium shot keyboardist memainkan keyboard dengan penuh penghayatan, lampu panggung amber lembut, suasana live cafe."],
-            ["07","Reaksi penonton","Reaction shot pengunjung dewasa Indonesia di meja kafe tersenyum, menikmati musik, mengangguk mengikuti irama dan bertepuk tangan secara natural; panggung terlihat di latar."],
-            ["08","Vokalis dan band","Medium wide shot vokalis menyanyikan bagian paling kuat bersama band yang tampil kompak, penonton tampak menikmati pertunjukan di depan panggung."]
+            ["05","Drummer & keyboardist","Medium wide shot drummer memainkan drum kit secara natural dan ritmis, sementara keyboardist memainkan keyboard di sisi panggung; keduanya terlihat jelas dalam satu frame, gerakan mengikuti irama, panggung kafe tetap konsisten."]
           ];
           const identity = [prompt, scenePrompt].join("\n");
           const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live GETARAN VIRTUAL.";
           setClipPrompts(shots.map(([number,name,action]) => ({number,name,text:titleLine+" Durasi tepat 8 detik. "+identity+"\nAdegan klip: "+action+"\nVisual realistis sinematik, gerakan manusia dan instrumen natural, kamera stabil dengan gerakan halus sesuai shot, tidak ada perpindahan lokasi, tanpa teks, subtitle, logo acak, atau watermark. Video tanpa audio; musik lagu ditambahkan saat proses editing. Jaga wajah, pakaian, instrumen, tata panggung, dan interior sama persis dengan klip lain. "})));
-          setClipNotice("8 prompt klip berhasil dibuat dari pengaturan Personil dan Panggung Kafe.");
-        }}>Buat 8 Prompt Klip</button>
+          setClipNotice("5 prompt klip berhasil dibuat dari pengaturan Personil dan Panggung Kafe.");
+        }}>Buat 5 Prompt Klip</button>
       </div>
       {clipNotice && <p className="cafe-flow-notice">{clipNotice}</p>}
       {clipPrompts.length>0 ? <>
         <div className="cafe-flow-heading"><strong>Rangkaian klip Cafe Session</strong><button type="button" onClick={() => { navigator.clipboard?.writeText(clipPrompts.map(p => p.number+" — "+p.name+"\\n"+p.text).join("\\n\\n")).then(() => setClipNotice("Semua prompt berhasil disalin.")); }}>Salin Semua Prompt</button></div>
         <div className="cafe-clip-grid">{clipPrompts.map(clip => <article className="cafe-clip-card" key={clip.number}><div className="cafe-clip-top"><span>{clip.number} / KLIP 8 DETIK</span><strong>{clip.name}</strong></div><textarea rows="8" value={clip.text} onChange={e => setClipPrompts(current => current.map(item => item.number===clip.number ? {...item,text:e.target.value} : item))}/><button type="button" onClick={() => { navigator.clipboard?.writeText(clip.text).then(() => setClipNotice("Prompt "+clip.number+" berhasil disalin.")); }}>Salin Prompt Klip {clip.number}</button></article>)}</div>
-      </> : <div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Siap membuat klip Flow</h2><p>Tekan tombol Buat 8 Prompt Klip. Kamu akan mendapatkan delapan sudut pengambilan gambar: panggung, vokalis, empat pemain band, penonton, dan penampilan bersama.</p><span>8 KLIP × 8 DETIK</span></div>}
+      </> : <div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Siap membuat klip Flow</h2><p>Tekan tombol Buat 5 Prompt Klip. Kamu akan mendapatkan lima sudut pengambilan gambar: panggung dan penonton, vokalis, gitaris, bassis, serta drummer dan keyboardist.</p><span>5 KLIP × 8 DETIK</span></div>}
       <div className="bottom-note"><div className="note-icon">☕</div><div><strong>Alur kerja Flow</strong><p>Salin prompt satu per satu ke Flow. Buat setiap klip dengan karakter dan lokasi yang sama, lalu gabungkan hasilnya dengan audio lagu saat editing.</p></div></div>
     </>}
     <footer>GETARAN VIRTUAL <span>•</span> CAFE SESSION</footer>
