@@ -76,24 +76,47 @@ def main():
             root=Path(td); audio=root/"song-audio"
             update({"status":"processing","progress":2,"error_message":None})
             download(IN_BUCKET,job["audio_path"],audio)
-            paths=job["clip_paths"]
+            clip_data=job["clip_paths"]
+            if isinstance(clip_data,dict):
+                paths=clip_data.get("clips",[])
+                intro_seconds=float(clip_data.get("intro_seconds",12) or 0)
+            else:
+                paths=clip_data
+                intro_seconds=0
             if not isinstance(paths,list) or len(paths)!=5: raise RuntimeError("Harus ada tepat 5 klip Flow.")
-            args=[]; filters=[]; labels=[]
+            normalized=[]
             for i,path in enumerate(paths):
-                clip=root/f"clip-{i+1:02d}"
-                download(IN_BUCKET,path,clip); args += ["-i",str(clip)]
-                label=f"v{i}"
-                filters.append(f"[{i}:v]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p[{label}]")
-                labels.append(f"[{label}]")
-                update({"progress":5+int((i+1)*3)})
+                source=root/f"clip-{i+1:02d}-source"
+                normalized_clip=root/f"clip-{i+1:02d}.mp4"
+                download(IN_BUCKET,path,source)
+                ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(source),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p","-an","-c:v","libx264","-preset","veryfast","-crf","21","-pix_fmt","yuv420p","-movflags","+faststart",str(normalized_clip)])
+                normalized.append(normalized_clip)
+                update({"progress":5+int((i+1)*4)})
             duration=float(ffmpeg(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio)]))
             if duration<=0: raise RuntimeError("Durasi audio tidak valid.")
-            filters.append("".join(labels)+"concat=n=5:v=1:a=0[vout]")
-            sequence=root/"sequence.mp4"
-            ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y",*args,"-filter_complex",";".join(filters),"-map","[vout]","-an","-c:v","libx264","-preset","veryfast","-crf","21","-pix_fmt","yuv420p","-movflags","+faststart",str(sequence)])
-            update({"progress":40})
+            intro_seconds=max(0,min(float(intro_seconds),duration))
+            def make_concat(name,items):
+                listing=root/(name+".txt")
+                listing.write_text("".join("file '"+str(item).replace("'","'\\''")+"'\\n" for item in items))
+                target=root/(name+".mp4")
+                ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(listing),"-c","copy","-movflags","+faststart",str(target)])
+                return target
+            # Intro: no singer close-up. The vocalist clip is deliberately withheld until the configured vocal entry.
+            intro_sequence=make_concat("intro-sequence",[normalized[0],normalized[2],normalized[3]])
+            # After the intro, use the vocalist and instrument/band angles.
+            vocal_sequence=make_concat("vocal-sequence",[normalized[1],normalized[2],normalized[3],normalized[4]])
+            update({"progress":42})
             output=root/"cafe-session.mp4"
-            ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-stream_loop","-1","-i",str(sequence),"-i",str(audio),"-vf",f"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,trim=duration={duration:.3f},setpts=PTS-STARTPTS","-map","0:v:0","-map","1:a:0","-t",f"{duration:.3f}","-c:v","libx264","-preset","veryfast","-crf","28","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-shortest","-movflags","+faststart",str(output)])
+            if intro_seconds>0:
+                visual_filter=f"[0:v]trim=duration={intro_seconds:.3f},setpts=PTS-STARTPTS[intro];[1:v]trim=duration={max(0.05,duration-intro_seconds):.3f},setpts=PTS-STARTPTS[voc];[intro][voc]concat=n=2:v=1:a=0,scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p[vout]"
+                video_inputs=["-i",str(intro_sequence),"-stream_loop","-1","-i",str(vocal_sequence),"-i",str(audio)]
+                audio_map="2:a:0"
+            else:
+                visual_filter="[0:v]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p,trim=duration="+f"{duration:.3f}"+",setpts=PTS-STARTPTS[vout]"
+                video_inputs=["-stream_loop","-1","-i",str(vocal_sequence),"-i",str(audio)]
+                audio_map="1:a:0"
+            ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y",*video_inputs,"-filter_complex",visual_filter,"-map","[vout]","-map",audio_map,"-t",f"{duration:.3f}","-c:v","libx264","-preset","veryfast","-crf","28","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-shortest","-movflags","+faststart",str(output)])
+            update({"progress":85})
             update({"progress":85})
             update({"progress":90})
             drive_token=get_drive_token()
