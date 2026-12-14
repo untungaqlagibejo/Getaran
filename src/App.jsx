@@ -2122,9 +2122,9 @@ function CafeSessionStudio({ userId }) {
             ["07","Reaksi penonton","Reaction shot pengunjung dewasa Indonesia di meja kafe tersenyum, menikmati musik, mengangguk mengikuti irama dan bertepuk tangan secara natural; panggung terlihat di latar."],
             ["08","Vokalis dan band","Medium wide shot vokalis menyanyikan bagian paling kuat bersama band yang tampil kompak, penonton tampak menikmati pertunjukan di depan panggung."]
           ];
-          const identity = [prompt, scenePrompt].join("\\n");
+          const identity = [prompt, scenePrompt].join("\n");
           const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live Cafe Session.";
-          setClipPrompts(shots.map(([number,name,action]) => ({number,name,text:titleLine+" Durasi tepat 8 detik. "+identity+"\\nAdegan klip: "+action+"\\nVisual realistis sinematik, gerakan manusia dan instrumen natural, kamera stabil dengan gerakan halus sesuai shot, tidak ada perpindahan lokasi, tanpa teks, subtitle, logo acak, atau watermark. Video tanpa audio; musik lagu ditambahkan saat proses editing. Jaga wajah, pakaian, instrumen, tata panggung, dan interior sama persis dengan klip lain. "})));
+          setClipPrompts(shots.map(([number,name,action]) => ({number,name,text:titleLine+" Durasi tepat 8 detik. "+identity+"\nAdegan klip: "+action+"\nVisual realistis sinematik, gerakan manusia dan instrumen natural, kamera stabil dengan gerakan halus sesuai shot, tidak ada perpindahan lokasi, tanpa teks, subtitle, logo acak, atau watermark. Video tanpa audio; musik lagu ditambahkan saat proses editing. Jaga wajah, pakaian, instrumen, tata panggung, dan interior sama persis dengan klip lain. "})));
           setClipNotice("8 prompt klip berhasil dibuat dari pengaturan Personil dan Panggung Kafe.");
         }}>Buat 8 Prompt Klip</button>
       </div>
