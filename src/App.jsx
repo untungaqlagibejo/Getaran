@@ -2023,6 +2023,24 @@ function CafeSessionStudio({ userId }) {
     catch { return defaults; }
   });
   const [saved, setSaved] = useState(false);
+  const sceneKey = "gv-cafe-scene-v1-" + userId;
+  const sceneDefaults = {
+    cafeStyle: "Kafe modern industrial yang hangat dan elegan, interior kayu gelap, bata ekspos, tanaman hijau, suasana intim.",
+    stage: "Panggung kecil permanen di salah satu sisi kafe, sedikit lebih tinggi dari lantai pengunjung, dengan backdrop kayu dan logo Cafe Session tanpa tulisan tambahan.",
+    lighting: "Lampu panggung warm amber dan soft white, pencahayaan wajah vokalis jelas, cahaya lembut menyinari pemain band, latar kafe sedikit redup.",
+    audience: "Pengunjung dewasa Indonesia duduk di meja-meja kafe menghadap panggung, menikmati musik, beberapa tersenyum dan bertepuk tangan secara natural.",
+    layout: "Vokalis di tengah depan panggung, gitaris dan bassist di sisi kiri-kanan agak ke belakang, drummer di belakang tengah, keyboardist di belakang samping. Penonton terlihat di foreground dan sisi ruangan.",
+    camera: "Gaya video musik live profesional, sinematik realistis, variasi wide shot panggung, medium shot vokalis, close-up pemain band, dan reaction shot penonton."
+  };
+  const [scene, setScene] = useState(() => {
+    try { return { ...sceneDefaults, ...(JSON.parse(localStorage.getItem(sceneKey) || "{}")) }; }
+    catch { return sceneDefaults; }
+  });
+  const [sceneSaved, setSceneSaved] = useState(false);
+  useEffect(() => {
+    try { localStorage.setItem(sceneKey, JSON.stringify(scene)); setSceneSaved(true); }
+    catch { setSceneSaved(false); }
+  }, [scene, sceneKey]);
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(profile)); setSaved(true); }
     catch { setSaved(false); }
@@ -2031,6 +2049,16 @@ function CafeSessionStudio({ userId }) {
   const updateBand = (index, value) => setProfile(current => ({
     ...current, band: current.band.map((member, i) => i === index ? { ...member, detail: value } : member)
   }));
+  const scenePrompt = [
+    "MASTER LOKASI CAFE SESSION — gunakan lokasi dan tata panggung yang sama di seluruh klip.",
+    "Desain kafe: " + scene.cafeStyle,
+    "Panggung: " + scene.stage,
+    "Pencahayaan: " + scene.lighting,
+    "Penonton: " + scene.audience,
+    "Posisi personel dan tata ruang: " + scene.layout,
+    "Gaya kamera: " + scene.camera,
+    "Jaga kesinambungan interior, posisi panggung, meja, pencahayaan, dan suasana penonton. Jangan berpindah ke lokasi lain."
+  ].join("\n");
   const prompt = [
     "KONSISTENSI CAFE SESSION — gunakan identitas visual yang sama pada seluruh klip.",
     "Vokalis: " + profile.singerName + ". " + profile.singerLook,
@@ -2054,6 +2082,19 @@ function CafeSessionStudio({ userId }) {
     <pre className="cafe-prompt-preview">{prompt}</pre>
     <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(prompt).then(() => window.alert("Prompt identitas berhasil disalin.")); }}>Salin Prompt Identitas</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan identitas ke pengaturan awal?")) setProfile(defaults); }}>Reset ke Awal</button></div>
     <p className="cafe-storage-note">Perubahan tersimpan otomatis di browser/perangkat ini. Belum tersinkron ke perangkat lain.</p>
+    <div className="section-heading cafe-subheading"><div><span className="eyebrow">SETUP 02 / LOKASI</span><h2>Desain kafe & panggung</h2></div><span className="setup-tag"><i /> {sceneSaved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
+    <p className="cafe-storage-note">Bagian ini terpisah dari identitas penyanyi dan band. Biarkan nilai awal jika konsep kafe ini sudah sesuai.</p>
+    <div className="cafe-form-grid">
+      <label>Gaya interior kafe<textarea rows="3" value={scene.cafeStyle} onChange={e => setScene(current => ({...current,cafeStyle:e.target.value}))} /></label>
+      <label>Desain panggung & backdrop<textarea rows="3" value={scene.stage} onChange={e => setScene(current => ({...current,stage:e.target.value}))} /></label>
+      <label>Pencahayaan<textarea rows="3" value={scene.lighting} onChange={e => setScene(current => ({...current,lighting:e.target.value}))} /></label>
+      <label>Suasana penonton<textarea rows="3" value={scene.audience} onChange={e => setScene(current => ({...current,audience:e.target.value}))} /></label>
+      <label>Posisi penyanyi, band & meja penonton<textarea rows="3" value={scene.layout} onChange={e => setScene(current => ({...current,layout:e.target.value}))} /></label>
+      <label>Gaya pengambilan gambar<textarea rows="3" value={scene.camera} onChange={e => setScene(current => ({...current,camera:e.target.value}))} /></label>
+    </div>
+    <div className="bottom-note"><div className="note-icon">☕</div><div><strong>Master lokasi Cafe Session</strong><p>Gunakan prompt ini sebagai acuan latar untuk semua klip Flow agar interior, panggung, dan penonton tetap konsisten.</p></div></div>
+    <pre className="cafe-prompt-preview">{scenePrompt}</pre>
+    <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(scenePrompt).then(() => window.alert("Prompt desain kafe berhasil disalin.")); }}>Salin Prompt Desain Kafe</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan desain kafe ke pengaturan awal?")) setScene(sceneDefaults); }}>Reset Desain Kafe</button></div>
     <footer>GETARAN VIRTUAL <span>•</span> CAFE SESSION / IDENTITAS</footer>
   </section>;
 }
