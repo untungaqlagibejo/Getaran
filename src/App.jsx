@@ -2005,6 +2005,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
 
 function CafeSessionStudio({ userId }) {
+  const [activeTab, setActiveTab] = useState("Personil");
   const storageKey = "gv-cafe-session-v1-" + userId;
   const defaults = {
     singerName: "Vokalis Utama",
@@ -2068,37 +2069,44 @@ function CafeSessionStudio({ userId }) {
     "Jangan mengubah wajah, usia, rambut, bentuk tubuh, kostum, atau instrumen antarklip. Pertahankan susunan panggung dan identitas setiap personel."
   ].join("\n");
   return <section className="content">
-    <div className="welcome-row"><div><div className="eyebrow">LIVE CAFE SESSION / SETUP 01</div><h1>Identitas <em>Penyanyi & Band.</em></h1><p>Tetapkan karakter yang sama agar penyanyi dan personel band tidak berubah di setiap klip Flow.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
-    <div className="section-heading"><div><span className="eyebrow">KARAKTER UTAMA</span><h2>Profil vokalis</h2></div><span className="setup-tag"><i /> {saved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
-    <div className="cafe-form-grid">
-      <label>Nama / label vokalis<input value={profile.singerName} onChange={e => update("singerName",e.target.value)} placeholder="Contoh: Vokalis Utama" /></label>
-      <label>Penampilan fisik<textarea rows="3" value={profile.singerLook} onChange={e => update("singerLook",e.target.value)} /></label>
-      <label>Kostum tetap<textarea rows="2" value={profile.singerOutfit} onChange={e => update("singerOutfit",e.target.value)} /></label>
-      <label>Karakter vokal & pembawaan<textarea rows="2" value={profile.singerVoice} onChange={e => update("singerVoice",e.target.value)} /></label>
+    <div className="welcome-row"><div><div className="eyebrow">LIVE CAFE SESSION</div><h1>Cafe <em>Session.</em></h1><p>Kelola seluruh kebutuhan produksi pertunjukan kafe dalam satu tempat.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
+    <div className="cafe-tabs" role="tablist" aria-label="Menu Cafe Session">
+      {["Personil","Panggung Kafe","Menu lainnya"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab===tab} className={activeTab===tab ? "cafe-tab active" : "cafe-tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}
     </div>
-    <div className="section-heading cafe-subheading"><div><span className="eyebrow">PERSONEL PENDUKUNG</span><h2>Formasi band</h2></div></div>
-    <div className="cafe-band-grid">{profile.band.map((member,index)=><label className="cafe-band-member" key={member.role}><span>{String(index+1).padStart(2,"0")} / {member.role}</span><textarea rows="3" value={member.detail} onChange={e => updateBand(index,e.target.value)} /></label>)}</div>
-    <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Prompt identitas siap dipakai</strong><p>Deskripsi di bawah akan menjadi patokan karakter untuk semua prompt video Cafe Session.</p></div></div>
-    <pre className="cafe-prompt-preview">{prompt}</pre>
-    <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(prompt).then(() => window.alert("Prompt identitas berhasil disalin.")); }}>Salin Prompt Identitas</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan identitas ke pengaturan awal?")) setProfile(defaults); }}>Reset ke Awal</button></div>
-    <p className="cafe-storage-note">Perubahan tersimpan otomatis di browser/perangkat ini. Belum tersinkron ke perangkat lain.</p>
-    <div className="section-heading cafe-subheading"><div><span className="eyebrow">SETUP 02 / LOKASI</span><h2>Desain kafe & panggung</h2></div><span className="setup-tag"><i /> {sceneSaved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
-    <p className="cafe-storage-note">Bagian ini terpisah dari identitas penyanyi dan band. Biarkan nilai awal jika konsep kafe ini sudah sesuai.</p>
-    <div className="cafe-form-grid">
-      <label>Gaya interior kafe<textarea rows="3" value={scene.cafeStyle} onChange={e => setScene(current => ({...current,cafeStyle:e.target.value}))} /></label>
-      <label>Desain panggung & backdrop<textarea rows="3" value={scene.stage} onChange={e => setScene(current => ({...current,stage:e.target.value}))} /></label>
-      <label>Pencahayaan<textarea rows="3" value={scene.lighting} onChange={e => setScene(current => ({...current,lighting:e.target.value}))} /></label>
-      <label>Suasana penonton<textarea rows="3" value={scene.audience} onChange={e => setScene(current => ({...current,audience:e.target.value}))} /></label>
-      <label>Posisi penyanyi, band & meja penonton<textarea rows="3" value={scene.layout} onChange={e => setScene(current => ({...current,layout:e.target.value}))} /></label>
-      <label>Gaya pengambilan gambar<textarea rows="3" value={scene.camera} onChange={e => setScene(current => ({...current,camera:e.target.value}))} /></label>
-    </div>
-    <div className="bottom-note"><div className="note-icon">☕</div><div><strong>Master lokasi Cafe Session</strong><p>Gunakan prompt ini sebagai acuan latar untuk semua klip Flow agar interior, panggung, dan penonton tetap konsisten.</p></div></div>
-    <pre className="cafe-prompt-preview">{scenePrompt}</pre>
-    <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(scenePrompt).then(() => window.alert("Prompt desain kafe berhasil disalin.")); }}>Salin Prompt Desain Kafe</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan desain kafe ke pengaturan awal?")) setScene(sceneDefaults); }}>Reset Desain Kafe</button></div>
-    <footer>GETARAN VIRTUAL <span>•</span> CAFE SESSION / IDENTITAS</footer>
+    {activeTab==="Personil" && <>
+      <div className="section-heading"><div><span className="eyebrow">KARAKTER UTAMA</span><h2>Personil Penyanyi & Band</h2></div><span className="setup-tag"><i /> {saved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
+      <div className="cafe-form-grid">
+        <label>Nama / label vokalis<input value={profile.singerName} onChange={e => update("singerName",e.target.value)} placeholder="Contoh: Vokalis Utama" /></label>
+        <label>Penampilan fisik<textarea rows="3" value={profile.singerLook} onChange={e => update("singerLook",e.target.value)} /></label>
+        <label>Kostum tetap<textarea rows="2" value={profile.singerOutfit} onChange={e => update("singerOutfit",e.target.value)} /></label>
+        <label>Karakter vokal & pembawaan<textarea rows="2" value={profile.singerVoice} onChange={e => update("singerVoice",e.target.value)} /></label>
+      </div>
+      <div className="section-heading cafe-subheading"><div><span className="eyebrow">PERSONEL PENDUKUNG</span><h2>Formasi band</h2></div></div>
+      <div className="cafe-band-grid">{profile.band.map((member,index)=><label className="cafe-band-member" key={member.role}><span>{String(index+1).padStart(2,"0")} / {member.role}</span><textarea rows="3" value={member.detail} onChange={e => updateBand(index,e.target.value)} /></label>)}</div>
+      <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Prompt personil siap dipakai</strong><p>Deskripsi ini menjadi patokan karakter agar penyanyi dan band konsisten di semua klip Flow.</p></div></div>
+      <pre className="cafe-prompt-preview">{prompt}</pre>
+      <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(prompt).then(() => window.alert("Prompt personil berhasil disalin.")); }}>Salin Prompt Personil</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan personil ke pengaturan awal?")) setProfile(defaults); }}>Reset ke Awal</button></div>
+      <p className="cafe-storage-note">Perubahan tersimpan otomatis di browser/perangkat ini.</p>
+    </>}
+    {activeTab==="Panggung Kafe" && <>
+      <div className="section-heading"><div><span className="eyebrow">SETUP 02 / LOKASI</span><h2>Desain Panggung Kafe</h2></div><span className="setup-tag"><i /> {sceneSaved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
+      <p className="cafe-storage-note">Atur suasana kafe, panggung, pencahayaan, dan posisi penonton. Pengaturan personil tetap tersimpan terpisah.</p>
+      <div className="cafe-form-grid">
+        <label>Gaya interior kafe<textarea rows="3" value={scene.cafeStyle} onChange={e => setScene(current => ({...current,cafeStyle:e.target.value}))} /></label>
+        <label>Desain panggung & backdrop<textarea rows="3" value={scene.stage} onChange={e => setScene(current => ({...current,stage:e.target.value}))} /></label>
+        <label>Pencahayaan<textarea rows="3" value={scene.lighting} onChange={e => setScene(current => ({...current,lighting:e.target.value}))} /></label>
+        <label>Suasana penonton<textarea rows="3" value={scene.audience} onChange={e => setScene(current => ({...current,audience:e.target.value}))} /></label>
+        <label>Posisi penyanyi, band & meja penonton<textarea rows="3" value={scene.layout} onChange={e => setScene(current => ({...current,layout:e.target.value}))} /></label>
+        <label>Gaya pengambilan gambar<textarea rows="3" value={scene.camera} onChange={e => setScene(current => ({...current,camera:e.target.value}))} /></label>
+      </div>
+      <div className="bottom-note"><div className="note-icon">☕</div><div><strong>Master lokasi Cafe Session</strong><p>Gunakan prompt ini agar interior, panggung, dan penonton konsisten di seluruh klip.</p></div></div>
+      <pre className="cafe-prompt-preview">{scenePrompt}</pre>
+      <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(scenePrompt).then(() => window.alert("Prompt panggung kafe berhasil disalin.")); }}>Salin Prompt Panggung Kafe</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan desain panggung kafe ke pengaturan awal?")) setScene(sceneDefaults); }}>Reset Panggung Kafe</button></div>
+    </>}
+    {activeTab==="Menu lainnya" && <div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Menu lainnya</h2><p>Ruang ini disiapkan untuk fitur lanjutan Cafe Session seperti Prompt & Klip Flow serta Susun & Render Video.</p><span>FITUR BERIKUTNYA</span></div>}
+    <footer>GETARAN VIRTUAL <span>•</span> CAFE SESSION</footer>
   </section>;
 }
-
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
