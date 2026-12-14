@@ -676,3 +676,10 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .cafe-render-output a{color:#c4b7ff;font-size:10px}
 @media(max-width:900px){.cafe-render-layout{grid-template-columns:1fr}}
 @media(max-width:560px){.cafe-render-editor,.cafe-render-history{padding:12px}.cafe-render-clip-grid{grid-template-columns:1fr}.cafe-render-actions button{width:100%}}
+
+
+.cafe-drive-connect{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:16px 0 20px;padding:16px 18px;border:1px solid var(--border,rgba(127,127,127,.2));border-radius:12px;background:var(--panel,rgba(127,127,127,.06))}
+.cafe-drive-connect>div{display:grid;gap:5px}
+.cafe-drive-connect small{color:var(--muted,#8a8a8a);font-size:12px}
+.cafe-drive-connect button{border:0;border-radius:8px;padding:10px 14px;background:var(--accent,#2463eb);color:#fff;font-weight:700;cursor:pointer}
+.cafe-drive-connect button:disabled{opacity:.6;cursor:wait}
