@@ -2009,6 +2009,7 @@ function CafeSessionRender({ userId }) {
   const [title,setTitle]=useState("");
   const [audio,setAudio]=useState(null);
   const [clips,setClips]=useState(Array(5).fill(null));
+  const [introSeconds,setIntroSeconds]=useState("12");
   const [busy,setBusy]=useState(false);
   const [driveBusy,setDriveBusy]=useState(false);
   const [driveConnection,setDriveConnection]=useState({connected:false,google_email:""});
@@ -2073,7 +2074,7 @@ function CafeSessionRender({ userId }) {
       }
       setNotice("Menyimpan antrean render Cafe Session...");
       const {data:job,error:insertError}=await supabase.from("gv_cafe_render_jobs").insert({
-        user_id:userId,title:title.trim(),audio_path:audioPath,clip_paths:clipPaths,status:"queued",progress:0
+        user_id:userId,title:title.trim(),audio_path:audioPath,clip_paths:{clips:clipPaths,intro_seconds:Math.max(0,Math.min(180,Number(introSeconds)||0))},status:"queued",progress:0
       }).select("id").single();
       if(insertError)throw insertError;
       setNotice("Memanggil worker render khusus Cafe Session...");
@@ -2100,6 +2101,7 @@ function CafeSessionRender({ userId }) {
       </div>
       <label className="cafe-render-field">Judul lagu<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Masukkan judul lagu"/></label>
       <label className="cafe-render-field">Audio lagu (MP3 / WAV / M4A)<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" onChange={e=>setAudio(e.target.files?.[0]||null)}/>{audio&&<small>{audio.name}</small>}</label>
+      <label className="cafe-render-field">Durasi intro sebelum vokalis mulai bernyanyi (detik)<input type="number" min="0" max="180" step="1" value={introSeconds} onChange={e=>setIntroSeconds(e.target.value)}/><small>Contoh 12 detik. Selama intro, render memakai klip panggung, gitaris, dan drummer. Klip close-up vokalis baru dimulai setelah durasi ini.</small></label>
       <div className="cafe-render-clip-grid">{clipNames.map((name,index)=><label className="cafe-render-field" key={name}><span>{name}</span><input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" onChange={e=>setClips(current=>current.map((file,i)=>i===index?(e.target.files?.[0]||null):file))}/><small>{clips[index]?.name||"Belum dipilih"}</small></label>)}</div>
       <div className="cafe-render-actions"><button type="button" disabled={busy||!driveConnection.connected} onClick={startRender}>{busy?"Menyiapkan render...":"Mulai Render Cafe Session"}</button></div>
       {notice&&<p className="cafe-flow-notice">{notice}</p>}
@@ -2222,11 +2224,11 @@ function CafeSessionStudio({ userId }) {
         <label>Judul lagu<input value={songTitle} onChange={e => setSongTitle(e.target.value)} placeholder="Contoh: Aku Pernah Jadi Rumahmu" /></label>
         <button type="button" onClick={() => {
           const shots = [
-            ["01","Wide shot panggung","Wide establishing shot memperlihatkan seluruh panggung kafe, vokalis di tengah, gitaris dan bassist di sisi depan, drummer dan keyboardist di belakang, serta pengunjung di meja foreground menikmati pertunjukan."],
-            ["02","Vokalis menyanyi","Medium shot vokalis utama menyanyikan lagu dengan ekspresi penuh penghayatan, memegang mikrofon di depan panggung, band terlihat lembut di latar belakang."],
-            ["03","Gitaris bermain","Medium close-up gitaris memainkan gitar elektrik dengan gerakan tangan natural mengikuti irama, vokalis dan panggung tetap terlihat samar di latar."],
-            ["04","Drummer bermain","Medium shot drummer memainkan drum kit secara natural dan ritmis, stik dan cymbal bergerak realistis mengikuti tempo lagu, ekspresi fokus, panggung kafe tetap konsisten."],
-            ["05","Suasana band","Wide cinematic shot seluruh band tampil bersama di panggung kafe: vokalis di tengah, gitaris dan pemain bass di sisi panggung, drummer dan keyboardist di belakang. Kamera menangkap kekompakan band, lampu panggung hangat, serta penonton menikmati musik; gerakan natural mengikuti irama."]
+            ["01","Panggung & penonton (intro)","Wide establishing shot panggung dan penonton saat intro instrumental. Vokalis terlihat dari jauh atau dari belakang, mikrofon diturunkan, mulut tertutup dan tidak bernyanyi. Fokus pada suasana kafe dan penonton menikmati intro."],
+            ["02","Vokalis menyanyi","Medium close-up vokalis utama mulai bernyanyi setelah intro selesai, ekspresi penuh penghayatan, gerakan bibir natural seperti menyanyikan lirik, memegang mikrofon. Jangan tampilkan adegan ini sebagai visual intro instrumental."],
+            ["03","Gitaris bermain","Medium close-up gitaris dan kedua tangan memainkan gitar elektrik secara natural mengikuti irama. Fokus pada jari fret dan tangan genjreng; jangan tampilkan wajah atau mulut vokalis."],
+            ["04","Drummer bermain","Medium shot drummer memainkan drum kit secara natural dan ritmis, stik dan cymbal bergerak realistis mengikuti tempo lagu. Fokus pada drummer; vokalis tidak terlihat."],
+            ["05","Suasana band","Wide cinematic shot seluruh band tampil bersama di panggung kafe. Vokalis berada di tengah tetapi terlihat kecil dalam frame, mulut tidak menjadi fokus kamera; gitaris, bassist, drummer, dan keyboardist memainkan instrumen secara natural, penonton menikmati musik."]
           ];
           const identity = [prompt, scenePrompt].join("\n");
           const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live GETARAN VIRTUAL.";
