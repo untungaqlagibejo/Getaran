@@ -59,7 +59,7 @@ def main():
             ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y",*args,"-filter_complex",";".join(filters),"-map","[vout]","-an","-c:v","libx264","-preset","veryfast","-crf","21","-pix_fmt","yuv420p","-movflags","+faststart",str(sequence)])
             update({"progress":40})
             output=root/"cafe-session.mp4"
-            ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-stream_loop","-1","-i",str(sequence),"-i",str(audio),"-vf",f"trim=duration={duration:.3f},setpts=PTS-STARTPTS","-map","0:v:0","-map","1:a:0","-t",f"{duration:.3f}","-c:v","libx264","-preset","veryfast","-crf","21","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",str(output)])
+            ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-stream_loop","-1","-i",str(sequence),"-i",str(audio),"-vf",f"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,trim=duration={duration:.3f},setpts=PTS-STARTPTS","-map","0:v:0","-map","1:a:0","-t",f"{duration:.3f}","-c:v","libx264","-preset","veryfast","-crf","28","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-shortest","-movflags","+faststart",str(output)])
             update({"progress":85})
             output_path=f'{job["user_id"]}/{JOB}.mp4'
             upload(output_path,output)
