@@ -611,3 +611,19 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
   flex-basis: 100%;
   min-height: 38px;
 }
+
+
+.cafe-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+.cafe-form-grid label,.cafe-band-member{display:flex;flex-direction:column;gap:8px;color:#b9c2d2;font-size:11px;font-weight:700}
+.cafe-form-grid input,.cafe-form-grid textarea,.cafe-band-member textarea{width:100%;box-sizing:border-box;border:1px solid #343c4c;border-radius:9px;background:#141925;color:#edf1f8;padding:12px;font:400 12px/1.6 Manrope,sans-serif;resize:vertical;outline:none}
+.cafe-form-grid input:focus,.cafe-form-grid textarea:focus,.cafe-band-member textarea:focus{border-color:#9b83e8;box-shadow:0 0 0 2px #9b83e822}
+.cafe-subheading{margin-top:30px;margin-bottom:10px}
+.cafe-band-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cafe-band-member{border:1px solid #2a3040;background:#191f2c;border-radius:12px;padding:15px}
+.cafe-band-member span{color:#b7a3f5;font-size:10px;letter-spacing:.08em}
+.cafe-prompt-preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#111722;border:1px solid #30394b;border-radius:10px;color:#c9d3e5;padding:16px;font:11px/1.8 ui-monospace,monospace;margin:12px 0}
+.cafe-actions{display:flex;gap:10px;flex-wrap:wrap}
+.cafe-actions button{border:1px solid #8066ce;border-radius:8px;background:#7557bd;color:#fff;padding:10px 14px;font-weight:700;font-size:11px;cursor:pointer}
+.cafe-actions .cafe-reset{background:#222a38;border-color:#414b5d;color:#cbd4e4}
+.cafe-storage-note{font-size:10px;color:#8f9aae;margin-top:10px}
+@media(max-width:760px){.cafe-form-grid,.cafe-band-grid{grid-template-columns:1fr}}
