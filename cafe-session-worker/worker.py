@@ -109,14 +109,13 @@ def main():
             output=root/"cafe-session.mp4"
             if intro_seconds>0:
                 visual_filter=f"[0:v]trim=duration={intro_seconds:.3f},setpts=PTS-STARTPTS[intro];[1:v]trim=duration={max(0.05,duration-intro_seconds):.3f},setpts=PTS-STARTPTS[voc];[intro][voc]concat=n=2:v=1:a=0,scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p[vout]"
-                video_inputs=["-i",str(intro_sequence),"-stream_loop","-1","-i",str(vocal_sequence),"-i",str(audio)]
+                video_inputs=["-stream_loop","-1","-i",str(intro_sequence),"-stream_loop","-1","-i",str(vocal_sequence),"-i",str(audio)]
                 audio_map="2:a:0"
             else:
                 visual_filter="[0:v]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p,trim=duration="+f"{duration:.3f}"+",setpts=PTS-STARTPTS[vout]"
                 video_inputs=["-stream_loop","-1","-i",str(vocal_sequence),"-i",str(audio)]
                 audio_map="1:a:0"
             ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y",*video_inputs,"-filter_complex",visual_filter,"-map","[vout]","-map",audio_map,"-t",f"{duration:.3f}","-c:v","libx264","-preset","veryfast","-crf","28","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-shortest","-movflags","+faststart",str(output)])
-            update({"progress":85})
             update({"progress":85})
             update({"progress":90})
             drive_token=get_drive_token()
