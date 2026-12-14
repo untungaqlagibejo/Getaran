@@ -2017,7 +2017,7 @@ function CafeSessionRender({ userId }) {
   const [jobs,setJobs]=useState([]);
   const [outputUrl,setOutputUrl]=useState("");
   const bucket="gv-cafe-session-assets";
-  const clipNames=["01 · Panggung & penonton","02 · Vokalis","03 · Gitaris","04 · Bassis","05 · Drummer & keyboardist"];
+  const clipNames=["01 · Panggung & penonton","02 · Vokalis","03 · Gitaris","04 · Drummer","05 · Suasana band"];
   async function loadDriveConnection(){
     const {data,error:statusError}=await supabase.functions.invoke("google-drive-oauth-callback",{body:{action:"status"}});
     if(!statusError&&data)setDriveConnection({connected:Boolean(data.connected),google_email:data.google_email||""});
@@ -2225,8 +2225,8 @@ function CafeSessionStudio({ userId }) {
             ["01","Wide shot panggung","Wide establishing shot memperlihatkan seluruh panggung kafe, vokalis di tengah, gitaris dan bassist di sisi depan, drummer dan keyboardist di belakang, serta pengunjung di meja foreground menikmati pertunjukan."],
             ["02","Vokalis menyanyi","Medium shot vokalis utama menyanyikan lagu dengan ekspresi penuh penghayatan, memegang mikrofon di depan panggung, band terlihat lembut di latar belakang."],
             ["03","Gitaris bermain","Medium close-up gitaris memainkan gitar elektrik dengan gerakan tangan natural mengikuti irama, vokalis dan panggung tetap terlihat samar di latar."],
-            ["04","Bassis bermain","Medium shot bassist memainkan bass elektrik dengan groove santai, ekspresi fokus, pencahayaan panggung hangat."],
-            ["05","Drummer & keyboardist","Medium wide shot drummer memainkan drum kit secara natural dan ritmis, sementara keyboardist memainkan keyboard di sisi panggung; keduanya terlihat jelas dalam satu frame, gerakan mengikuti irama, panggung kafe tetap konsisten."]
+            ["04","Drummer bermain","Medium shot drummer memainkan drum kit secara natural dan ritmis, stik dan cymbal bergerak realistis mengikuti tempo lagu, ekspresi fokus, panggung kafe tetap konsisten."],
+            ["05","Suasana band","Wide cinematic shot seluruh band tampil bersama di panggung kafe: vokalis di tengah, gitaris dan pemain bass di sisi panggung, drummer dan keyboardist di belakang. Kamera menangkap kekompakan band, lampu panggung hangat, serta penonton menikmati musik; gerakan natural mengikuti irama."]
           ];
           const identity = [prompt, scenePrompt].join("\n");
           const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live GETARAN VIRTUAL.";
@@ -2238,7 +2238,7 @@ function CafeSessionStudio({ userId }) {
       {clipPrompts.length>0 ? <>
         <div className="cafe-flow-heading"><strong>Rangkaian klip Cafe Session</strong><button type="button" onClick={() => { navigator.clipboard?.writeText(clipPrompts.map(p => p.number+" — "+p.name+"\\n"+p.text).join("\\n\\n")).then(() => setClipNotice("Semua prompt berhasil disalin.")); }}>Salin Semua Prompt</button></div>
         <div className="cafe-clip-grid">{clipPrompts.map(clip => <article className="cafe-clip-card" key={clip.number}><div className="cafe-clip-top"><span>{clip.number} / KLIP 8 DETIK</span><strong>{clip.name}</strong></div><textarea rows="8" value={clip.text} onChange={e => setClipPrompts(current => current.map(item => item.number===clip.number ? {...item,text:e.target.value} : item))}/><button type="button" onClick={() => { navigator.clipboard?.writeText(clip.text).then(() => setClipNotice("Prompt "+clip.number+" berhasil disalin.")); }}>Salin Prompt Klip {clip.number}</button></article>)}</div>
-      </> : <div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Siap membuat klip Flow</h2><p>Tekan tombol Buat 5 Prompt Klip. Kamu akan mendapatkan lima sudut pengambilan gambar: panggung dan penonton, vokalis, gitaris, bassis, serta drummer dan keyboardist.</p><span>5 KLIP × 8 DETIK</span></div>}
+      </> : <div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Siap membuat klip Flow</h2><p>Tekan tombol Buat 5 Prompt Klip. Kamu akan mendapatkan lima sudut pengambilan gambar: panggung dan penonton, vokalis, gitaris, drummer, serta suasana seluruh band.</p><span>5 KLIP × 8 DETIK</span></div>}
       <div className="bottom-note"><div className="note-icon">☕</div><div><strong>Alur kerja Flow</strong><p>Salin prompt satu per satu ke Flow. Buat setiap klip dengan karakter dan lokasi yang sama, lalu gabungkan hasilnya dengan audio lagu saat editing.</p></div></div>
     </>}
     <footer>GETARAN VIRTUAL <span>•</span> CAFE SESSION</footer>
