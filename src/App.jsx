@@ -2004,6 +2004,92 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 }
 
 
+
+function CafeSessionRender({ userId }) {
+  const [title,setTitle]=useState("");
+  const [audio,setAudio]=useState(null);
+  const [clips,setClips]=useState(Array(8).fill(null));
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState("");
+  const [error,setError]=useState("");
+  const [jobs,setJobs]=useState([]);
+  const [outputUrl,setOutputUrl]=useState("");
+  const bucket="gv-cafe-session-assets";
+  const clipNames=["01 · Panggung & penonton","02 · Vokalis","03 · Gitaris","04 · Bassis","05 · Drummer","06 · Keyboardist","07 · Reaksi penonton","08 · Vokalis & band"];
+  async function loadJobs(){
+    const {data,error:loadError}=await supabase.from("gv_cafe_render_jobs")
+      .select("id,title,status,progress,output_path,error_message,created_at")
+      .eq("user_id",userId).order("created_at",{ascending:false}).limit(10);
+    if(!loadError)setJobs(data||[]);
+  }
+  useEffect(()=>{loadJobs();},[userId]);
+  useEffect(()=>{
+    const timer=window.setInterval(loadJobs,5000);
+    return ()=>window.clearInterval(timer);
+  },[userId]);
+  async function startRender(){
+    setError("");setNotice("");setOutputUrl("");
+    if(!title.trim()){setError("Isi judul lagu terlebih dahulu.");return;}
+    if(!audio){setError("Pilih file audio lagu.");return;}
+    if(clips.some(file=>!file)){setError("Lengkapi seluruh 8 klip Flow terlebih dahulu.");return;}
+    if(!audio.type.startsWith("audio/")&&!/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(audio.name)){setError("File lagu harus berupa audio.");return;}
+    const invalid=clips.find(file=>!file.type.startsWith("video/")&&!/\.(mp4|mov|webm|m4v)$/i.test(file.name));
+    if(invalid){setError("Semua klip harus berupa video MP4, MOV, atau WebM.");return;}
+    setBusy(true);
+    const safe=(name)=>name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"-").replace(/^-+|-+$/g,"")||"media";
+    const base=userId+"/"+crypto.randomUUID();
+    try{
+      setNotice("Mengunggah audio lagu...");
+      const audioPath=base+"/audio-"+safe(audio.name);
+      const audioUpload=await supabase.storage.from(bucket).upload(audioPath,audio,{contentType:audio.type||"audio/mpeg",upsert:false});
+      if(audioUpload.error)throw audioUpload.error;
+      const clipPaths=[];
+      for(let i=0;i<clips.length;i++){
+        setNotice("Mengunggah klip Flow "+(i+1)+" dari 8...");
+        const path=base+"/clip-"+String(i+1).padStart(2,"0")+"-"+safe(clips[i].name);
+        const result=await supabase.storage.from(bucket).upload(path,clips[i],{contentType:clips[i].type||"video/mp4",upsert:false});
+        if(result.error)throw result.error;
+        clipPaths.push(path);
+      }
+      setNotice("Menyimpan antrean render Cafe Session...");
+      const {data:job,error:insertError}=await supabase.from("gv_cafe_render_jobs").insert({
+        user_id:userId,title:title.trim(),audio_path:audioPath,clip_paths:clipPaths,status:"queued",progress:0
+      }).select("id").single();
+      if(insertError)throw insertError;
+      setNotice("Memanggil worker render khusus Cafe Session...");
+      const {data:dispatchData,error:dispatchError}=await supabase.functions.invoke("dispatch-cafe-render",{body:{job_id:job.id}});
+      if(dispatchError||dispatchData?.error)throw new Error(dispatchData?.error||dispatchError?.message||"Worker belum berhasil dipanggil.");
+      setNotice("Render berhasil masuk antrean. Worker Cafe Session sedang memproses video.");
+      setAudio(null);setClips(Array(8).fill(null));
+      await loadJobs();
+    }catch(err){
+      setError("Gagal memulai render: "+(err?.message||"Kesalahan tidak diketahui")+". Jika antrean sudah tersimpan, periksa status render sebelum mengulang.");
+    }finally{setBusy(false);}
+  }
+  async function openOutput(job){
+    if(!job.output_path)return;
+    const {data,error:signedError}=await supabase.storage.from("gv-cafe-session-rendered").createSignedUrl(job.output_path,3600);
+    if(signedError){setError("Gagal membuka hasil render: "+signedError.message);return;}
+    setOutputUrl(data?.signedUrl||"");
+  }
+  return <div className="cafe-render-layout">
+    <div className="cafe-render-editor">
+      <div className="section-heading"><div><span className="eyebrow">WORKER TERPISAH</span><h2>Render Video Cafe Session</h2></div><span className="setup-tag"><i/> FFmpeg · 16:9</span></div>
+      <p className="cafe-storage-note">Gabungkan 8 klip Flow berdurasi 8 detik dengan audio lagu. Video klip disusun sesuai urutan, lalu rangkaian visual diulang secara halus sampai durasi lagu selesai. Proses ini memakai antrean dan worker khusus, terpisah dari render Studio Video.</p>
+      <label className="cafe-render-field">Judul lagu<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Masukkan judul lagu"/></label>
+      <label className="cafe-render-field">Audio lagu (MP3 / WAV / M4A)<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" onChange={e=>setAudio(e.target.files?.[0]||null)}/>{audio&&<small>{audio.name}</small>}</label>
+      <div className="cafe-render-clip-grid">{clipNames.map((name,index)=><label className="cafe-render-field" key={name}><span>{name}</span><input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" onChange={e=>setClips(current=>current.map((file,i)=>i===index?(e.target.files?.[0]||null):file))}/><small>{clips[index]?.name||"Belum dipilih"}</small></label>)}</div>
+      <div className="cafe-render-actions"><button type="button" disabled={busy} onClick={startRender}>{busy?"Menyiapkan render...":"Mulai Render Cafe Session"}</button></div>
+      {notice&&<p className="cafe-flow-notice">{notice}</p>}
+      {error&&<div className="publication-feedback error">{error}</div>}
+      {outputUrl&&<div className="cafe-render-output"><strong>Hasil render siap</strong><video src={outputUrl} controls playsInline/><a href={outputUrl} target="_blank" rel="noreferrer">Buka / Unduh MP4</a></div>}
+    </div>
+    <aside className="cafe-render-history"><div className="section-heading"><div><span className="eyebrow">ANTREAN KHUSUS</span><h2>Riwayat Render</h2></div><button type="button" onClick={loadJobs}>Muat ulang</button></div>
+      {jobs.length?jobs.map(job=><article className="cafe-render-job" key={job.id}><strong>{job.title}</strong><span className={"publication-status "+job.status}>{({queued:"Menunggu",processing:"Diproses",completed:"Selesai",failed:"Gagal"})[job.status]||job.status}</span><div className="cafe-render-progress"><i style={{width:Math.max(0,Math.min(100,job.progress||0))+"%"}}/></div><small>{job.status==="completed"?"Video selesai diproses":job.status==="failed"?(job.error_message||"Render gagal"):("Progress "+(job.progress||0)+"%")}</small>{job.status==="completed"&&<button type="button" onClick={()=>openOutput(job)}>Buka hasil MP4</button>}</article>):<div className="publication-empty">Belum ada riwayat render Cafe Session.</div>}
+    </aside>
+  </div>;
+}
+
 function CafeSessionStudio({ userId }) {
   const [activeTab, setActiveTab] = useState("Personil");
   const [songTitle, setSongTitle] = useState("");
@@ -2074,7 +2160,7 @@ function CafeSessionStudio({ userId }) {
   return <section className="content">
     <div className="welcome-row"><div><div className="eyebrow">LIVE CAFE SESSION</div><h1>Cafe <em>Session.</em></h1><p>Kelola seluruh kebutuhan produksi pertunjukan kafe dalam satu tempat.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
     <div className="cafe-tabs" role="tablist" aria-label="Menu Cafe Session">
-      {["Personil","Panggung Kafe","Prompt"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab===tab} className={activeTab===tab ? "cafe-tab active" : "cafe-tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}
+      {["Personil","Panggung Kafe","Prompt","Render"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab===tab} className={activeTab===tab ? "cafe-tab active" : "cafe-tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}
     </div>
     {activeTab==="Personil" && <>
       <div className="section-heading"><div><span className="eyebrow">KARAKTER UTAMA</span><h2>Personil Penyanyi & Band</h2></div><span className="setup-tag"><i /> {saved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
@@ -2106,6 +2192,7 @@ function CafeSessionStudio({ userId }) {
       <pre className="cafe-prompt-preview">{scenePrompt}</pre>
       <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(scenePrompt).then(() => window.alert("Prompt panggung kafe berhasil disalin.")); }}>Salin Prompt Panggung Kafe</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan desain panggung kafe ke pengaturan awal?")) setScene(sceneDefaults); }}>Reset Panggung Kafe</button></div>
     </>}
+    {activeTab==="Render" && <CafeSessionRender userId={userId}/>}
     {activeTab==="Prompt" && <>
       <div className="section-heading"><div><span className="eyebrow">SETUP 03 / FLOW VIDEO</span><h2>Prompt & Klip Flow</h2></div><span className="setup-tag"><i /> Klip 8 detik</span></div>
       <p className="cafe-storage-note">Masukkan judul lagu, lalu buat rangkaian prompt visual. Setiap prompt otomatis menggabungkan identitas personil dan panggung kafe yang sudah disiapkan.</p>
