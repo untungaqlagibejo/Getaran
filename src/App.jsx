@@ -2138,7 +2138,7 @@ function CafeSessionStudio({ userId }) {
   const sceneKey = "gv-cafe-scene-v1-" + userId;
   const sceneDefaults = {
     cafeStyle: "Kafe modern industrial yang hangat dan elegan, interior kayu gelap, bata ekspos, tanaman hijau, suasana intim.",
-    stage: "Panggung kecil permanen di salah satu sisi kafe, sedikit lebih tinggi dari lantai pengunjung, dengan backdrop kayu dan logo Cafe Session tanpa tulisan tambahan.",
+    stage: "Panggung kecil permanen di salah satu sisi kafe, sedikit lebih tinggi dari lantai pengunjung, dengan backdrop kayu dan logo GETARAN VIRTUAL tanpa tulisan tambahan.",
     lighting: "Lampu panggung warm amber dan soft white, pencahayaan wajah vokalis jelas, cahaya lembut menyinari pemain band, latar kafe sedikit redup.",
     audience: "Pengunjung dewasa Indonesia duduk di meja-meja kafe menghadap panggung, menikmati musik, beberapa tersenyum dan bertepuk tangan secara natural.",
     layout: "Vokalis di tengah depan panggung, gitaris dan bassist di sisi kiri-kanan agak ke belakang, drummer di belakang tengah, keyboardist di belakang samping. Penonton terlihat di foreground dan sisi ruangan.",
@@ -2232,7 +2232,7 @@ function CafeSessionStudio({ userId }) {
             ["08","Vokalis dan band","Medium wide shot vokalis menyanyikan bagian paling kuat bersama band yang tampil kompak, penonton tampak menikmati pertunjukan di depan panggung."]
           ];
           const identity = [prompt, scenePrompt].join("\n");
-          const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live Cafe Session.";
+          const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live GETARAN VIRTUAL.";
           setClipPrompts(shots.map(([number,name,action]) => ({number,name,text:titleLine+" Durasi tepat 8 detik. "+identity+"\nAdegan klip: "+action+"\nVisual realistis sinematik, gerakan manusia dan instrumen natural, kamera stabil dengan gerakan halus sesuai shot, tidak ada perpindahan lokasi, tanpa teks, subtitle, logo acak, atau watermark. Video tanpa audio; musik lagu ditambahkan saat proses editing. Jaga wajah, pakaian, instrumen, tata panggung, dan interior sama persis dengan klip lain. "})));
           setClipNotice("8 prompt klip berhasil dibuat dari pengaturan Personil dan Panggung Kafe.");
         }}>Buat 8 Prompt Klip</button>
