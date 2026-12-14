@@ -2074,7 +2074,7 @@ function CafeSessionStudio({ userId }) {
   return <section className="content">
     <div className="welcome-row"><div><div className="eyebrow">LIVE CAFE SESSION</div><h1>Cafe <em>Session.</em></h1><p>Kelola seluruh kebutuhan produksi pertunjukan kafe dalam satu tempat.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
     <div className="cafe-tabs" role="tablist" aria-label="Menu Cafe Session">
-      {["Personil","Panggung Kafe","Menu lainnya"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab===tab} className={activeTab===tab ? "cafe-tab active" : "cafe-tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}
+      {["Personil","Panggung Kafe","Prompt"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab===tab} className={activeTab===tab ? "cafe-tab active" : "cafe-tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}
     </div>
     {activeTab==="Personil" && <>
       <div className="section-heading"><div><span className="eyebrow">KARAKTER UTAMA</span><h2>Personil Penyanyi & Band</h2></div><span className="setup-tag"><i /> {saved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
@@ -2106,7 +2106,7 @@ function CafeSessionStudio({ userId }) {
       <pre className="cafe-prompt-preview">{scenePrompt}</pre>
       <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(scenePrompt).then(() => window.alert("Prompt panggung kafe berhasil disalin.")); }}>Salin Prompt Panggung Kafe</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan desain panggung kafe ke pengaturan awal?")) setScene(sceneDefaults); }}>Reset Panggung Kafe</button></div>
     </>}
-    {activeTab==="Menu lainnya" && <>
+    {activeTab==="Prompt" && <>
       <div className="section-heading"><div><span className="eyebrow">SETUP 03 / FLOW VIDEO</span><h2>Prompt & Klip Flow</h2></div><span className="setup-tag"><i /> Klip 8 detik</span></div>
       <p className="cafe-storage-note">Masukkan judul lagu, lalu buat rangkaian prompt visual. Setiap prompt otomatis menggabungkan identitas personil dan panggung kafe yang sudah disiapkan.</p>
       <div className="cafe-flow-toolbar">
