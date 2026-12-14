@@ -2006,6 +2006,9 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
 function CafeSessionStudio({ userId }) {
   const [activeTab, setActiveTab] = useState("Personil");
+  const [songTitle, setSongTitle] = useState("");
+  const [clipPrompts, setClipPrompts] = useState([]);
+  const [clipNotice, setClipNotice] = useState("");
   const storageKey = "gv-cafe-session-v1-" + userId;
   const defaults = {
     singerName: "Vokalis Utama",
@@ -2103,7 +2106,35 @@ function CafeSessionStudio({ userId }) {
       <pre className="cafe-prompt-preview">{scenePrompt}</pre>
       <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(scenePrompt).then(() => window.alert("Prompt panggung kafe berhasil disalin.")); }}>Salin Prompt Panggung Kafe</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan desain panggung kafe ke pengaturan awal?")) setScene(sceneDefaults); }}>Reset Panggung Kafe</button></div>
     </>}
-    {activeTab==="Menu lainnya" && <div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Menu lainnya</h2><p>Ruang ini disiapkan untuk fitur lanjutan Cafe Session seperti Prompt & Klip Flow serta Susun & Render Video.</p><span>FITUR BERIKUTNYA</span></div>}
+    {activeTab==="Menu lainnya" && <>
+      <div className="section-heading"><div><span className="eyebrow">SETUP 03 / FLOW VIDEO</span><h2>Prompt & Klip Flow</h2></div><span className="setup-tag"><i /> Klip 8 detik</span></div>
+      <p className="cafe-storage-note">Masukkan judul lagu, lalu buat rangkaian prompt visual. Setiap prompt otomatis menggabungkan identitas personil dan panggung kafe yang sudah disiapkan.</p>
+      <div className="cafe-flow-toolbar">
+        <label>Judul lagu<input value={songTitle} onChange={e => setSongTitle(e.target.value)} placeholder="Contoh: Aku Pernah Jadi Rumahmu" /></label>
+        <button type="button" onClick={() => {
+          const shots = [
+            ["01","Wide shot panggung","Wide establishing shot memperlihatkan seluruh panggung kafe, vokalis di tengah, gitaris dan bassist di sisi depan, drummer dan keyboardist di belakang, serta pengunjung di meja foreground menikmati pertunjukan."],
+            ["02","Vokalis menyanyi","Medium shot vokalis utama menyanyikan lagu dengan ekspresi penuh penghayatan, memegang mikrofon di depan panggung, band terlihat lembut di latar belakang."],
+            ["03","Gitaris bermain","Medium close-up gitaris memainkan gitar elektrik dengan gerakan tangan natural mengikuti irama, vokalis dan panggung tetap terlihat samar di latar."],
+            ["04","Bassis bermain","Medium shot bassist memainkan bass elektrik dengan groove santai, ekspresi fokus, pencahayaan panggung hangat."],
+            ["05","Drummer bermain","Medium shot drummer memainkan drum kit secara natural dan ritmis, cymbal bergerak realistis, panggung kafe tetap konsisten."],
+            ["06","Keyboardist bermain","Medium shot keyboardist memainkan keyboard dengan penuh penghayatan, lampu panggung amber lembut, suasana live cafe."],
+            ["07","Reaksi penonton","Reaction shot pengunjung dewasa Indonesia di meja kafe tersenyum, menikmati musik, mengangguk mengikuti irama dan bertepuk tangan secara natural; panggung terlihat di latar."],
+            ["08","Vokalis dan band","Medium wide shot vokalis menyanyikan bagian paling kuat bersama band yang tampil kompak, penonton tampak menikmati pertunjukan di depan panggung."]
+          ];
+          const identity = [prompt, scenePrompt].join("\\n");
+          const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live Cafe Session.";
+          setClipPrompts(shots.map(([number,name,action]) => ({number,name,text:titleLine+" Durasi tepat 8 detik. "+identity+"\\nAdegan klip: "+action+"\\nVisual realistis sinematik, gerakan manusia dan instrumen natural, kamera stabil dengan gerakan halus sesuai shot, tidak ada perpindahan lokasi, tanpa teks, subtitle, logo acak, atau watermark. Video tanpa audio; musik lagu ditambahkan saat proses editing. Jaga wajah, pakaian, instrumen, tata panggung, dan interior sama persis dengan klip lain. "})));
+          setClipNotice("8 prompt klip berhasil dibuat dari pengaturan Personil dan Panggung Kafe.");
+        }}>Buat 8 Prompt Klip</button>
+      </div>
+      {clipNotice && <p className="cafe-flow-notice">{clipNotice}</p>}
+      {clipPrompts.length>0 ? <>
+        <div className="cafe-flow-heading"><strong>Rangkaian klip Cafe Session</strong><button type="button" onClick={() => { navigator.clipboard?.writeText(clipPrompts.map(p => p.number+" — "+p.name+"\\n"+p.text).join("\\n\\n")).then(() => setClipNotice("Semua prompt berhasil disalin.")); }}>Salin Semua Prompt</button></div>
+        <div className="cafe-clip-grid">{clipPrompts.map(clip => <article className="cafe-clip-card" key={clip.number}><div className="cafe-clip-top"><span>{clip.number} / KLIP 8 DETIK</span><strong>{clip.name}</strong></div><textarea rows="8" value={clip.text} onChange={e => setClipPrompts(current => current.map(item => item.number===clip.number ? {...item,text:e.target.value} : item))}/><button type="button" onClick={() => { navigator.clipboard?.writeText(clip.text).then(() => setClipNotice("Prompt "+clip.number+" berhasil disalin.")); }}>Salin Prompt Klip {clip.number}</button></article>)}</div>
+      </> : <div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Siap membuat klip Flow</h2><p>Tekan tombol Buat 8 Prompt Klip. Kamu akan mendapatkan delapan sudut pengambilan gambar: panggung, vokalis, empat pemain band, penonton, dan penampilan bersama.</p><span>8 KLIP × 8 DETIK</span></div>}
+      <div className="bottom-note"><div className="note-icon">☕</div><div><strong>Alur kerja Flow</strong><p>Salin prompt satu per satu ke Flow. Buat setiap klip dengan karakter dan lokasi yang sama, lalu gabungkan hasilnya dengan audio lagu saat editing.</p></div></div>
+    </>}
     <footer>GETARAN VIRTUAL <span>•</span> CAFE SESSION</footer>
   </section>;
 }
