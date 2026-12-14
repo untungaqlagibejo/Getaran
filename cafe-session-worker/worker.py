@@ -8,7 +8,8 @@ KEY=os.environ["SUPABASE_SECRET_KEY"]
 JOB=os.environ["CAFE_RENDER_JOB_ID"]
 H={"apikey":KEY,"Authorization":f"Bearer {KEY}"}
 IN_BUCKET="gv-cafe-session-assets"
-OUT_BUCKET="gv-cafe-session-rendered"
+DRIVE_TOKEN_FUNCTION=URL+"/functions/v1/cafe-drive-worker-token"
+DRIVE_FOLDER_NAMES=["GV","Cafe Session","Video Hasil Render"]
 
 def request(method,path,**kwargs):
     r=requests.request(method,URL+path,headers={**H,**kwargs.pop("headers",{})},timeout=900,**kwargs)
@@ -23,10 +24,43 @@ def download(bucket,path,dest):
     if not r.ok: raise RuntimeError(f"Download failed {r.status_code}: {r.text[:500]}")
     dest.write_bytes(r.content)
 
-def upload(path,src):
-    with src.open("rb") as f:
-        r=requests.post(f"{URL}/storage/v1/object/{OUT_BUCKET}/{quote(path,safe='/')}",headers={**H,"Content-Type":"video/mp4","x-upsert":"true"},data=f,timeout=900)
-    if not r.ok: raise RuntimeError(f"Upload failed {r.status_code}: {r.text[:1000]}")
+def get_drive_token():
+    r=requests.post(DRIVE_TOKEN_FUNCTION,headers={**H,"Content-Type":"application/json"},json={"job_id":JOB},timeout=90)
+    if not r.ok: raise RuntimeError("Google Drive token failed %s: %s" % (r.status_code,r.text[:800]))
+    token=r.json().get("access_token")
+    if not token: raise RuntimeError("Google Drive tidak mengirim access token.")
+    return token
+
+def drive_request(method,url,token,**kwargs):
+    headers={"Authorization":"Bearer "+token,**kwargs.pop("headers",{})}
+    r=requests.request(method,url,headers=headers,timeout=900,**kwargs)
+    if not r.ok: raise RuntimeError("Google Drive API %s: %s" % (r.status_code,r.text[:1200]))
+    return r.json() if r.content else None
+
+def ensure_drive_folder(name,parent,token):
+    q="name = '"+name.replace("'","\\'")+"' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    if parent: q += " and '"+parent+"' in parents"
+    result=drive_request("GET","https://www.googleapis.com/drive/v3/files",token,params={"q":q,"fields":"files(id,name)","pageSize":10})
+    if result.get("files"): return result["files"][0]["id"]
+    metadata={"name":name,"mimeType":"application/vnd.google-apps.folder"}
+    if parent: metadata["parents"]=[parent]
+    created=drive_request("POST","https://www.googleapis.com/drive/v3/files",token,json=metadata,headers={"Content-Type":"application/json"})
+    return created["id"]
+
+def upload_to_drive(src,title,token):
+    parent=None
+    for folder in DRIVE_FOLDER_NAMES: parent=ensure_drive_folder(folder,parent,token)
+    metadata={"name":title+".mp4","mimeType":"video/mp4","parents":[parent]}
+    session=requests.post("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink",
+        headers={"Authorization":"Bearer "+token,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":"video/mp4","X-Upload-Content-Length":str(src.stat().st_size)},
+        json=metadata,timeout=90)
+    if not session.ok: raise RuntimeError("Google Drive upload session failed %s: %s" % (session.status_code,session.text[:1000]))
+    upload_url=session.headers.get("Location")
+    if not upload_url: raise RuntimeError("Google Drive tidak memberikan URL upload.")
+    with src.open("rb") as stream:
+        result=requests.put(upload_url,data=stream,headers={"Content-Type":"video/mp4","Content-Length":str(src.stat().st_size)},timeout=1800)
+    if not result.ok: raise RuntimeError("Google Drive upload failed %s: %s" % (result.status_code,result.text[:1000]))
+    return result.json()
 
 def ffmpeg(args):
     p=subprocess.run(args,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
@@ -49,7 +83,7 @@ def main():
                 clip=root/f"clip-{i+1:02d}"
                 download(IN_BUCKET,path,clip); args += ["-i",str(clip)]
                 label=f"v{i}"
-                filters.append(f"[{i}:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,setsar=1,format=yuv420p[{label}]")
+                filters.append(f"[{i}:v]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p[{label}]")
                 labels.append(f"[{label}]")
                 update({"progress":5+int((i+1)*3)})
             duration=float(ffmpeg(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio)]))
@@ -61,9 +95,12 @@ def main():
             output=root/"cafe-session.mp4"
             ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-stream_loop","-1","-i",str(sequence),"-i",str(audio),"-vf",f"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,trim=duration={duration:.3f},setpts=PTS-STARTPTS","-map","0:v:0","-map","1:a:0","-t",f"{duration:.3f}","-c:v","libx264","-preset","veryfast","-crf","28","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-shortest","-movflags","+faststart",str(output)])
             update({"progress":85})
-            output_path=f'{job["user_id"]}/{JOB}.mp4'
-            upload(output_path,output)
-            update({"status":"completed","progress":100,"output_path":output_path,"finished_at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"error_message":None})
+            update({"progress":90})
+            drive_token=get_drive_token()
+            drive_file=upload_to_drive(output,job["title"],drive_token)
+            output_path="drive:"+drive_file["id"]
+            output_url=drive_file.get("webViewLink") or ("https://drive.google.com/file/d/"+drive_file["id"]+"/view")
+            update({"status":"completed","progress":100,"output_path":output_path,"output_url":output_url,"finished_at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"error_message":None})
     except Exception as e:
         traceback.print_exc()
         update({"status":"failed","error_message":str(e)[:4000],"finished_at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())})
