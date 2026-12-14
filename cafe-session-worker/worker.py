@@ -77,7 +77,7 @@ def main():
             update({"status":"processing","progress":2,"error_message":None})
             download(IN_BUCKET,job["audio_path"],audio)
             paths=job["clip_paths"]
-            if not isinstance(paths,list) or len(paths)!=8: raise RuntimeError("Harus ada tepat 8 klip Flow.")
+            if not isinstance(paths,list) or len(paths)!=5: raise RuntimeError("Harus ada tepat 5 klip Flow.")
             args=[]; filters=[]; labels=[]
             for i,path in enumerate(paths):
                 clip=root/f"clip-{i+1:02d}"
@@ -88,7 +88,7 @@ def main():
                 update({"progress":5+int((i+1)*3)})
             duration=float(ffmpeg(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio)]))
             if duration<=0: raise RuntimeError("Durasi audio tidak valid.")
-            filters.append("".join(labels)+"concat=n=8:v=1:a=0[vout]")
+            filters.append("".join(labels)+"concat=n=5:v=1:a=0[vout]")
             sequence=root/"sequence.mp4"
             ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y",*args,"-filter_complex",";".join(filters),"-map","[vout]","-an","-c:v","libx264","-preset","veryfast","-crf","21","-pix_fmt","yuv420p","-movflags","+faststart",str(sequence)])
             update({"progress":40})
