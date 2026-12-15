@@ -2124,8 +2124,8 @@ function CafeSessionStudio({ userId }) {
   const storageKey = "gv-cafe-session-v1-" + userId;
   const defaults = {
     band: [
-      { role: "Gitaris perempuan", detail: "Perempuan Indonesia dewasa muda, cantik dan imut, wajah manis, rambut hitam panjang bergelombang, outfit panggung kasual elegan warna gelap, memainkan gitar elektrik sunburst. Saat lagu bersuara perempuan, gitaris ini menjadi penyanyi utama." },
-      { role: "Keyboardist laki-laki", detail: "Laki-laki Indonesia dewasa muda, ganteng dan cool, rambut hitam rapi, outfit panggung hitam modern, memainkan keyboard synthesizer. Saat lagu bersuara laki-laki, keyboardist ini menjadi penyanyi utama." }
+      { role: "Gitaris perempuan", detail: "Gunakan karakter perempuan yang sudah disimpan di Google Flow: wajah cantik, imut dan menggemaskan, rambut panjang bergelombang, outfit cream dan jeans biru gelap, memegang gitar elektrik sunburst yang sama. Pertahankan identitas Character Reference Flow persis di semua klip. Saat bagian vokal perempuan, dia bernyanyi sambil memainkan gitar." },
+      { role: "Keyboardist laki-laki", detail: "Gunakan karakter laki-laki yang sudah disimpan di Google Flow: tampan dan keren, rambut hitam rapi, kemeja hitam dan celana gelap, memainkan keyboard elektronik hitam yang sama. Pertahankan identitas Character Reference Flow persis di semua klip. Saat bagian vokal laki-laki, dia bernyanyi sambil memainkan keyboard." }
     ]
   };
   const [profile, setProfile] = useState(() => {
@@ -2147,7 +2147,7 @@ function CafeSessionStudio({ userId }) {
     stage: "Panggung kecil permanen di salah satu sisi kafe, sedikit lebih tinggi dari lantai pengunjung, dengan backdrop kayu dan logo GETARAN VIRTUAL tanpa tulisan tambahan.",
     lighting: "Lampu panggung warm amber dan soft white, pencahayaan wajah kedua pemain jelas, latar kafe sedikit redup.",
     audience: "Pengunjung dewasa Indonesia duduk di meja-meja kafe menghadap panggung, menikmati musik, beberapa tersenyum dan bertepuk tangan secara natural.",
-    layout: "Panggung kafe kecil dan intim, hanya dua personel: gitaris perempuan cantik-imut di sisi kanan panggung dan keyboardist laki-laki ganteng-cool di sisi kiri. Keduanya dapat bernyanyi sambil memainkan instrumen sesuai jenis suara lagu. Tidak ada vokalis tambahan, drummer, bassist, atau pemain lain. Penonton duduk di meja-meja dekat panggung.",
+    layout: "Panggung kafe kecil dan intim, hanya dua karakter Flow yang sama di semua klip: gitaris perempuan selalu di sisi kanan panggung dengan gitar elektrik sunburst, keyboardist laki-laki selalu di sisi kiri dengan keyboard elektronik hitam. Tidak ada vokalis tambahan atau personel band lain. Penonton berada di area meja penonton, terpisah dari area panggung. Posisi kiri-kanan, wajah, pakaian, instrumen, dan tata panggung tidak boleh berubah.",
     camera: "Gaya video musik live profesional, sinematik realistis, variasi wide shot panggung, medium shot pemain yang bernyanyi, close-up instrumen, dan reaction shot penonton."
   };
   const [scene, setScene] = useState(() => {
@@ -2175,7 +2175,7 @@ function CafeSessionStudio({ userId }) {
     "Pencahayaan: " + scene.lighting,
     "Penonton: " + scene.audience,
     "Posisi personel dan tata ruang: " + scene.layout,
-    "KUNCI KOMPOSISI MUTLAK: tepat dua musisi saja. Gitaris perempuan cantik-imut di sisi kanan gambar memegang satu gitar. Keyboardist laki-laki ganteng-cool di sisi kiri gambar memainkan satu keyboard. Tidak ada vokalis terpisah, drummer, bassist, gitaris atau keyboardist tambahan, dan tidak ada duplikasi orang. Jangan menukar posisi kiri-kanan atau membalik komposisi.",
+    "KUNCI IDENTITAS DAN KOMPOSISI: gunakan tepat dua karakter tersimpan dari Google Flow yang sama pada kelima klip. Gitaris perempuan selalu di sisi kanan gambar dengan gitar elektrik sunburst yang sama. Keyboardist laki-laki selalu di sisi kiri gambar dengan keyboard elektronik hitam yang sama. Pertahankan wajah, rambut, pakaian, bentuk tubuh, dan instrumen persis sama. Hanya dua pemain ini yang berada di panggung; tidak ada vokalis tambahan, drummer, bassist, personel lain, atau duplikasi karakter. Jangan menukar posisi kiri-kanan atau membalik komposisi. Posisi duduk/berdiri mengikuti instruksi khusus masing-masing klip.",
     "Gaya kamera: " + scene.camera,
     "Jaga kesinambungan interior, posisi panggung, meja, pencahayaan, dan suasana penonton. Jangan berpindah lokasi."
   ].join("\n");
@@ -2217,16 +2217,16 @@ function CafeSessionStudio({ userId }) {
     {activeTab==="Render" && <CafeSessionRender userId={userId}/>}
     {activeTab==="Prompt" && <>
       <div className="section-heading"><div><span className="eyebrow">SETUP 03 / FLOW VIDEO</span><h2>Prompt & Klip Flow</h2></div><span className="setup-tag"><i /> Klip 8 detik</span></div>
-      <p className="cafe-storage-note">Buat lima klip Flow. Pilih jenis vokal saat render agar visual penyanyi mengikuti suara lagu.</p>
+      <p className="cafe-storage-note">Buat lima klip Flow yang saling konsisten. Gunakan dua Character Reference Flow yang sama pada setiap klip. Klip 1: keduanya berdiri tanpa kursi di panggung. Klip 2–5: keduanya duduk di kursi masing-masing.</p>
       <div className="cafe-flow-toolbar">
         <label>Judul lagu<input value={songTitle} onChange={e => setSongTitle(e.target.value)} placeholder="Contoh: Aku Pernah Jadi Rumahmu" /></label>
         <button type="button" onClick={() => {
           const shots = [
-            ["01","Panggung & penonton","Wide establishing shot panggung dan penonton saat intro instrumental. Kedua pemain terlihat memainkan instrumen, tidak ada yang bernyanyi dan mulut keduanya tertutup."],
-            ["02","Gitaris perempuan bernyanyi","Medium close-up gitaris perempuan yang sama, cantik dan imut, bernyanyi sambil memainkan gitar elektrik. Gerakan bibir jelas, natural, sinkron dengan nyanyian perempuan. Keyboardist tidak bernyanyi dan mulutnya diam."],
-            ["03","Keyboardist laki-laki bernyanyi","Medium close-up keyboardist laki-laki yang sama, ganteng dan cool, bernyanyi sambil memainkan keyboard. Gerakan bibir jelas, natural, sinkron dengan nyanyian laki-laki. Gitaris tidak bernyanyi dan mulutnya diam."],
-            ["04","Duet — keduanya bernyanyi","Two-shot medium kedua pemain. Gitaris perempuan dan keyboardist laki-laki bernyanyi bersama sambil memainkan instrumen masing-masing. Keduanya melakukan gerakan bibir natural seperti duet, bukan lip movement acak."],
-            ["05","Duo memainkan musik","Wide cinematic shot hanya dua personel: gitaris perempuan di kanan dan keyboardist laki-laki di kiri. Keduanya memainkan instrumen, tidak bernyanyi, mulut tertutup. Penonton menikmati musik."]
+            ["01","Panggung & penonton","WIDE ESTABLISHING SHOT. Kedua karakter berada DI ATAS PANGGUNG DAN BERDIRI TEGAK sepanjang klip: gitaris perempuan di sisi kanan berdiri sambil memegang gitar elektrik sunburst; keyboardist laki-laki di sisi kiri berdiri di depan keyboard stand dan memainkan keyboard. TIDAK ADA KURSI ATAU STOOL DI ATAS PANGGUNG. Penonton duduk di kursi masing-masing pada meja kafe di area penonton, menghadap panggung. Ini suasana intro instrumental: tidak ada yang bernyanyi, kedua mulut tertutup, tidak ada gerakan bibir. Tampilkan panggung dan penonton dalam satu wide shot."],
+            ["02","Gitaris perempuan bernyanyi","GITARIS PEREMPUAN DUDUK DI ATAS SATU KURSI PANGGUNG sepanjang klip, terlihat jelas sedang duduk, bernyanyi sambil memainkan gitar elektrik sunburst. Gunakan karakter perempuan tersimpan di Flow yang sama persis. Gerakan bibir natural dan sinkron dengan vokal perempuan. Keyboardist laki-laki juga DUDUK DI KURSI TERPISAH di sisi kiri, memainkan keyboard dan tidak bernyanyi; mulutnya tertutup. Medium-wide shot yang memperlihatkan posisi duduk dan kedua instrumen."],
+            ["03","Keyboardist laki-laki bernyanyi","KEYBOARDIST LAKI-LAKI DUDUK DI ATAS SATU KURSI DI BELAKANG KEYBOARD sepanjang klip, bernyanyi sambil memainkan keyboard elektronik hitam. Gunakan karakter laki-laki tersimpan di Flow yang sama persis. Gerakan bibir natural dan sinkron dengan vokal laki-laki. Gitaris perempuan DUDUK DI KURSI TERPISAH di sisi kanan, memainkan gitar elektrik sunburst tanpa bernyanyi; mulutnya tertutup. Medium-wide shot yang memperlihatkan posisi duduk dan kedua instrumen."],
+            ["04","Duet — keduanya bernyanyi","TWO-SHOT MEDIUM-WIDE. Kedua karakter DUDUK di kursi masing-masing sepanjang klip. Gitaris perempuan duduk di sisi kanan, bernyanyi sambil memainkan gitar elektrik sunburst. Keyboardist laki-laki duduk di sisi kiri di belakang keyboard elektronik hitam, bernyanyi sambil memainkan keyboard. Keduanya bernyanyi bersama sebagai duet dengan gerakan bibir natural dan selaras; jangan membuat gerakan mulut acak. Pertahankan posisi kanan-kiri dan jarak kedua pemain."],
+            ["05","Duo memainkan musik","WIDE CINEMATIC SHOT. Kedua karakter DUDUK di kursi masing-masing sepanjang klip. Gitaris perempuan duduk di sisi kanan dan memainkan gitar elektrik sunburst; keyboardist laki-laki duduk di sisi kiri di belakang keyboard elektronik hitam dan memainkan keyboard. Ini instrumental saja: tidak ada yang bernyanyi, kedua mulut tertutup dan tidak ada gerakan bibir. Penonton menikmati musik di area meja kafe. Hanya dua pemain yang tampil di panggung."]
           ];
           const identity = [prompt, scenePrompt].join("\n");
           const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live GETARAN VIRTUAL.";
