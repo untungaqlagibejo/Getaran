@@ -6,7 +6,7 @@ job schema. It does not write to Supabase or dispatch legacy render jobs.
 ## 1. Audio analysis
 
 ```bash
-python analyze_audio.py --audio song.mp3 --title "Judul Lagu" --output timeline.json
+python cafe-session-worker/cpu_pipeline/analyze_audio.py --audio song.mp3 --title "Judul Lagu" --output timeline.json
 ```
 
 Produces duration, an estimated BPM, beat timestamps, and coarse energy sections.
