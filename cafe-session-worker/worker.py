@@ -116,24 +116,94 @@ def ffmpeg_with_progress(args,total_duration,progress_start=42,progress_span=40)
             if process.stdout:
                 process.stdout.close()
 
+def wait_for_lipsync(timeout_seconds=10200):
+    started=time.monotonic()
+    last_progress=-1
+    while time.monotonic()-started<timeout_seconds:
+        rows=request("GET",f"/rest/v1/gv_cafe_render_jobs?id=eq.{JOB}&select=lipsync_status,lipsync_progress,lipsync_output_paths,lipsync_error")
+        if not rows:
+            raise RuntimeError("Status LipSync job tidak ditemukan.")
+        row=rows[0]
+        state=row.get("lipsync_status")
+        pct=int(row.get("lipsync_progress") or 0)
+        overall=min(35,5+int(pct*0.30))
+        if overall>last_progress:
+            update({"progress":overall})
+            last_progress=overall
+        if state=="completed":
+            return row.get("lipsync_output_paths") or {}
+        if state=="failed":
+            raise RuntimeError("LatentSync gagal: "+str(row.get("lipsync_error") or "Kesalahan tanpa rincian"))
+        if state=="skipped":
+            raise RuntimeError("LipSync dilewati, tetapi render ini memerlukan hasil LatentSync.")
+        print(f"[LatentSync] Menunggu Colab GPU: {state} {pct}%",flush=True)
+        time.sleep(15)
+    raise RuntimeError("Waktu tunggu Colab GPU habis (170 menit). Pastikan notebook Colab tetap berjalan.")
+
+def build_lipsync_sequence(root, lipsync_data, voice_type):
+    chunks=lipsync_data.get("chunks",[])
+    if not chunks:
+        raise RuntimeError("Colab tidak mengirim daftar hasil LipSync.")
+    parts=[]
+    for index,chunk in enumerate(chunks):
+        duration=float(chunk.get("duration",8))
+        if duration<=0:
+            continue
+        selections=[]
+        if voice_type=="female":
+            selections=[("female",0.0,duration)]
+        elif voice_type=="male":
+            selections=[("male",0.0,duration)]
+        elif voice_type=="duet":
+            first=min(4.0,duration)
+            if first>0: selections.append(("female",0.0,first))
+            second=max(0.0,duration-4.0)
+            if second>0: selections.append(("male",4.0,second))
+        else:
+            raise RuntimeError("Jenis suara tidak dikenal untuk LipSync.")
+        for singer,offset,span in selections:
+            object_path=chunk.get(singer)
+            if not object_path:
+                raise RuntimeError(f"Hasil LipSync {singer} pada segmen {index+1} tidak tersedia.")
+            source=root/f"lipsync-{index:04d}-{singer}.mp4"
+            target=root/f"lipsync-part-{len(parts):04d}.mp4"
+            download(IN_BUCKET,object_path,source)
+            ffmpeg([
+                "ffmpeg","-hide_banner","-loglevel","error","-y",
+                "-ss",f"{offset:.3f}","-i",str(source),"-t",f"{span:.3f}",
+                "-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p",
+                "-an","-c:v","libx264","-preset","veryfast","-crf","21","-pix_fmt","yuv420p",
+                "-movflags","+faststart",str(target)
+            ])
+            parts.append(target)
+    if not parts:
+        raise RuntimeError("Tidak ada segmen LipSync yang bisa dirangkai.")
+    listing=root/"lipsync-full-sequence.txt"
+    listing.write_text("".join("file '"+str(p).replace("'","'\\''")+"'\\n" for p in parts))
+    target=root/"lipsync-full-sequence.mp4"
+    ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(listing),"-c","copy","-movflags","+faststart",str(target)])
+    return target
+
 def main():
     claimed=request("POST","/rest/v1/rpc/gv_cafe_claim_render_job",json={"p_job_id":JOB},headers={"Content-Type":"application/json"})
     if not claimed: raise RuntimeError("Job tidak ditemukan atau sudah diproses.")
     job=claimed[0] if isinstance(claimed,list) else claimed
     try:
+        update({"status":"processing","progress":2,"error_message":None})
+        clip_data=job["clip_paths"]
+        voice_type=clip_data.get("voice_type") if isinstance(clip_data,dict) else None
+        lipsync_data=None
+        if voice_type in ("female","male","duet"):
+            lipsync_data=wait_for_lipsync()
         with tempfile.TemporaryDirectory(prefix="gv-cafe-") as td:
             root=Path(td); audio=root/"song-audio"
-            update({"status":"processing","progress":2,"error_message":None})
             download(IN_BUCKET,job["audio_path"],audio)
-            clip_data=job["clip_paths"]
             if isinstance(clip_data,dict):
                 paths=clip_data.get("clips",[])
                 intro_seconds=float(clip_data.get("intro_seconds",12) or 0)
-                voice_type=clip_data.get("voice_type")
             else:
                 paths=clip_data
                 intro_seconds=0
-                voice_type=None
             if not isinstance(paths,list) or len(paths)!=5: raise RuntimeError("Harus ada tepat 5 klip Flow.")
             normalized=[]
             for i,path in enumerate(paths):
@@ -156,9 +226,8 @@ def main():
             # Clip 1 = stage/audience, 2 = female guitarist singing,
             # 3 = male keyboardist singing, 4 = duet, 5 = instrumental duo.
             if voice_type in ("female","male","duet"):
-                singer_clip={"female":1,"male":2,"duet":3}[voice_type]
                 intro_sequence=make_concat("intro-sequence",[normalized[0],normalized[4]])
-                vocal_sequence=make_concat("vocal-sequence",[normalized[singer_clip],normalized[4],normalized[0]])
+                vocal_sequence=build_lipsync_sequence(root,lipsync_data,voice_type)
             else:
                 # Backward compatibility for jobs queued before the two-person lineup.
                 intro_sequence=make_concat("intro-sequence",[normalized[0],normalized[2],normalized[3]])
