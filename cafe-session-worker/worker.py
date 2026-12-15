@@ -192,8 +192,11 @@ def main():
         update({"status":"processing","progress":2,"error_message":None})
         clip_data=job["clip_paths"]
         voice_type=clip_data.get("voice_type") if isinstance(clip_data,dict) else None
+        # Solo vocals use LatentSync on the matching performer source.
+        # Duet uses Flow clip 4, which is generated with both performers singing
+        # in the same shot; a single-face LatentSync pass cannot animate both.
         lipsync_data=None
-        if voice_type in ("female","male","duet"):
+        if voice_type in ("female","male"):
             lipsync_data=wait_for_lipsync()
         with tempfile.TemporaryDirectory(prefix="gv-cafe-") as td:
             root=Path(td); audio=root/"song-audio"
@@ -223,12 +226,17 @@ def main():
                 ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(listing),"-c","copy","-movflags","+faststart",str(target)])
                 return target
             # Five-clip timeline:
-            # 1 = instrumental opening, 2 = female LipSync source,
-            # 3 = male LipSync source, 4 = reserved duet master shot,
-            # 5 = instrumental ending. Current LatentSync pipeline uses
-            # clips 2/3 as single-singer sources; clip 4 is not yet composited.
+            # 1 = instrumental opening, 2 = female solo source,
+            # 3 = male solo source, 4 = simultaneous duet performance,
+            # 5 = instrumental ending. Solo modes use LatentSync; duet uses
+            # clip 4 directly so both performers remain visible singing together.
             intro_sequence=normalized[0]
-            vocal_sequence=build_lipsync_sequence(root,lipsync_data,voice_type) if voice_type in ("female","male","duet") else make_concat("vocal-sequence",[normalized[1],normalized[2],normalized[3]])
+            if voice_type=="duet":
+                vocal_sequence=normalized[3]
+            elif voice_type in ("female","male"):
+                vocal_sequence=build_lipsync_sequence(root,lipsync_data,voice_type)
+            else:
+                vocal_sequence=make_concat("vocal-sequence",[normalized[1],normalized[2],normalized[3]])
             outro_sequence=normalized[4]
             update({"progress":42})
             output=root/"cafe-session.mp4"
