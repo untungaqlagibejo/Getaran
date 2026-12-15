@@ -2019,7 +2019,8 @@ function CafeSessionRender({ userId }) {
   const [outputUrl,setOutputUrl]=useState("");
   const bucket="gv-cafe-session-assets";
   const [voiceType,setVoiceType]=useState("duet");
-  const clipNames=["01 · Panggung & penonton (instrumental)","02 · Sumber LipSync gitaris perempuan","03 · Sumber LipSync keyboardist laki-laki","04 · Tidak perlu diunggah — belum dipakai worker","05 · Penutup instrumental"];
+  const requiredClipIndexes=voiceType==="female"?[0,1,4]:voiceType==="male"?[0,2,4]:[0,3,4];
+  const clipNames=["01 · Panggung & penonton (intro instrumental)","02 · Gitaris perempuan (vokal solo)","03 · Keyboardist laki-laki (vokal solo)","04 · Duet — keduanya bernyanyi bersama","05 · Penutup instrumental"];
   async function loadDriveConnection(){
     const {data,error:statusError}=await supabase.functions.invoke("google-drive-oauth-callback",{body:{action:"status"}});
     if(!statusError&&data)setDriveConnection({connected:Boolean(data.connected),google_email:data.google_email||""});
@@ -2053,7 +2054,7 @@ function CafeSessionRender({ userId }) {
     if(!driveConnection.connected){setError("Hubungkan Google Drive terlebih dahulu.");return;}
     if(!title.trim()){setError("Isi judul lagu terlebih dahulu.");return;}
     if(!audio){setError("Pilih file audio lagu.");return;}
-    if([0,1,2,4].some(index=>!clips[index])){setError("Pilih klip 1, 2, 3, dan 5. Slot klip 4 memang tidak dipakai worker saat ini, jadi boleh dilewati.");return;}
+    if(requiredClipIndexes.some(index=>!clips[index])){setError("Lengkapi klip yang wajib untuk mode "+(voiceType==="female"?"Perempuan":voiceType==="male"?"Laki-laki":"Duet")+". Klip 1 dan 5 selalu wajib; klip 2 untuk vokal perempuan, klip 3 untuk vokal laki-laki, atau klip 4 untuk duet.");return;}
     if(!audio.type.startsWith("audio/")&&!/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(audio.name)){setError("File lagu harus berupa audio.");return;}
     const invalid=clips.find(file=>file&& !file.type.startsWith("video/")&&!/\.(mp4|mov|webm|m4v)$/i.test(file.name));
     if(invalid){setError("Semua klip harus berupa video MP4, MOV, atau WebM.");return;}
@@ -2067,10 +2068,10 @@ function CafeSessionRender({ userId }) {
       if(audioUpload.error)throw audioUpload.error;
       const clipPaths=[];
       for(let i=0;i<clips.length;i++){
-        if(i===3){
-          // Worker saat ini tidak menggunakan klip 4. Simpan slot kompatibilitas
-          // dengan menunjuk ulang ke klip 3 agar pengguna tidak perlu membuang kredit Flow.
-          clipPaths.push(clipPaths[2]);
+        if(!requiredClipIndexes.includes(i)){
+          // Isi slot yang tidak dipakai pada mode suara ini dengan klip 1
+          // agar format lima path lama tetap kompatibel tanpa upload tambahan.
+          clipPaths.push(clipPaths[0]);
           continue;
         }
         setNotice("Mengunggah klip Flow "+(i+1)+" dari 5...");
@@ -2101,8 +2102,9 @@ function CafeSessionRender({ userId }) {
   return <div className="cafe-render-layout">
     <div className="cafe-render-editor">
       <div className="section-heading"><div><span className="eyebrow">WORKER TERPISAH</span><h2>Render Video Cafe Session</h2></div><span className="setup-tag"><i/> FFmpeg · 16:9</span></div>
-      <p className="cafe-storage-note">Urutan render: klip 1 untuk intro instrumental, klip 2 sumber LipSync gitaris perempuan, klip 3 sumber LipSync keyboardist laki-laki, dan klip 5 untuk 8 detik penutup instrumental. Klip 4 belum dipakai worker—jangan habiskan kredit Flow untuk membuat atau mengunggahnya. LatentSync hanya memproses bagian vokal di antara intro dan penutup, per segmen 8 detik.</p>
-      <div className="bottom-note"><div className="note-icon">⚡</div><div><strong>Aktifkan GPU Colab sebelum render</strong><p>Buka <a href="https://github.com/untungaqlagibejo/Getaran/blob/main/cafe-session-worker/GETARAN_CafeSession_LatentSync_Colab.ipynb" target="_blank" rel="noreferrer">Notebook LatentSync GETARAN</a>, jalankan sel worker sampai tertulis aktif, lalu mulai render di sini. Jangan tutup runtime Colab sampai proses selesai.</p></div></div><div className="cafe-drive-connect">
+      <p className="cafe-storage-note">Klip 1 selalu menjadi intro dan klip 5 menjadi 8 detik penutup. Mode Perempuan memakai klip 2 untuk LipSync gitaris; mode Laki-laki memakai klip 3 untuk LipSync keyboardist; mode Duet memakai klip 4 sebagai satu adegan kedua personel bernyanyi bersama. Klip yang tidak diperlukan pada mode terpilih tidak perlu dibuat atau diunggah.</p>
+      {voiceType!=="duet"&&<div className="bottom-note"><div className="note-icon">⚡</div><div><strong>Aktifkan GPU Colab untuk LipSync solo</strong><p>Buka <a href="https://github.com/untungaqlagibejo/Getaran/blob/main/cafe-session-worker/GETARAN_CafeSession_LatentSync_Colab.ipynb" target="_blank" rel="noreferrer">Notebook LatentSync GETARAN</a>, jalankan sel worker sampai tertulis aktif, lalu mulai render. Jangan tutup runtime Colab sampai proses selesai.</p></div></div>}
+      {voiceType==="duet"&&<div className="bottom-note"><div className="note-icon">♫</div><div><strong>Mode duet tidak memakai LatentSync</strong><p>Klip 4 harus menampilkan kedua personel bernyanyi bersamaan dalam satu shot. Worker memakai klip tersebut langsung untuk bagian vokal.</p></div></div>}<div className="cafe-drive-connect">
         <div><strong>Google Drive</strong><small>{driveConnection.connected?"Terhubung: "+driveConnection.google_email:"Belum terhubung"}</small><small>Folder tujuan: GV / Cafe Session / Video Hasil Render</small></div>
         <button type="button" disabled={driveBusy} onClick={connectDrive}>{driveBusy?"Menghubungkan...":driveConnection.connected?"Hubungkan Ulang Google Drive":"Hubungkan Google Drive"}</button>
       </div>
@@ -2110,7 +2112,7 @@ function CafeSessionRender({ userId }) {
       <label className="cafe-render-field">Audio lagu (MP3 / WAV / M4A)<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" onChange={e=>setAudio(e.target.files?.[0]||null)}/>{audio&&<small>{audio.name}</small>}</label>
       <label className="cafe-render-field">Jenis suara lagu<select value={voiceType} onChange={e=>setVoiceType(e.target.value)}><option value="female">Perempuan — gitaris yang bernyanyi</option><option value="male">Laki-laki — keyboardist yang bernyanyi</option><option value="duet">Duet — keduanya bernyanyi</option></select></label>
       <label className="cafe-render-field">Durasi intro sebelum pemain mulai bernyanyi (detik)<input type="number" min="0" max="180" step="1" value={introSeconds} onChange={e=>setIntroSeconds(e.target.value)}/><small>Contoh 12 detik. Klip 1 mengisi intro; klip 5 mengisi 8 detik terakhir sebagai penutup instrumental. Klip penyanyi yang sesuai dipakai hanya pada bagian tengah.</small></label>
-      <div className="cafe-render-clip-grid">{clipNames.map((name,index)=><label className="cafe-render-field" key={name}><span>{name}</span>{index===3?<small>Lewati slot ini. Worker belum menggunakan klip 4; slot kompatibilitas diisi otomatis tanpa upload.</small>:<><input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" onChange={e=>setClips(current=>current.map((file,i)=>i===index?(e.target.files?.[0]||null):file))}/><small>{clips[index]?.name||"Belum dipilih"}</small></>}</label>)}</div>
+      <div className="cafe-render-clip-grid">{clipNames.map((name,index)=><label className="cafe-render-field" key={name}><span>{name}</span>{!requiredClipIndexes.includes(index)?<small>Tidak diperlukan untuk mode {voiceType==="female"?"Perempuan":voiceType==="male"?"Laki-laki":"Duet"} — boleh dilewati tanpa membuat video baru.</small>:<><input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" onChange={e=>setClips(current=>current.map((file,i)=>i===index?(e.target.files?.[0]||null):file))}/><small>{clips[index]?.name||"Belum dipilih"}</small></>}</label>)}</div>
       <div className="cafe-render-actions"><button type="button" disabled={busy||!driveConnection.connected} onClick={startRender}>{busy?"Menyiapkan render...":"Mulai Render Cafe Session"}</button></div>
       {notice&&<p className="cafe-flow-notice">{notice}</p>}
       {error&&<div className="publication-feedback error">{error}</div>}
