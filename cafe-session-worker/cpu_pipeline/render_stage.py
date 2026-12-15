@@ -54,20 +54,18 @@ def build_filter(beat_times: list[float]) -> str:
         "[tmp][c2]overlay=x=1070:y=80:shortest=1[vbase]"
     ]
     # Keep the filter graph bounded on long songs while retaining beat timing.
-    for beat in beat_times[:600]:
+    input_label = "vbase"
+    for index, beat in enumerate(beat_times[:600]):
         start = max(0.0, float(beat))
         end = start + 0.12
+        output_label = f"beat{index}"
         filters.append(
-            f"[vbase]drawbox=x=0:y=770:w=1920:h=12:"
+            f"[{input_label}]drawbox=x=0:y=770:w=1920:h=12:"
             f"color=0xf5c76e@0.48:t=fill:"
-            f"enable='between(t\\,{start:.3f}\\,{end:.3f})'[v{len(filters)}]"
+            f"enable='between(t\\,{start:.3f}\\,{end:.3f})'[{output_label}]"
         )
-        # Each successive drawbox consumes the previous video label.
-        if len(filters) > 1:
-            previous = f"v{len(filters)-1}"
-            current = f"v{len(filters)}"
-            filters[-1] = filters[-1].replace("[vbase]", f"[{previous}]")
-    final_label = f"v{len(filters)}" if beat_times[:600] else "vbase"
+        input_label = output_label
+    final_label = input_label
     filters.append(f"[{final_label}]format=yuv420p[v]")
     return ";".join(filters)
 
