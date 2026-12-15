@@ -2148,7 +2148,7 @@ function CafeSessionStudio({ userId }) {
     stage: "Panggung kecil permanen di salah satu sisi kafe, sedikit lebih tinggi dari lantai pengunjung, dengan backdrop kayu dan logo GETARAN VIRTUAL tanpa tulisan tambahan.",
     lighting: "Lampu panggung warm amber dan soft white, pencahayaan wajah vokalis jelas, cahaya lembut menyinari pemain band, latar kafe sedikit redup.",
     audience: "Pengunjung dewasa Indonesia duduk di meja-meja kafe menghadap panggung, menikmati musik, beberapa tersenyum dan bertepuk tangan secara natural.",
-    layout: "Panggung kafe kecil dan intim, hanya tiga personel: vokalis pria di tengah depan, satu gitaris pria di sisi panggung, dan satu drummer perempuan cantik-imut di belakang pada drum kit ringkas. Tidak ada bassist, keyboardist, pemain tambahan, atau personel lain di atas panggung. Penonton duduk di meja-meja dekat panggung."
+    layout: "Panggung kafe kecil dan intim, hanya tiga personel: vokalis pria di tengah depan, satu gitaris pria di sisi panggung, dan satu drummer perempuan cantik-imut di belakang pada drum kit ringkas. Tidak ada bassist, keyboardist, pemain tambahan, atau personel lain di atas panggung. Penonton duduk di meja-meja dekat panggung.",
     camera: "Gaya video musik live profesional, sinematik realistis, variasi wide shot panggung, medium shot vokalis, close-up pemain band, dan reaction shot penonton."
   };
   const [scene, setScene] = useState(() => {
