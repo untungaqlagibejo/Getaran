@@ -2158,7 +2158,7 @@ function CafeSessionStudio({ userId }) {
   const [scene, setScene] = useState(() => {
     try {
       const storedScene = JSON.parse(localStorage.getItem(sceneKey) || "{}");
-      return { ...sceneDefaults, ...storedScene, layout: sceneDefaults.layout };
+      return { ...sceneDefaults, ...storedScene, layout: sceneDefaults.layout, camera: sceneDefaults.camera };
     } catch { return sceneDefaults; }
   });
   const [sceneSaved, setSceneSaved] = useState(false);
