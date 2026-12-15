@@ -2152,8 +2152,11 @@ function CafeSessionStudio({ userId }) {
     camera: "Gaya video musik live profesional, sinematik realistis, variasi wide shot panggung, medium shot vokalis, close-up pemain band, dan reaction shot penonton."
   };
   const [scene, setScene] = useState(() => {
-    try { return { ...sceneDefaults, ...(JSON.parse(localStorage.getItem(sceneKey) || "{}")) }; }
-    catch { return sceneDefaults; }
+    try {
+      const storedScene = JSON.parse(localStorage.getItem(sceneKey) || "{}");
+      // Force the current three-person lineup even when an older browser profile mentions bassist/keyboardist.
+      return { ...sceneDefaults, ...storedScene, layout: sceneDefaults.layout };
+    } catch { return sceneDefaults; }
   });
   const [sceneSaved, setSceneSaved] = useState(false);
   useEffect(() => {
@@ -2175,7 +2178,7 @@ function CafeSessionStudio({ userId }) {
     "Pencahayaan: " + scene.lighting,
     "Penonton: " + scene.audience,
     "Posisi personel dan tata ruang: " + scene.layout,
-    "KUNCI KOMPOSISI: tepat tiga musisi saja. Vokalis pria di tengah-depan; satu gitaris pria saja di kanan gambar; satu drummer perempuan saja di belakang-tengah. Tidak boleh ada gitaris di kiri gambar dan tidak boleh ada gitaris kedua. Tidak ada bassist, keyboardist, atau personel tambahan.",
+    "KUNCI KOMPOSISI MUTLAK: tepat tiga musisi saja — vokalis pria di tengah-depan, satu gitaris pria di kanan gambar, satu drummer perempuan di belakang-tengah. Tidak ada orang yang memainkan keyboard/piano/synthesizer. Tidak ada keyboard, stand keyboard, bassist, bass guitar, gitaris kedua, pemain tambahan, atau musisi latar. Sisi kiri panggung hanya boleh berisi dekorasi atau penonton, bukan pemain musik. Abaikan instruksi lama yang menyebut keyboardist atau bassist.",
     "Gaya kamera: " + scene.camera,
     "Jaga kesinambungan interior, posisi panggung, meja, pencahayaan, dan suasana penonton. Jangan berpindah ke lokasi lain."
   ].join("\n");
@@ -2232,7 +2235,7 @@ function CafeSessionStudio({ userId }) {
           const shots = [
             ["01","Panggung & penonton (intro)","Wide establishing shot panggung dan penonton saat intro instrumental. Vokalis terlihat dari jauh atau dari belakang, mikrofon diturunkan, mulut tertutup dan tidak bernyanyi. Fokus pada suasana kafe dan penonton menikmati intro."],
             ["02","Vokalis menyanyi","Medium close-up vokalis utama mulai bernyanyi setelah intro selesai, ekspresi penuh penghayatan, gerakan bibir natural seperti menyanyikan lirik, memegang mikrofon. Jangan tampilkan adegan ini sebagai visual intro instrumental."],
-            ["03","Gitaris bermain","Medium close-up gitaris dan kedua tangan memainkan gitar elektrik secara natural mengikuti irama. Fokus pada jari fret dan tangan genjreng; jangan tampilkan wajah atau mulut vokalis."],
+            ["03","Gitaris bermain","HANYA SATU orang gitaris pria yang sama dengan gambar referensi, berada di sisi KANAN GAMBAR. Medium close-up satu gitaris dan kedua tangannya memainkan SATU gitar elektrik sunburst secara natural mengikuti irama. Tampilkan hanya satu orang dan satu gitar. Jangan tampilkan keyboardist, keyboard, piano, synthesizer, bassist, bass guitar, gitaris kedua, atau pemain musik lain. Jangan tampilkan wajah atau mulut vokalis. Pertahankan sisi kiri frame tanpa pemain gitar."],
             ["04","Drummer bermain","Medium shot drummer memainkan drum kit secara natural dan ritmis, stik dan cymbal bergerak realistis mengikuti tempo lagu. Fokus pada drummer; vokalis tidak terlihat."],
             ["05","Suasana band","Wide cinematic shot komposisi terkunci: tepat tiga musisi saja. Vokalis pria di tengah-depan; SATU gitaris pria saja di sisi KANAN GAMBAR; SATU drummer perempuan dewasa muda berwajah manis dan imut di belakang-tengah memainkan satu drum kit ringkas. SISI KIRI GAMBAR KOSONG DARI GITARIS. Tidak ada gitaris kedua, gitar tambahan yang dimainkan orang lain, bassist, keyboardist, atau musisi tambahan. Jangan mirror atau membalik kiri-kanan. Mulut vokalis tidak menjadi fokus kamera; penonton menikmati musik."]
           ];
