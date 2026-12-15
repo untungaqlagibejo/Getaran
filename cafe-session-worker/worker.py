@@ -129,9 +129,11 @@ def main():
             if isinstance(clip_data,dict):
                 paths=clip_data.get("clips",[])
                 intro_seconds=float(clip_data.get("intro_seconds",12) or 0)
+                voice_type=clip_data.get("voice_type")
             else:
                 paths=clip_data
                 intro_seconds=0
+                voice_type=None
             if not isinstance(paths,list) or len(paths)!=5: raise RuntimeError("Harus ada tepat 5 klip Flow.")
             normalized=[]
             for i,path in enumerate(paths):
@@ -150,10 +152,17 @@ def main():
                 target=root/(name+".mp4")
                 ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(listing),"-c","copy","-movflags","+faststart",str(target)])
                 return target
-            # Intro: no singer close-up. The vocalist clip is deliberately withheld until the configured vocal entry.
-            intro_sequence=make_concat("intro-sequence",[normalized[0],normalized[2],normalized[3]])
-            # After the intro, use the vocalist and instrument/band angles.
-            vocal_sequence=make_concat("vocal-sequence",[normalized[1],normalized[2],normalized[3],normalized[4]])
+            # New Cafe Session lineup: two musicians double as singers.
+            # Clip 1 = stage/audience, 2 = female guitarist singing,
+            # 3 = male keyboardist singing, 4 = duet, 5 = instrumental duo.
+            if voice_type in ("female","male","duet"):
+                singer_clip={"female":1,"male":2,"duet":3}[voice_type]
+                intro_sequence=make_concat("intro-sequence",[normalized[0],normalized[4]])
+                vocal_sequence=make_concat("vocal-sequence",[normalized[singer_clip],normalized[4],normalized[0]])
+            else:
+                # Backward compatibility for jobs queued before the two-person lineup.
+                intro_sequence=make_concat("intro-sequence",[normalized[0],normalized[2],normalized[3]])
+                vocal_sequence=make_concat("vocal-sequence",[normalized[1],normalized[2],normalized[3],normalized[4]])
             update({"progress":42})
             output=root/"cafe-session.mp4"
 
