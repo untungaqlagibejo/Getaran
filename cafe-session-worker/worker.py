@@ -67,6 +67,45 @@ def ffmpeg(args):
     if p.returncode: raise RuntimeError(p.stderr[-4000:])
     return p.stdout.strip()
 
+def ffmpeg_with_progress(args,total_duration,progress_start=42,progress_span=40):
+    # Read FFmpeg's machine-readable progress stream so long encodes do not look frozen.
+    command=args[:-1]+["-progress","pipe:1","-nostats",args[-1]]
+    process=subprocess.Popen(command,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=1)
+    last_reported=progress_start
+    last_update=time.monotonic()
+    last_out_time=0.0
+    try:
+        for line in process.stdout:
+            key,sep,value=line.strip().partition("=")
+            if not sep:
+                continue
+            if key=="out_time_ms":
+                try:
+                    last_out_time=max(0.0,float(value)/1_000_000.0)
+                except ValueError:
+                    continue
+                fraction=min(1.0,last_out_time/max(total_duration,0.1))
+                current=min(progress_start+progress_span,progress_start+int(fraction*progress_span))
+                now=time.monotonic()
+                if current>last_reported and (current-last_reported>=1 or now-last_update>=5):
+                    update({"progress":current})
+                    last_reported=current
+                    last_update=now
+        return_code=process.wait()
+        error=process.stderr.read()
+        if return_code:
+            raise RuntimeError(error[-4000:] or "FFmpeg gagal saat encoding video akhir.")
+        if last_reported<progress_start+progress_span:
+            update({"progress":progress_start+progress_span})
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        if process.stdout:
+            process.stdout.close()
+        if process.stderr:
+            process.stderr.close()
+
 def main():
     claimed=request("POST","/rest/v1/rpc/gv_cafe_claim_render_job",json={"p_job_id":JOB},headers={"Content-Type":"application/json"})
     if not claimed: raise RuntimeError("Job tidak ditemukan atau sudah diproses.")
@@ -115,7 +154,7 @@ def main():
                 visual_filter="[0:v]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p,trim=duration="+f"{duration:.3f}"+",setpts=PTS-STARTPTS[vout]"
                 video_inputs=["-stream_loop","-1","-i",str(vocal_sequence),"-i",str(audio)]
                 audio_map="1:a:0"
-            ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y",*video_inputs,"-filter_complex",visual_filter,"-map","[vout]","-map",audio_map,"-t",f"{duration:.3f}","-c:v","libx264","-preset","veryfast","-crf","28","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-shortest","-movflags","+faststart",str(output)])
+            ffmpeg_with_progress(["ffmpeg","-hide_banner","-loglevel","error","-y",*video_inputs,"-filter_complex",visual_filter,"-map","[vout]","-map",audio_map,"-t",f"{duration:.3f}","-c:v","libx264","-preset","ultrafast","-crf","28","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-shortest","-movflags","+faststart",str(output)],duration,progress_start=42,progress_span=40)
             update({"progress":85})
             update({"progress":90})
             drive_token=get_drive_token()
