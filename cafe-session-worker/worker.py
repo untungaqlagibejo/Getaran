@@ -148,15 +148,51 @@ def main():
             vocal_sequence=make_concat("vocal-sequence",[normalized[1],normalized[2],normalized[3],normalized[4]])
             update({"progress":42})
             output=root/"cafe-session.mp4"
+
+            # Encode intro and vocal sections as separate finite files. Avoid feeding
+            # two infinite -stream_loop inputs into a concat filter graph: that graph
+            # can stall at the intro-to-vocal boundary on the GitHub runner.
+            intro_segment=root/"intro-segment.mp4"
+            vocal_segment=root/"vocal-segment.mp4"
+            full_visual=root/"full-visual.mp4"
+
+            def encode_loop_segment(source,target,segment_duration,progress_start,progress_span):
+                ffmpeg_with_progress([
+                    "ffmpeg","-hide_banner","-loglevel","error","-y",
+                    "-stream_loop","-1","-i",str(source),
+                    "-t",f"{segment_duration:.3f}",
+                    "-an","-vf","fps=30,setsar=1,format=yuv420p",
+                    "-c:v","libx264","-preset","ultrafast","-crf","28",
+                    "-pix_fmt","yuv420p","-movflags","+faststart",str(target)
+                ],segment_duration,progress_start=progress_start,progress_span=progress_span)
+
             if intro_seconds>0:
-                visual_filter=f"[0:v]trim=duration={intro_seconds:.3f},setpts=PTS-STARTPTS[intro];[1:v]trim=duration={max(0.05,duration-intro_seconds):.3f},setpts=PTS-STARTPTS[voc];[intro][voc]concat=n=2:v=1:a=0,scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p[vout]"
-                video_inputs=["-stream_loop","-1","-i",str(intro_sequence),"-stream_loop","-1","-i",str(vocal_sequence),"-i",str(audio)]
-                audio_map="2:a:0"
+                vocal_seconds=max(0.05,duration-intro_seconds)
+                encode_loop_segment(intro_sequence,intro_segment,intro_seconds,42,2)
+                encode_loop_segment(vocal_sequence,vocal_segment,vocal_seconds,44,38)
+                visual_listing=root/"full-visual-sequence.txt"
+                visual_listing.write_text(
+                    "file '"+str(intro_segment).replace("'","'\\''")+"'\n"+
+                    "file '"+str(vocal_segment).replace("'","'\\''")+"'\n"
+                )
+                ffmpeg([
+                    "ffmpeg","-hide_banner","-loglevel","error","-y",
+                    "-f","concat","-safe","0","-i",str(visual_listing),
+                    "-c","copy","-movflags","+faststart",str(full_visual)
+                ])
             else:
-                visual_filter="[0:v]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,setsar=1,format=yuv420p,trim=duration="+f"{duration:.3f}"+",setpts=PTS-STARTPTS[vout]"
-                video_inputs=["-stream_loop","-1","-i",str(vocal_sequence),"-i",str(audio)]
-                audio_map="1:a:0"
-            ffmpeg_with_progress(["ffmpeg","-hide_banner","-loglevel","error","-y",*video_inputs,"-filter_complex",visual_filter,"-map","[vout]","-map",audio_map,"-t",f"{duration:.3f}","-c:v","libx264","-preset","ultrafast","-crf","28","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-shortest","-movflags","+faststart",str(output)],duration,progress_start=42,progress_span=40)
+                encode_loop_segment(vocal_sequence,full_visual,duration,42,40)
+
+            # The visual track is already encoded; mux the original song audio
+            # without re-encoding video or running another complex filter graph.
+            ffmpeg([
+                "ffmpeg","-hide_banner","-loglevel","error","-y",
+                "-i",str(full_visual),"-i",str(audio),
+                "-map","0:v:0","-map","1:a:0",
+                "-t",f"{duration:.3f}",
+                "-c:v","copy","-c:a","aac","-b:a","128k",
+                "-movflags","+faststart",str(output)
+            ])
             update({"progress":85})
             update({"progress":90})
             drive_token=get_drive_token()
