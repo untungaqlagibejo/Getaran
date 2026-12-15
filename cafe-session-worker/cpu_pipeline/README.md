@@ -27,14 +27,15 @@ Requirements: Python 3.10+ and FFmpeg/ffprobe on PATH. Python packages: none
 (the scripts use the standard library only).
 
 The draft is 1920x1080 at 30 fps. Both supplied still images remain on the same
-stage and visible throughout the song. The audio is included. It also writes a
+stage and visible throughout the song. The audio is included. A narrow light strip at the front edge of the stage flashes briefly on detected beat timestamps; both character images remain fixed in place. It also writes a
 .timeline.json beat/energy analysis and a .render.json capability record.
 
 ## Honest limitations
 
 This CPU renderer does NOT animate people, move mouths, detect vocal/instrumental
-parts, transcribe lyrics, or select scenes from lyric meaning. It is a stable
-composition proof-of-concept only. Still photos stay still. For actual generated
+parts, transcribe lyrics, or select scenes from lyric meaning. Beat detection is
+heuristic, so light flashes may not land perfectly on every musical beat. It is
+a stable composition proof-of-concept only. Still photos stay still. For actual generated
 body motion and lip-sync, a suitable free GPU runtime or an openly available
 pre-rendered animation workflow is still required.
 
