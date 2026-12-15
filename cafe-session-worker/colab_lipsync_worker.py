@@ -119,8 +119,19 @@ def process_job(job):
     try:
         clip_data = job["clip_paths"]
         voice_type = clip_data.get("voice_type") if isinstance(clip_data, dict) else None
-        if voice_type not in ("female", "male", "duet"):
-            raise RuntimeError("Jenis suara job tidak valid. Pilih Perempuan, Laki-laki, atau Duet di menu Render.")
+        if voice_type == "duet":
+            # Duet video already contains both singers in three Flow angles.
+            # Never spend Colab GPU credits on single-face LatentSync for duet jobs.
+            update_job(job_id, {
+                "lipsync_status": "skipped",
+                "lipsync_progress": 100,
+                "lipsync_error": None,
+                "lipsync_finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            })
+            print(f"[Cafe LipSync] Dilewati untuk duet: {job['title']}", flush=True)
+            return
+        if voice_type not in ("female", "male"):
+            raise RuntimeError("Jenis suara job tidak valid. Pilih Perempuan atau Laki-laki di menu Render.")
         clip_paths = clip_data.get("clips", [])
         if len(clip_paths) != 5:
             raise RuntimeError("Job harus memiliki lima klip Flow.")
@@ -132,10 +143,10 @@ def process_job(job):
             keyboard = root / "keyboardist.mp4"
             storage_download(job["audio_path"], audio)
             selected = {}
-            if voice_type in ("female", "duet"):
+            if voice_type == "female":
                 storage_download(clip_paths[1], guitar)
                 selected["female"] = guitar
-            if voice_type in ("male", "duet"):
+            if voice_type == "male":
                 storage_download(clip_paths[2], keyboard)
                 selected["male"] = keyboard
 
