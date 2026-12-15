@@ -41,7 +41,7 @@ export default function CafeSessionMasterReferences({ userId }) {
 
   async function uploadReference(item, file) {
     if (!file) return;
-    if (!/^image\\/(jpeg|png|webp)$/i.test(file.type) && !/\\.(jpe?g|png|webp)$/i.test(file.name)) {
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type) && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
       setError("Gunakan gambar JPG, PNG, atau WebP.");
       return;
     }
