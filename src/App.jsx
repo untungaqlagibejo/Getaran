@@ -2035,7 +2035,7 @@ function CafeSessionRender({ userId }) {
   }
   async function loadJobs(){
     const {data,error:loadError}=await supabase.from("gv_cafe_render_jobs")
-      .select("id,title,status,progress,output_path,output_url,error_message,created_at")
+      .select("id,title,status,progress,lipsync_status,lipsync_progress,output_path,output_url,error_message,created_at")
       .eq("user_id",userId).order("created_at",{ascending:false}).limit(10);
     if(!loadError)setJobs(data||[]);
   }
@@ -2095,8 +2095,8 @@ function CafeSessionRender({ userId }) {
   return <div className="cafe-render-layout">
     <div className="cafe-render-editor">
       <div className="section-heading"><div><span className="eyebrow">WORKER TERPISAH</span><h2>Render Video Cafe Session</h2></div><span className="setup-tag"><i/> FFmpeg · 16:9</span></div>
-      <p className="cafe-storage-note">Gabungkan 5 klip Flow berdurasi 8 detik dengan audio lagu. Pilih suara perempuan, laki-laki, atau duet agar worker memakai klip pemain yang tepat sebagai penyanyi.</p>
-      <div className="cafe-drive-connect">
+      <p className="cafe-storage-note">Gabungkan 5 klip Flow dengan audio lagu. LatentSync memproses bagian vokal di GPU Colab per segmen 8 detik sebelum FFmpeg menyusun MP4 akhir.</p>
+      <div className="bottom-note"><div className="note-icon">⚡</div><div><strong>Aktifkan GPU Colab sebelum render</strong><p>Buka <a href="https://github.com/untungaqlagibejo/Getaran/blob/main/cafe-session-worker/GETARAN_CafeSession_LatentSync_Colab.ipynb" target="_blank" rel="noreferrer">Notebook LatentSync GETARAN</a>, jalankan sel worker sampai tertulis aktif, lalu mulai render di sini. Jangan tutup runtime Colab sampai proses selesai.</p></div></div><div className="cafe-drive-connect">
         <div><strong>Google Drive</strong><small>{driveConnection.connected?"Terhubung: "+driveConnection.google_email:"Belum terhubung"}</small><small>Folder tujuan: GV / Cafe Session / Video Hasil Render</small></div>
         <button type="button" disabled={driveBusy} onClick={connectDrive}>{driveBusy?"Menghubungkan...":driveConnection.connected?"Hubungkan Ulang Google Drive":"Hubungkan Google Drive"}</button>
       </div>
@@ -2111,7 +2111,7 @@ function CafeSessionRender({ userId }) {
       {outputUrl&&<div className="cafe-render-output"><strong>Hasil render siap di Google Drive</strong><a href={outputUrl} target="_blank" rel="noreferrer">Buka / Unduh MP4 di Google Drive</a></div>}
     </div>
     <aside className="cafe-render-history"><div className="section-heading"><div><span className="eyebrow">ANTREAN KHUSUS</span><h2>Riwayat Render</h2></div><button type="button" onClick={loadJobs}>Muat ulang</button></div>
-      {jobs.length?jobs.map(job=><article className="cafe-render-job" key={job.id}><strong>{job.title}</strong><span className={"publication-status "+job.status}>{({queued:"Menunggu",processing:"Diproses",completed:"Selesai",failed:"Gagal"})[job.status]||job.status}</span><div className="cafe-render-progress"><i style={{width:Math.max(0,Math.min(100,job.progress||0))+"%"}}/></div><small>{job.status==="completed"?"Video tersimpan di Google Drive":job.status==="failed"?(job.error_message||"Render gagal"):("Progress "+(job.progress||0)+"%")}</small>{job.status==="completed"&&<button type="button" onClick={()=>openOutput(job)}>Buka hasil MP4</button>}</article>):<div className="publication-empty">Belum ada riwayat render Cafe Session.</div>}
+      {jobs.length?jobs.map(job=><article className="cafe-render-job" key={job.id}><strong>{job.title}</strong><span className={"publication-status "+job.status}>{({queued:"Menunggu",processing:"Diproses",completed:"Selesai",failed:"Gagal"})[job.status]||job.status}</span><div className="cafe-render-progress"><i style={{width:Math.max(0,Math.min(100,job.progress||0))+"%"}}/></div><small>{job.status==="completed"?"Video tersimpan di Google Drive":job.status==="failed"?(job.error_message||"Render gagal"):job.lipsync_status==="processing"?("LatentSync GPU "+(job.lipsync_progress||0)+"% · Render "+(job.progress||0)+"%"):job.lipsync_status==="queued"?"Menunggu worker GPU Colab":("Progress "+(job.progress||0)+"%")}</small>{job.status==="completed"&&<button type="button" onClick={()=>openOutput(job)}>Buka hasil MP4</button>}</article>):<div className="publication-empty">Belum ada riwayat render Cafe Session.</div>}
     </aside>
   </div>;
 }
