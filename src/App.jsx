@@ -2126,15 +2126,20 @@ function CafeSessionStudio({ userId }) {
     singerOutfit: "Kemeja hitam lengan panjang, celana hitam, tanpa topi, gaya smart casual.",
     singerVoice: "Suara pria hangat, rendah, sedikit serak, lembut tetapi bertenaga saat mencapai reff.",
     band: [
-      { role: "Gitaris", detail: "Pria Indonesia, gitar elektrik warna sunburst, kemeja gelap." },
-      { role: "Bassis", detail: "Pria Indonesia, bass elektrik hitam, kaus hitam." },
-      { role: "Drummer", detail: "Pria Indonesia, drum kit akustik hitam, kemeja gelap." },
-      { role: "Keyboardist", detail: "Pria Indonesia, keyboard hitam, kemeja gelap." }
+      { role: "Gitaris", detail: "Pria Indonesia dewasa, gitar elektrik warna sunburst, kemeja gelap, tampil santai dan profesional." },
+      { role: "Drummer", detail: "Perempuan Indonesia dewasa muda, cantik dan imut, wajah manis, rambut hitam sebahu, outfit panggung kasual warna gelap yang sopan, memainkan drum kit akustik hitam dengan percaya diri dan profesional." }
     ]
   };
   const [profile, setProfile] = useState(() => {
-    try { return { ...defaults, ...(JSON.parse(localStorage.getItem(storageKey) || "{}")) }; }
-    catch { return defaults; }
+    try {
+      const stored = JSON.parse(localStorage.getItem(storageKey) || "{}");
+      const oldBand = Array.isArray(stored.band) ? stored.band : [];
+      const guitarist = oldBand.find(member => member.role === "Gitaris");
+      return { ...defaults, ...stored, band: [
+        { ...defaults.band[0], ...(guitarist || {}) },
+        { ...defaults.band[1], ...(oldBand.find(member => member.role === "Drummer") || {}), detail: defaults.band[1].detail }
+      ] };
+    } catch { return defaults; }
   });
   const [saved, setSaved] = useState(false);
   const sceneKey = "gv-cafe-scene-v1-" + userId;
@@ -2143,7 +2148,7 @@ function CafeSessionStudio({ userId }) {
     stage: "Panggung kecil permanen di salah satu sisi kafe, sedikit lebih tinggi dari lantai pengunjung, dengan backdrop kayu dan logo GETARAN VIRTUAL tanpa tulisan tambahan.",
     lighting: "Lampu panggung warm amber dan soft white, pencahayaan wajah vokalis jelas, cahaya lembut menyinari pemain band, latar kafe sedikit redup.",
     audience: "Pengunjung dewasa Indonesia duduk di meja-meja kafe menghadap panggung, menikmati musik, beberapa tersenyum dan bertepuk tangan secara natural.",
-    layout: "Vokalis di tengah depan panggung, gitaris dan bassist di sisi kiri-kanan agak ke belakang, drummer di belakang tengah, keyboardist di belakang samping. Penonton terlihat di foreground dan sisi ruangan.",
+    layout: "Panggung kafe kecil dan intim, hanya tiga personel: vokalis pria di tengah depan, satu gitaris pria di sisi panggung, dan satu drummer perempuan cantik-imut di belakang pada drum kit ringkas. Tidak ada bassist, keyboardist, pemain tambahan, atau personel lain di atas panggung. Penonton duduk di meja-meja dekat panggung."
     camera: "Gaya video musik live profesional, sinematik realistis, variasi wide shot panggung, medium shot vokalis, close-up pemain band, dan reaction shot penonton."
   };
   const [scene, setScene] = useState(() => {
@@ -2228,7 +2233,7 @@ function CafeSessionStudio({ userId }) {
             ["02","Vokalis menyanyi","Medium close-up vokalis utama mulai bernyanyi setelah intro selesai, ekspresi penuh penghayatan, gerakan bibir natural seperti menyanyikan lirik, memegang mikrofon. Jangan tampilkan adegan ini sebagai visual intro instrumental."],
             ["03","Gitaris bermain","Medium close-up gitaris dan kedua tangan memainkan gitar elektrik secara natural mengikuti irama. Fokus pada jari fret dan tangan genjreng; jangan tampilkan wajah atau mulut vokalis."],
             ["04","Drummer bermain","Medium shot drummer memainkan drum kit secara natural dan ritmis, stik dan cymbal bergerak realistis mengikuti tempo lagu. Fokus pada drummer; vokalis tidak terlihat."],
-            ["05","Suasana band","Wide cinematic shot seluruh band tampil bersama di panggung kafe. Vokalis berada di tengah tetapi terlihat kecil dalam frame, mulut tidak menjadi fokus kamera; gitaris, bassist, drummer, dan keyboardist memainkan instrumen secara natural, penonton menikmati musik."]
+            ["05","Suasana band","Wide cinematic shot trio tampil bersama di panggung kafe kecil. Hanya tiga orang terlihat: vokalis pria di tengah, gitaris pria di samping, dan drummer perempuan dewasa muda berwajah manis dan imut di belakang memainkan drum kit ringkas. Tidak ada bassist, keyboardist, atau pemain tambahan. Mulut vokalis tidak menjadi fokus kamera; penonton menikmati musik."]
           ];
           const identity = [prompt, scenePrompt].join("\n");
           const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live GETARAN VIRTUAL.";
