@@ -2134,7 +2134,7 @@ function CafeSessionStudio({ userId }) {
       const oldBand = Array.isArray(stored.band) ? stored.band : [];
       return {
         band: [
-          { ...defaults.band[0], ...(oldBand.find(member => member.role === "Gitaris perempuan" || member.role === "Gitaris") || {}) , role: "Gitaris perempuan" },
+          { ...defaults.band[0], ...(oldBand.find(member => member.role === "Gitaris perempuan") || {}), role: "Gitaris perempuan" },
           { ...defaults.band[1], ...(oldBand.find(member => member.role === "Keyboardist laki-laki" || member.role === "Keyboardist") || {}), role: "Keyboardist laki-laki" }
         ]
       };
