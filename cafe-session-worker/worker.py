@@ -198,6 +198,10 @@ def main():
         lipsync_data=None
         if voice_type in ("female","male"):
             lipsync_data=wait_for_lipsync()
+        elif voice_type=="duet":
+            # Prevent the background Colab worker from claiming this job.
+            update({"lipsync_status":"skipped","lipsync_progress":100,
+                    "lipsync_error":None})
         with tempfile.TemporaryDirectory(prefix="gv-cafe-") as td:
             root=Path(td); audio=root/"song-audio"
             download(IN_BUCKET,job["audio_path"],audio)
