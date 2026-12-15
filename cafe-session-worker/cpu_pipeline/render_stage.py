@@ -2,8 +2,9 @@
 """CPU-only Cafe Session stage compositor.
 
 Keeps both supplied character reference images visible on one fixed 16:9 cafe
-stage for the complete song. This is a deterministic still-image compositor,
-not an AI animation or lip-sync model.
+stage for the complete song. A narrow stage-edge light flashes on detected
+beats; the characters never move, swap places, or change scale.
+This is a deterministic still-image compositor, not AI animation or lip-sync.
 """
 from __future__ import annotations
 
@@ -37,10 +38,9 @@ def probe_duration(audio: Path) -> float:
     return duration
 
 
-def build_filter() -> str:
-    # The two source images are contained, never stretched or swapped.
-    # Both are present in every frame; only the stage lighting is decorative.
-    return (
+def build_filter(beat_times: list[float]) -> str:
+    # Character positions and dimensions are fixed for every frame.
+    filters = [
         "[0:v]drawbox=x=0:y=0:w=1920:h=1080:color=0x111827:t=fill,"
         "drawbox=x=0:y=790:w=1920:h=290:color=0x302337:t=fill,"
         "drawbox=x=0:y=786:w=1920:h=8:color=0xd6a85f@0.8:t=fill,"
@@ -51,8 +51,25 @@ def build_filter() -> str:
         "[2:v]scale=520:850:force_original_aspect_ratio=decrease,"
         "format=rgba,pad=520:850:(ow-iw)/2:(oh-ih)/2:color=0x00000000[c2];"
         "[bg][c1]overlay=x=330:y=80:shortest=1[tmp];"
-        "[tmp][c2]overlay=x=1070:y=80:shortest=1,format=yuv420p[v]"
-    )
+        "[tmp][c2]overlay=x=1070:y=80:shortest=1[vbase]"
+    ]
+    # Keep the filter graph bounded on long songs while retaining beat timing.
+    for beat in beat_times[:600]:
+        start = max(0.0, float(beat))
+        end = start + 0.12
+        filters.append(
+            f"[vbase]drawbox=x=0:y=770:w=1920:h=12:"
+            f"color=0xf5c76e@0.48:t=fill:"
+            f"enable='between(t\\,{start:.3f}\\,{end:.3f})'[v{len(filters)}]"
+        )
+        # Each successive drawbox consumes the previous video label.
+        if len(filters) > 1:
+            previous = f"v{len(filters)-1}"
+            current = f"v{len(filters)}"
+            filters[-1] = filters[-1].replace("[vbase]", f"[{previous}]")
+    final_label = f"v{len(filters)}" if beat_times[:600] else "vbase"
+    filters.append(f"[{final_label}]format=yuv420p[v]")
+    return ";".join(filters)
 
 
 def render(audio: Path, character_one: Path, character_two: Path,
@@ -66,14 +83,18 @@ def render(audio: Path, character_one: Path, character_two: Path,
     duration = probe_duration(audio)
     output.parent.mkdir(parents=True, exist_ok=True)
 
+    timeline_path = output.with_suffix(".timeline.json")
+    timeline = analyze(audio, title, timeline_path)
+    beats = timeline.get("beat_times_seconds", [])
+
     command = [
         "ffmpeg", "-y", "-v", "error",
         "-f", "lavfi", "-i",
-        f"color=c=#111827:s={WIDTH}x{HEIGHT}:r={FPS}:d={duration:.3f}",
+        f"color=c=0x111827:s={WIDTH}x{HEIGHT}:r={FPS}:d={duration:.3f}",
         "-loop", "1", "-framerate", str(FPS), "-i", str(character_one),
         "-loop", "1", "-framerate", str(FPS), "-i", str(character_two),
         "-i", str(audio),
-        "-filter_complex", build_filter(),
+        "-filter_complex", build_filter(beats),
         "-map", "[v]", "-map", "3:a:0",
         "-t", f"{duration:.3f}",
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
@@ -83,10 +104,8 @@ def render(audio: Path, character_one: Path, character_two: Path,
     ]
     run(command)
 
-    timeline_path = output.with_suffix(".timeline.json")
-    timeline = analyze(audio, title, timeline_path)
     result = {
-        "schema": "getaran.cafe-session.cpu-render.v1",
+        "schema": "getaran.cafe-session.cpu-render.v2",
         "title": title.strip() or audio.stem,
         "video": str(output),
         "timeline": str(timeline_path),
@@ -95,6 +114,9 @@ def render(audio: Path, character_one: Path, character_two: Path,
         "fps": FPS,
         "duration_seconds": round(duration, 3),
         "both_characters_visible_for_full_song": True,
+        "character_positions_fixed": True,
+        "beat_synchronized_stage_light": bool(beats),
+        "beat_flash_count": min(len(beats), 600),
         "uses_gpu": False,
         "ai_animation": False,
         "lip_sync": False,
