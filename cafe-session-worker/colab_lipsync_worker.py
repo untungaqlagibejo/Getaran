@@ -140,9 +140,11 @@ def process_job(job):
                 selected["male"] = keyboard
 
             total_duration = get_duration(audio)
-            vocal_duration = max(0.0, total_duration - intro_seconds)
+            intro_seconds = min(intro_seconds, total_duration)
+            outro_seconds = min(8.0, max(0.0, total_duration - intro_seconds))
+            vocal_duration = max(0.0, total_duration - intro_seconds - outro_seconds)
             if vocal_duration <= 0:
-                raise RuntimeError("Durasi lagu tidak memiliki bagian vokal setelah intro.")
+                raise RuntimeError("Durasi lagu tidak memiliki bagian vokal di antara intro dan penutup instrumental.")
             chunks = []
             chunk_count = int((vocal_duration + 7.999) // 8)
             for index in range(chunk_count):
