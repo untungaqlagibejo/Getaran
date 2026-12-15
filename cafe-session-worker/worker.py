@@ -230,10 +230,9 @@ def main():
                 ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(listing),"-c","copy","-movflags","+faststart",str(target)])
                 return target
             # Five-clip timeline:
-            # 1 = instrumental opening, 2 = female solo source,
-            # 3 = male solo source, 4 = simultaneous duet performance,
-            # 5 = instrumental ending. Solo modes use LatentSync; duet uses
-            # clip 4 directly so both performers remain visible singing together.
+            # 1 = instrumental opening, 2-4 = vocal performance angles,
+            # 5 = instrumental ending. Solo modes use the matching LatentSync
+            # source; duet concatenates all three Flow angles before looping.
             intro_sequence=normalized[0]
             if voice_type=="duet":
                 # Duet uses three distinct Flow angles (clips 2, 3, 4).
