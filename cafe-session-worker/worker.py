@@ -267,7 +267,7 @@ def main():
                 raise RuntimeError("Tidak ada segmen visual yang dapat dirangkai.")
             visual_listing=root/"full-visual-sequence.txt"
             visual_listing.write_text("".join(
-                "file '"+str(segment).replace("'","'\\''")+"\\n"
+                "file '"+str(segment).replace("'","'\\''")+"\n"
                 for segment in visual_segments
             ))
             ffmpeg([
