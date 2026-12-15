@@ -68,43 +68,45 @@ def ffmpeg(args):
     return p.stdout.strip()
 
 def ffmpeg_with_progress(args,total_duration,progress_start=42,progress_span=40):
-    # Read FFmpeg's machine-readable progress stream so long encodes do not look frozen.
+    # Keep stderr on a temporary file: an unread PIPE can fill up and deadlock FFmpeg
+    # while this worker is consuming the machine-readable progress stream on stdout.
     command=args[:-1]+["-progress","pipe:1","-nostats",args[-1]]
-    process=subprocess.Popen(command,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=1)
     last_reported=progress_start
     last_update=time.monotonic()
     last_out_time=0.0
-    try:
-        for line in process.stdout:
-            key,sep,value=line.strip().partition("=")
-            if not sep:
-                continue
-            if key=="out_time_ms":
-                try:
-                    last_out_time=max(0.0,float(value)/1_000_000.0)
-                except ValueError:
+    with tempfile.TemporaryFile(mode="w+t") as error_stream:
+        process=subprocess.Popen(command,text=True,stdout=subprocess.PIPE,stderr=error_stream,bufsize=1)
+        try:
+            for line in process.stdout:
+                key,sep,value=line.strip().partition("=")
+                if not sep:
                     continue
-                fraction=min(1.0,last_out_time/max(total_duration,0.1))
-                current=min(progress_start+progress_span,progress_start+int(fraction*progress_span))
-                now=time.monotonic()
-                if current>last_reported and (current-last_reported>=1 or now-last_update>=5):
-                    update({"progress":current})
-                    last_reported=current
-                    last_update=now
-        return_code=process.wait()
-        error=process.stderr.read()
-        if return_code:
-            raise RuntimeError(error[-4000:] or "FFmpeg gagal saat encoding video akhir.")
-        if last_reported<progress_start+progress_span:
-            update({"progress":progress_start+progress_span})
-    finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait()
-        if process.stdout:
-            process.stdout.close()
-        if process.stderr:
-            process.stderr.close()
+                if key=="out_time_ms":
+                    try:
+                        last_out_time=max(0.0,float(value)/1_000_000.0)
+                    except ValueError:
+                        continue
+                    fraction=min(1.0,last_out_time/max(total_duration,0.1))
+                    current=min(progress_start+progress_span,progress_start+int(fraction*progress_span))
+                    now=time.monotonic()
+                    if current>last_reported and (current-last_reported>=1 or now-last_update>=5):
+                        update({"progress":current})
+                        last_reported=current
+                        last_update=now
+            return_code=process.wait()
+            error_stream.flush()
+            error_stream.seek(0)
+            error=error_stream.read()
+            if return_code:
+                raise RuntimeError(error[-4000:] or "FFmpeg gagal saat encoding video akhir.")
+            if last_reported<progress_start+progress_span:
+                update({"progress":progress_start+progress_span})
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            if process.stdout:
+                process.stdout.close()
 
 def main():
     claimed=request("POST","/rest/v1/rpc/gv_cafe_claim_render_job",json={"p_job_id":JOB},headers={"Content-Type":"application/json"})
