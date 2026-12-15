@@ -2019,8 +2019,8 @@ function CafeSessionRender({ userId }) {
   const [outputUrl,setOutputUrl]=useState("");
   const bucket="gv-cafe-session-assets";
   const [voiceType,setVoiceType]=useState("duet");
-  const requiredClipIndexes=voiceType==="female"?[0,1,4]:voiceType==="male"?[0,2,4]:[0,3,4];
-  const clipNames=["01 · Panggung & penonton (intro instrumental)","02 · Gitaris perempuan (vokal solo)","03 · Keyboardist laki-laki (vokal solo)","04 · Duet — keduanya bernyanyi bersama","05 · Penutup instrumental"];
+  const requiredClipIndexes=voiceType==="female"?[0,1,4]:voiceType==="male"?[0,2,4]:[0,1,2,3,4];
+  const clipNames=["01 · Panggung & penonton (intro instrumental)",voiceType==="duet"?"02 · Duet — sudut gitar":"02 · Gitaris perempuan (vokal solo)",voiceType==="duet"?"03 · Duet — sudut keyboard":"03 · Keyboardist laki-laki (vokal solo)","04 · Duet — penampilan utama","05 · Penutup instrumental"];
   async function loadDriveConnection(){
     const {data,error:statusError}=await supabase.functions.invoke("google-drive-oauth-callback",{body:{action:"status"}});
     if(!statusError&&data)setDriveConnection({connected:Boolean(data.connected),google_email:data.google_email||""});
@@ -2054,7 +2054,7 @@ function CafeSessionRender({ userId }) {
     if(!driveConnection.connected){setError("Hubungkan Google Drive terlebih dahulu.");return;}
     if(!title.trim()){setError("Isi judul lagu terlebih dahulu.");return;}
     if(!audio){setError("Pilih file audio lagu.");return;}
-    if(requiredClipIndexes.some(index=>!clips[index])){setError("Lengkapi klip yang wajib untuk mode "+(voiceType==="female"?"Perempuan":voiceType==="male"?"Laki-laki":"Duet")+". Klip 1 dan 5 selalu wajib; klip 2 untuk vokal perempuan, klip 3 untuk vokal laki-laki, atau klip 4 untuk duet.");return;}
+    if(requiredClipIndexes.some(index=>!clips[index])){setError(voiceType==="duet"?"Mode duet memerlukan kelima klip: intro, tiga sudut penampilan duet, dan penutup.":"Lengkapi klip 1 dan 5 serta klip vokal yang sesuai dengan mode suara.");return;}
     if(!audio.type.startsWith("audio/")&&!/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(audio.name)){setError("File lagu harus berupa audio.");return;}
     const invalid=clips.find(file=>file&& !file.type.startsWith("video/")&&!/\.(mp4|mov|webm|m4v)$/i.test(file.name));
     if(invalid){setError("Semua klip harus berupa video MP4, MOV, atau WebM.");return;}
@@ -2102,9 +2102,9 @@ function CafeSessionRender({ userId }) {
   return <div className="cafe-render-layout">
     <div className="cafe-render-editor">
       <div className="section-heading"><div><span className="eyebrow">WORKER TERPISAH</span><h2>Render Video Cafe Session</h2></div><span className="setup-tag"><i/> FFmpeg · 16:9</span></div>
-      <p className="cafe-storage-note">Klip 1 selalu menjadi intro dan klip 5 menjadi 8 detik penutup. Mode Perempuan memakai klip 2 untuk LipSync gitaris; mode Laki-laki memakai klip 3 untuk LipSync keyboardist; mode Duet memakai klip 4 sebagai satu adegan kedua personel bernyanyi bersama. Klip yang tidak diperlukan pada mode terpilih tidak perlu dibuat atau diunggah.</p>
+      <p className="cafe-storage-note">Klip 1 selalu menjadi intro dan klip 5 menjadi 8 detik penutup. Mode Perempuan memakai klip 2 untuk LipSync gitaris; mode Laki-laki memakai klip 3 untuk LipSync keyboardist. Mode Duet memakai klip 2, 3, dan 4 sebagai tiga sudut penampilan bersama yang dirangkai menjadi montase 24 detik sebelum diulang. Untuk duet, buat kelima klip; untuk solo cukup tiga klip yang ditandai wajib.</p>
       {voiceType!=="duet"&&<div className="bottom-note"><div className="note-icon">⚡</div><div><strong>Aktifkan GPU Colab untuk LipSync solo</strong><p>Buka <a href="https://github.com/untungaqlagibejo/Getaran/blob/main/cafe-session-worker/GETARAN_CafeSession_LatentSync_Colab.ipynb" target="_blank" rel="noreferrer">Notebook LatentSync GETARAN</a>, jalankan sel worker sampai tertulis aktif, lalu mulai render. Jangan tutup runtime Colab sampai proses selesai.</p></div></div>}
-      {voiceType==="duet"&&<div className="bottom-note"><div className="note-icon">♫</div><div><strong>Mode duet tidak memakai LatentSync</strong><p>Klip 4 harus menampilkan kedua personel bernyanyi bersamaan dalam satu shot. Worker memakai klip tersebut untuk bagian vokal; karena video Flow berdurasi 8 detik, shot ini akan diulang sepanjang bagian vokal.</p></div></div>}<div className="cafe-drive-connect">
+      {voiceType==="duet"&&<div className="bottom-note"><div className="note-icon">♫</div><div><strong>Mode duet tidak memakai LatentSync</strong><p>Klip 2, 3, dan 4 harus sama-sama menampilkan kedua personel bernyanyi bersamaan, dengan sudut kamera berbeda. Worker merangkai ketiganya menjadi montase 24 detik sebelum mengulangnya. Pastikan wajah, pakaian, instrumen, posisi, dan mikrofon tetap sama pada ketiga klip.</p></div></div>}<div className="cafe-drive-connect">
         <div><strong>Google Drive</strong><small>{driveConnection.connected?"Terhubung: "+driveConnection.google_email:"Belum terhubung"}</small><small>Folder tujuan: GV / Cafe Session / Video Hasil Render</small></div>
         <button type="button" disabled={driveBusy} onClick={connectDrive}>{driveBusy?"Menghubungkan...":driveConnection.connected?"Hubungkan Ulang Google Drive":"Hubungkan Google Drive"}</button>
       </div>
@@ -2255,17 +2255,17 @@ function CafeSessionStudio({ userId }) {
            const identity = [prompt, scenePrompt, "KUNCI KONTINUITAS UNTUK SEMUA KLIP YANG DIPAKAI: tepat dua karakter yang sama; gitaris perempuan selalu di KIRI panggung dengan gitar elektrik sunburst; keyboardist laki-laki selalu di KANAN panggung dengan keyboard elektronik hitam dan stand. Posisi kiri-kanan, instrumen, wajah, rambut, pakaian lengkap, warna, aksesori, dan sepatu tidak berubah. Satu panggung kayu yang sama dan lebih tinggi daripada lantai penonton. Satu mikrofon dan satu stand tetap di titik depan tengah panggung; seluruh kaki stand berada di atas panggung, tidak pernah di lantai penonton. Mikrofon dan stand tidak boleh berpindah, menghilang, miring, atau tergandakan. Tidak ada pemain tambahan, drummer, atau vokalis terpisah. Pembagian vokal untuk mode " + singer + " Klip 1 dan klip 5 adalah instrumental; kedua pemain tidak bernyanyi dan mulut tetap tertutup. Setiap shot panggung wide atau medium-wide memperlihatkan kedua personel, instrumen, keyboard dan stand, serta mikrofon dan stand."].join("\n");
           const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live GETARAN VIRTUAL.";
           const vocalLine = "Jenis suara lagu: " + singerTypeLabel + ".";
-           const neededNumbers=vocalType==="female"?["01","02","05"]:vocalType==="male"?["01","03","05"]:["01","04","05"];
+           const neededNumbers=vocalType==="female"?["01","02","05"]:vocalType==="male"?["01","03","05"]:["01","02","03","04","05"];
            const neededShots=shots.filter(([number])=>neededNumbers.includes(number));
            setClipPrompts(neededShots.map(([number,name,action]) => ({number,name,text:titleLine+" "+vocalLine+" Durasi tepat 8 detik. "+identity+"\\nAdegan klip: "+action+"\\nVideo horizontal 16:9, visual realistis sinematik. Gunakan dua Character Reference Flow yang sama pada semua klip yang diperlukan. Wajah, rambut, pakaian lengkap, warna pakaian, aksesori, sepatu, dan instrumen harus identik. Panggung, keyboard dan stand, mikrofon dan stand tidak boleh berpindah lokasi. Gunakan wide atau medium-wide; jangan gunakan close-up yang memotong keyboard atau mikrofon. Tanpa teks, subtitle, logo acak, atau watermark. Video tanpa audio; musik lagu ditambahkan saat editing."})));
-           setClipNotice("3 prompt wajib dibuat untuk " + singerTypeLabel + ". Hanya buat klip 1, " + neededNumbers[1] + ", dan 5; klip lain tidak diperlukan untuk mode ini.");
-        }}>Buat 3 Prompt Klip</button>
+           setClipNotice((neededNumbers.length===5?"5":"3")+" prompt wajib dibuat untuk " + singerTypeLabel + ". "+(neededNumbers.length===5?"Buat kelima klip; tiga klip tengah adalah sudut duet berbeda.":"Hanya buat klip 1, "+neededNumbers[1]+", dan 5; klip lain tidak diperlukan untuk mode ini."));
+        }}>Buat Prompt Klip</button>
       </div>
       {clipNotice && <p className="cafe-flow-notice">{clipNotice}</p>}
       {clipPrompts.length>0 ? <>
         <div className="cafe-flow-heading"><strong>Rangkaian klip Cafe Session</strong><button type="button" onClick={() => { navigator.clipboard?.writeText(clipPrompts.map(p => p.number+" — "+p.name+"\n"+p.text).join("\n\n")).then(() => setClipNotice("Semua prompt berhasil disalin.")); }}>Salin Semua Prompt</button></div>
         <div className="cafe-clip-grid">{clipPrompts.map(clip => <article className="cafe-clip-card" key={clip.number}><div className="cafe-clip-top"><span>{clip.number} / KLIP 8 DETIK</span><strong>{clip.name}</strong></div><textarea rows="8" value={clip.text} onChange={e => setClipPrompts(current => current.map(item => item.number===clip.number ? {...item,text:e.target.value} : item))}/><button type="button" onClick={() => { navigator.clipboard?.writeText(clip.text).then(() => setClipNotice("Prompt "+clip.number+" berhasil disalin.")); }}>Salin Prompt Klip {clip.number}</button></article>)}</div>
-      </> : <div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Siap membuat klip Flow</h2><p>Tekan Buat 3 Prompt Klip untuk mendapatkan intro, penampilan vokal sesuai mode, dan penutup.</p><span>3 KLIP × 8 DETIK</span></div>}
+      </> : <div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Siap membuat klip Flow</h2><p>Tekan Buat Prompt Klip. Mode solo menghasilkan 3 klip; mode duet menghasilkan 5 klip dengan tiga sudut penampilan bersama.</p><span>3 / 5 KLIP × 8 DETIK</span></div>}
       <div className="bottom-note"><div className="note-icon">☕</div><div><strong>Alur kerja Flow</strong><p>Salin prompt satu per satu ke Flow. Gunakan identitas dan lokasi yang sama, lalu gabungkan dengan audio lagu saat editing.</p></div></div>
     </>}
     <footer>GETARAN VIRTUAL <span>•</span> CAFE SESSION</footer>
