@@ -17,9 +17,20 @@ export default function CafeSessionMasterReferences({ userId }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    try { setRefs(JSON.parse(localStorage.getItem(storageKey) || "{}")); }
-    catch { setRefs({}); }
-    setLoaded(true);
+    let active = true;
+    async function loadReferences() {
+      let stored = {};
+      try { stored = JSON.parse(localStorage.getItem(storageKey) || "{}"); } catch { stored = {}; }
+      const refreshed = { ...stored };
+      for (const item of ITEMS) {
+        if (!stored[item.key]?.path) continue;
+        const { data } = await supabase.storage.from(BUCKET).createSignedUrl(stored[item.key].path, 604800);
+        if (data?.signedUrl) refreshed[item.key] = { ...stored[item.key], url: data.signedUrl };
+      }
+      if (active) { setRefs(refreshed); setLoaded(true); }
+    }
+    loadReferences();
+    return () => { active = false; };
   }, [storageKey]);
 
   useEffect(() => {
