@@ -73,7 +73,9 @@ def ffmpeg_with_progress(args,total_duration,progress_start=42,progress_span=40)
     command=args[:-1]+["-progress","pipe:1","-nostats",args[-1]]
     last_reported=progress_start
     last_update=time.monotonic()
+    last_heartbeat=last_update
     last_out_time=0.0
+    last_speed="n/a"
     with tempfile.TemporaryFile(mode="w+t") as error_stream:
         process=subprocess.Popen(command,text=True,stdout=subprocess.PIPE,stderr=error_stream,bufsize=1)
         try:
@@ -81,7 +83,9 @@ def ffmpeg_with_progress(args,total_duration,progress_start=42,progress_span=40)
                 key,sep,value=line.strip().partition("=")
                 if not sep:
                     continue
-                if key=="out_time_ms":
+                if key=="speed":
+                    last_speed=value
+                elif key=="out_time_ms":
                     try:
                         last_out_time=max(0.0,float(value)/1_000_000.0)
                     except ValueError:
@@ -91,8 +95,12 @@ def ffmpeg_with_progress(args,total_duration,progress_start=42,progress_span=40)
                     now=time.monotonic()
                     if current>last_reported and (current-last_reported>=1 or now-last_update>=5):
                         update({"progress":current})
+                        print(f"[ffmpeg] progress={current}% output={last_out_time:.1f}/{total_duration:.1f}s speed={last_speed}",flush=True)
                         last_reported=current
                         last_update=now
+                    if now-last_heartbeat>=15:
+                        print(f"[ffmpeg] heartbeat output={last_out_time:.1f}/{total_duration:.1f}s speed={last_speed}",flush=True)
+                        last_heartbeat=now
             return_code=process.wait()
             error_stream.flush()
             error_stream.seek(0)
