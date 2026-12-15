@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
+import CafeSessionMasterReferences from "./CafeSessionMasterReferences";
 
 
 function cleanYoutubeTitle(value) {
@@ -2207,6 +2208,7 @@ function CafeSessionStudio({ userId }) {
     {activeTab==="Personil" && <>
       <div className="section-heading"><div><span className="eyebrow">DUA PERSONEL UTAMA</span><h2>Pemain sekaligus penyanyi</h2></div><span className="setup-tag"><i /> {saved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
       <div className="cafe-band-grid">{profile.band.map((member,index)=><label className="cafe-band-member" key={member.role}><span>{index===0?"01 / GITARIS PEREMPUAN":"02 / KEYBOARDIST LAKI-LAKI"}</span><textarea rows="5" value={member.detail} onChange={e => updateBand(index,e.target.value)} /></label>)}</div>
+      <CafeSessionMasterReferences userId={userId} />
       <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Tidak ada vokalis terpisah</strong><p>Gitaris perempuan menyanyikan lagu suara perempuan. Keyboardist laki-laki menyanyikan lagu suara laki-laki. Saat duet, keduanya bernyanyi bersama.</p></div></div>
       <pre className="cafe-prompt-preview">{prompt}</pre>
       <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(prompt).then(() => window.alert("Prompt personil berhasil disalin.")); }}>Salin Prompt Personil</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan personil ke pengaturan awal?")) setProfile(defaults); }}>Reset ke Awal</button></div>
