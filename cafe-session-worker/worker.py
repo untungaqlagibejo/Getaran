@@ -236,7 +236,9 @@ def main():
             # clip 4 directly so both performers remain visible singing together.
             intro_sequence=normalized[0]
             if voice_type=="duet":
-                vocal_sequence=normalized[3]
+                # Duet uses three distinct Flow angles (clips 2, 3, 4).
+                # The 24-second montage is looped only after all three angles play.
+                vocal_sequence=make_concat("duet-vocal-sequence",normalized[1:4])
             elif voice_type in ("female","male"):
                 vocal_sequence=build_lipsync_sequence(root,lipsync_data,voice_type)
             else:
