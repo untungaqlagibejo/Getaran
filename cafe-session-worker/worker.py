@@ -97,7 +97,7 @@ def main():
             intro_seconds=max(0,min(float(intro_seconds),duration))
             def make_concat(name,items):
                 listing=root/(name+".txt")
-                listing.write_text("".join("file '"+str(item).replace("'","'\\''")+"'\\n" for item in items))
+                listing.write_text("".join("file '"+str(item).replace("'","'\\''")+"'\n" for item in items))
                 target=root/(name+".mp4")
                 ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(listing),"-c","copy","-movflags","+faststart",str(target)])
                 return target
