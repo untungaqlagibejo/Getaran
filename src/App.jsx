@@ -2055,7 +2055,7 @@ function CafeSessionRender({ userId }) {
     if(!audio){setError("Pilih file audio lagu.");return;}
     if([0,1,2,4].some(index=>!clips[index])){setError("Pilih klip 1, 2, 3, dan 5. Slot klip 4 memang tidak dipakai worker saat ini, jadi boleh dilewati.");return;}
     if(!audio.type.startsWith("audio/")&&!/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(audio.name)){setError("File lagu harus berupa audio.");return;}
-    const invalid=clips.find(file=>!file.type.startsWith("video/")&&!/\.(mp4|mov|webm|m4v)$/i.test(file.name));
+    const invalid=clips.find(file=>file&& !file.type.startsWith("video/")&&!/\.(mp4|mov|webm|m4v)$/i.test(file.name));
     if(invalid){setError("Semua klip harus berupa video MP4, MOV, atau WebM.");return;}
     setBusy(true);
     const safe=(name)=>name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"-").replace(/^-+|-+$/g,"")||"media";
