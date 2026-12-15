@@ -41,11 +41,11 @@ def build_filter() -> str:
     # The two source images are contained, never stretched or swapped.
     # Both are present in every frame; only the stage lighting is decorative.
     return (
-        "[0:v]drawbox=x=0:y=0:w=1920:h=1080:color=#111827:t=fill,"
-        "drawbox=x=0:y=790:w=1920:h=290:color=#302337:t=fill,"
-        "drawbox=x=0:y=786:w=1920:h=8:color=#d6a85f@0.8:t=fill,"
-        "drawbox=x=180:y=0:w=90:h=790:color=#b58bd0@0.10:t=fill,"
-        "drawbox=x=1650:y=0:w=90:h=790:color=#d6a85f@0.10:t=fill[bg];"
+        "[0:v]drawbox=x=0:y=0:w=1920:h=1080:color=0x111827:t=fill,"
+        "drawbox=x=0:y=790:w=1920:h=290:color=0x302337:t=fill,"
+        "drawbox=x=0:y=786:w=1920:h=8:color=0xd6a85f@0.8:t=fill,"
+        "drawbox=x=180:y=0:w=90:h=790:color=0xb58bd0@0.10:t=fill,"
+        "drawbox=x=1650:y=0:w=90:h=790:color=0xd6a85f@0.10:t=fill[bg];"
         "[1:v]scale=520:850:force_original_aspect_ratio=decrease,"
         "format=rgba,pad=520:850:(ow-iw)/2:(oh-ih)/2:color=0x00000000[c1];"
         "[2:v]scale=520:850:force_original_aspect_ratio=decrease,"
