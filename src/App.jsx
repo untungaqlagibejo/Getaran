@@ -2133,10 +2133,14 @@ function CafeSessionStudio({ userId }) {
     try {
       const stored = JSON.parse(localStorage.getItem(storageKey) || "{}");
       const oldBand = Array.isArray(stored.band) ? stored.band : [];
+      const oldGuitar = oldBand.find(member => member.role === "Gitaris perempuan") || {};
+      const oldKeys = oldBand.find(member => member.role === "Keyboardist laki-laki" || member.role === "Keyboardist") || {};
+      const guitarDetail = (oldGuitar.detail || defaults.band[0].detail).replace("outfit cream dan jeans biru gelap", "outfit panggung kasual elegan warna gelap yang sama persis dengan Character Reference/master karakter");
+      const keysDetail = (oldKeys.detail || defaults.band[1].detail).replace("kemeja hitam dan celana gelap", "outfit panggung hitam modern yang sama persis dengan Character Reference/master karakter");
       return {
         band: [
-          { ...defaults.band[0], ...(oldBand.find(member => member.role === "Gitaris perempuan") || {}), role: "Gitaris perempuan" },
-          { ...defaults.band[1], ...(oldBand.find(member => member.role === "Keyboardist laki-laki" || member.role === "Keyboardist") || {}), role: "Keyboardist laki-laki" }
+          { ...defaults.band[0], ...oldGuitar, detail: guitarDetail, role: "Gitaris perempuan" },
+          { ...defaults.band[1], ...oldKeys, detail: keysDetail, role: "Keyboardist laki-laki" }
         ]
       };
     } catch { return defaults; }
