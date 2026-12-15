@@ -2142,7 +2142,7 @@ function CafeSessionStudio({ userId }) {
     readMasterReferences();
     window.addEventListener("focus", readMasterReferences);
     return () => window.removeEventListener("focus", readMasterReferences);
-  }, [masterReferenceKey]);
+  }, [masterReferenceKey, activeTab]);
   const masterReferenceItems = [
     { key: "guitarist", label: "Master Gitaris Perempuan" },
     { key: "keyboardist", label: "Master Keyboardist Laki-laki" },
