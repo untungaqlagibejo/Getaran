@@ -2175,6 +2175,7 @@ function CafeSessionStudio({ userId }) {
     "Pencahayaan: " + scene.lighting,
     "Penonton: " + scene.audience,
     "Posisi personel dan tata ruang: " + scene.layout,
+    "KUNCI KOMPOSISI: tepat tiga musisi saja. Vokalis pria di tengah-depan; satu gitaris pria saja di kanan gambar; satu drummer perempuan saja di belakang-tengah. Tidak boleh ada gitaris di kiri gambar dan tidak boleh ada gitaris kedua. Tidak ada bassist, keyboardist, atau personel tambahan.",
     "Gaya kamera: " + scene.camera,
     "Jaga kesinambungan interior, posisi panggung, meja, pencahayaan, dan suasana penonton. Jangan berpindah ke lokasi lain."
   ].join("\n");
@@ -2183,8 +2184,8 @@ function CafeSessionStudio({ userId }) {
     "Vokalis: " + profile.singerName + ". " + profile.singerLook,
     "Pakaian vokalis: " + profile.singerOutfit,
     "Karakter penampilan: " + profile.singerVoice,
-    "Personel band pendukung: " + profile.band.map(member => member.role + " — " + member.detail).join("; "),
-    "Jangan mengubah wajah, usia, rambut, bentuk tubuh, kostum, atau instrumen antarklip. Pertahankan susunan panggung dan identitas setiap personel."
+    "Personel band pendukung: tepat satu gitaris pria dan tepat satu drummer perempuan. " + profile.band.filter(member => member.role === "Gitaris" || member.role === "Drummer").map(member => member.role + " — " + member.detail).join("; "),
+    "ATURAN JUMLAH DAN POSISI WAJIB: total tepat tiga musisi saja di panggung. Satu vokalis pria di tengah-depan. Satu-satunya gitaris pria berada di SEBELAH KANAN GAMBAR (stage right), hanya satu gitar dan satu orang gitaris. Satu-satunya drummer perempuan berada di BELAKANG-TENGAH pada satu drum kit. Sisi kiri panggung tidak boleh ada gitaris atau pemain gitar. Dilarang menggandakan gitaris, membuat gitaris kedua, pemain cadangan, bassist, keyboardist, musisi tambahan, atau duplikat orang di cermin/refleksi/poster/latar. Jangan menukar kiri-kanan atau membalik komposisi. Jika gambar referensi memperlihatkan posisi, ikuti posisi referensi ini secara persis. Pertahankan wajah, rambut, pakaian, dan instrumen ketiga karakter sama di semua klip."
   ].join("\n");
   return <section className="content">
     <div className="welcome-row"><div><div className="eyebrow">LIVE CAFE SESSION</div><h1>Cafe <em>Session.</em></h1><p>Kelola seluruh kebutuhan produksi pertunjukan kafe dalam satu tempat.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
@@ -2233,7 +2234,7 @@ function CafeSessionStudio({ userId }) {
             ["02","Vokalis menyanyi","Medium close-up vokalis utama mulai bernyanyi setelah intro selesai, ekspresi penuh penghayatan, gerakan bibir natural seperti menyanyikan lirik, memegang mikrofon. Jangan tampilkan adegan ini sebagai visual intro instrumental."],
             ["03","Gitaris bermain","Medium close-up gitaris dan kedua tangan memainkan gitar elektrik secara natural mengikuti irama. Fokus pada jari fret dan tangan genjreng; jangan tampilkan wajah atau mulut vokalis."],
             ["04","Drummer bermain","Medium shot drummer memainkan drum kit secara natural dan ritmis, stik dan cymbal bergerak realistis mengikuti tempo lagu. Fokus pada drummer; vokalis tidak terlihat."],
-            ["05","Suasana band","Wide cinematic shot trio tampil bersama di panggung kafe kecil. Hanya tiga orang terlihat: vokalis pria di tengah, gitaris pria di samping, dan drummer perempuan dewasa muda berwajah manis dan imut di belakang memainkan drum kit ringkas. Tidak ada bassist, keyboardist, atau pemain tambahan. Mulut vokalis tidak menjadi fokus kamera; penonton menikmati musik."]
+            ["05","Suasana band","Wide cinematic shot komposisi terkunci: tepat tiga musisi saja. Vokalis pria di tengah-depan; SATU gitaris pria saja di sisi KANAN GAMBAR; SATU drummer perempuan dewasa muda berwajah manis dan imut di belakang-tengah memainkan satu drum kit ringkas. SISI KIRI GAMBAR KOSONG DARI GITARIS. Tidak ada gitaris kedua, gitar tambahan yang dimainkan orang lain, bassist, keyboardist, atau musisi tambahan. Jangan mirror atau membalik kiri-kanan. Mulut vokalis tidak menjadi fokus kamera; penonton menikmati musik."]
           ];
           const identity = [prompt, scenePrompt].join("\n");
           const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live GETARAN VIRTUAL.";
