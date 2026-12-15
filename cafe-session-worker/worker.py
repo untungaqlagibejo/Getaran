@@ -222,24 +222,22 @@ def main():
                 target=root/(name+".mp4")
                 ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(listing),"-c","copy","-movflags","+faststart",str(target)])
                 return target
-            # New Cafe Session lineup: two musicians double as singers.
-            # Clip 1 = stage/audience, 2 = female guitarist singing,
-            # 3 = male keyboardist singing, 4 = duet, 5 = instrumental duo.
-            if voice_type in ("female","male","duet"):
-                intro_sequence=make_concat("intro-sequence",[normalized[0],normalized[4]])
-                vocal_sequence=build_lipsync_sequence(root,lipsync_data,voice_type)
-            else:
-                # Backward compatibility for jobs queued before the two-person lineup.
-                intro_sequence=make_concat("intro-sequence",[normalized[0],normalized[2],normalized[3]])
-                vocal_sequence=make_concat("vocal-sequence",[normalized[1],normalized[2],normalized[3],normalized[4]])
+            # Five-clip timeline:
+            # 1 = instrumental opening, 2 = female LipSync source,
+            # 3 = male LipSync source, 4 = reserved duet master shot,
+            # 5 = instrumental ending. Current LatentSync pipeline uses
+            # clips 2/3 as single-singer sources; clip 4 is not yet composited.
+            intro_sequence=normalized[0]
+            vocal_sequence=build_lipsync_sequence(root,lipsync_data,voice_type) if voice_type in ("female","male","duet") else make_concat("vocal-sequence",[normalized[1],normalized[2],normalized[3]])
+            outro_sequence=normalized[4]
             update({"progress":42})
             output=root/"cafe-session.mp4"
 
-            # Encode intro and vocal sections as separate finite files. Avoid feeding
-            # two infinite -stream_loop inputs into a concat filter graph: that graph
-            # can stall at the intro-to-vocal boundary on the GitHub runner.
+            # Encode each timeline section as a finite file, then concatenate.
+            # This keeps clip 1 at the opening and clip 5 at the actual ending.
             intro_segment=root/"intro-segment.mp4"
             vocal_segment=root/"vocal-segment.mp4"
+            outro_segment=root/"outro-segment.mp4"
             full_visual=root/"full-visual.mp4"
 
             def encode_loop_segment(source,target,segment_duration,progress_start,progress_span):
@@ -252,22 +250,31 @@ def main():
                     "-pix_fmt","yuv420p","-movflags","+faststart",str(target)
                 ],segment_duration,progress_start=progress_start,progress_span=progress_span)
 
-            if intro_seconds>0:
-                vocal_seconds=max(0.05,duration-intro_seconds)
-                encode_loop_segment(intro_sequence,intro_segment,intro_seconds,42,2)
-                encode_loop_segment(vocal_sequence,vocal_segment,vocal_seconds,44,38)
-                visual_listing=root/"full-visual-sequence.txt"
-                visual_listing.write_text(
-                    "file '"+str(intro_segment).replace("'","'\\''")+"'\n"+
-                    "file '"+str(vocal_segment).replace("'","'\\''")+"'\n"
-                )
-                ffmpeg([
-                    "ffmpeg","-hide_banner","-loglevel","error","-y",
-                    "-f","concat","-safe","0","-i",str(visual_listing),
-                    "-c","copy","-movflags","+faststart",str(full_visual)
-                ])
-            else:
-                encode_loop_segment(vocal_sequence,full_visual,duration,42,40)
+            intro_duration=min(intro_seconds,duration)
+            outro_duration=min(8.0,max(0.0,duration-intro_duration))
+            vocal_duration=max(0.0,duration-intro_duration-outro_duration)
+            visual_segments=[]
+            if intro_duration>0:
+                encode_loop_segment(intro_sequence,intro_segment,intro_duration,42,3)
+                visual_segments.append(intro_segment)
+            if vocal_duration>0.05:
+                encode_loop_segment(vocal_sequence,vocal_segment,vocal_duration,45,33)
+                visual_segments.append(vocal_segment)
+            if outro_duration>0:
+                encode_loop_segment(outro_sequence,outro_segment,outro_duration,78,4)
+                visual_segments.append(outro_segment)
+            if not visual_segments:
+                raise RuntimeError("Tidak ada segmen visual yang dapat dirangkai.")
+            visual_listing=root/"full-visual-sequence.txt"
+            visual_listing.write_text("".join(
+                "file '"+str(segment).replace("'","'\\''")+"\\n"
+                for segment in visual_segments
+            ))
+            ffmpeg([
+                "ffmpeg","-hide_banner","-loglevel","error","-y",
+                "-f","concat","-safe","0","-i",str(visual_listing),
+                "-c","copy","-movflags","+faststart",str(full_visual)
+            ])
 
             # The visual track is already encoded; mux the original song audio
             # without re-encoding video or running another complex filter graph.
