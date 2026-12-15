@@ -11,6 +11,7 @@ const ITEMS = [
 export default function CafeSessionMasterReferences({ userId }) {
   const storageKey = "gv-cafe-master-references-v1-" + userId;
   const [refs, setRefs] = useState({});
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -18,12 +19,14 @@ export default function CafeSessionMasterReferences({ userId }) {
   useEffect(() => {
     try { setRefs(JSON.parse(localStorage.getItem(storageKey) || "{}")); }
     catch { setRefs({}); }
+    setLoaded(true);
   }, [storageKey]);
 
   useEffect(() => {
+    if (!loaded) return;
     try { localStorage.setItem(storageKey, JSON.stringify(refs)); }
     catch { setError("Daftar referensi tidak dapat disimpan di browser ini."); }
-  }, [refs, storageKey]);
+  }, [refs, storageKey, loaded]);
 
   async function uploadReference(item, file) {
     if (!file) return;
@@ -43,9 +46,10 @@ export default function CafeSessionMasterReferences({ userId }) {
         cacheControl: "3600"
       });
       if (uploadError) throw uploadError;
-      const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
-      if (!data?.publicUrl) throw new Error("URL gambar tidak tersedia dari penyimpanan.");
-      setRefs(current => ({ ...current, [item.key]: { url: data.publicUrl, name: file.name, path } }));
+      const { data, error: signedError } = await supabase.storage.from(BUCKET).createSignedUrl(path, 604800);
+      if (signedError) throw signedError;
+      if (!data?.signedUrl) throw new Error("URL gambar tidak tersedia dari penyimpanan.");
+      setRefs(current => ({ ...current, [item.key]: { url: data.signedUrl, name: file.name, path } }));
       setMessage(item.label + " berhasil disimpan di penyimpanan Cafe Session.");
     } catch (uploadError) {
       setError("Gagal menyimpan " + item.label + ": " + (uploadError?.message || "Kesalahan tidak diketahui."));
