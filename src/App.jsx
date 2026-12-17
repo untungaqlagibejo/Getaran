@@ -2083,7 +2083,7 @@ function CafeSessionRender({ userId }) {
       }
       setNotice("Menyimpan antrean render Cafe Session...");
       const {data:job,error:insertError}=await supabase.from("gv_cafe_render_jobs").insert({
-        user_id:userId,title:title.trim(),audio_path:audioPath,clip_paths:{clips:clipPaths,intro_seconds:Math.max(0,Math.min(180,Number(introSeconds)||0)),voice_type:voiceType},status:"queued",progress:0
+        user_id:userId,title:title.trim(),audio_path:audioPath,clip_paths:{clips:clipPaths,intro_seconds:Math.max(0,Math.min(180,Number(introSeconds)||0)),voice_type:voiceType},status:"queued",progress:0,lipsync_status:"skipped",lipsync_progress:100,lipsync_error:null
       }).select("id").single();
       if(insertError)throw insertError;
       setNotice("Memanggil worker render khusus Cafe Session...");
