@@ -14,6 +14,7 @@ export default function CafeSessionMasterReferences({ userId }) {
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [stageCandidates, setStageCandidates] = useState([]);
 
   useEffect(() => {
     let active = true;
@@ -21,6 +22,15 @@ export default function CafeSessionMasterReferences({ userId }) {
       let stored = {};
       try { stored = JSON.parse(localStorage.getItem(storageKey) || "{}"); } catch { stored = {}; }
       const refreshed = { ...stored };
+      const { data: stageFiles } = await supabase.storage.from(BUCKET).list(userId + "/master-references", { limit: 50, sortBy: { column: "updated_at", order: "desc" } });
+      const candidates = [];
+      for (const file of stageFiles || []) {
+        if (!/^stage\\.(jpe?g|png|webp)$/i.test(file.name)) continue;
+        const path = userId + "/master-references/" + file.name;
+        const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(path, 604800);
+        if (signed?.signedUrl) candidates.push({ path, name: file.name, url: signed.signedUrl, updatedAt: file.updated_at || file.created_at || "" });
+      }
+      if (active) setStageCandidates(candidates);
       for (const item of ITEMS) {
         if (!stored[item.key]?.path) continue;
         const { data } = await supabase.storage.from(BUCKET).createSignedUrl(stored[item.key].path, 604800);
@@ -37,6 +47,19 @@ export default function CafeSessionMasterReferences({ userId }) {
     try { localStorage.setItem(storageKey, JSON.stringify(refs)); }
     catch { setError("Daftar referensi tidak dapat disimpan di browser ini."); }
   }, [refs, storageKey, loaded]);
+
+  async function selectExistingStage(candidate) {
+    setBusy("stage");
+    setError("");
+    try {
+      setRefs(current => ({ ...current, stage: { url: candidate.url, name: candidate.name, path: candidate.path } }));
+      setMessage("Master Panggung menggunakan file tersimpan: " + candidate.name);
+    } catch (selectionError) {
+      setError("Gagal memilih Master Panggung: " + (selectionError?.message || "Kesalahan tidak diketahui."));
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function uploadReference(item, file) {
     if (!file) return;
@@ -89,6 +112,16 @@ export default function CafeSessionMasterReferences({ userId }) {
             <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={Boolean(busy)} onChange={event => { uploadReference(item, event.target.files?.[0]); event.target.value = ""; }} style={{ display: "block", width: "100%", marginTop: 7, fontSize: 11 }} />
           </label>
           {saved?.url && <a href={saved.url} target="_blank" rel="noreferrer" style={{ display: "inline-block", marginTop: 9, fontSize: 12 }}>Buka gambar master ↗</a>}
+          {item.key === "stage" && stageCandidates.length > 0 && <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border, rgba(127,127,127,.2))" }}>
+            <strong style={{ display: "block", fontSize: 12, marginBottom: 8 }}>Pilih dari gambar Master Panggung yang sudah tersimpan</strong>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 8 }}>
+              {stageCandidates.map(candidate => <div key={candidate.path} style={{ minWidth: 0 }}>
+                <img src={candidate.url} alt={candidate.name} style={{ width: "100%", height: 105, objectFit: "contain", borderRadius: 7, background: "#171717" }} />
+                <small style={{ display: "block", overflowWrap: "anywhere", margin: "4px 0" }}>{candidate.name}</small>
+                <button type="button" disabled={Boolean(busy)} onClick={() => selectExistingStage(candidate)} style={{ width: "100%", padding: "7px 8px", fontSize: 11 }}>Gunakan gambar ini</button>
+              </div>)}
+            </div>
+          </div>}
         </div>;
       })}
     </div>
