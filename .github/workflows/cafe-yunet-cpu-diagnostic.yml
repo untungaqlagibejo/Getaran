@@ -1,4 +1,5 @@
 name: Cafe Session YuNet CPU Diagnostic
+run-name: Cafe Session YuNet CPU Diagnostic - contact sheet verification
 
 on:
   push:
