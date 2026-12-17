@@ -2089,7 +2089,7 @@ function CafeSessionRender({ userId }) {
       setNotice("Memanggil worker render khusus Cafe Session...");
       const {data:dispatchData,error:dispatchError}=await supabase.functions.invoke("dispatch-cafe-render",{body:{job_id:job.id}});
       if(dispatchError||dispatchData?.error)throw new Error(dispatchData?.error||dispatchError?.message||"Worker belum berhasil dipanggil.");
-      setNotice("Render masuk antrean. Hasil akhir akan disimpan ke Google Drive.");
+      setNotice("Render Panggung Session masuk antrean. Hasil akhir akan disimpan ke Google Drive.");
       setAudio(null);setClips(Array(5).fill(null));
       await loadJobs();
     }catch(err){
@@ -2107,7 +2107,7 @@ function CafeSessionRender({ userId }) {
   }
   return <div className="cafe-render-layout">
     <div className="cafe-render-editor">
-      <div className="section-heading"><div><span className="eyebrow">WORKER TERPISAH</span><h2>Render Video Cafe Session</h2></div><span className="setup-tag"><i/> FFmpeg · 16:9</span></div>
+      <div className="section-heading"><div><span className="eyebrow">WORKER TERPISAH</span><h2>Render Video Panggung Session</h2></div><span className="setup-tag"><i/> FFmpeg · 16:9</span></div>
       <p className="cafe-storage-note">Satu personel: penyanyi perempuan sekaligus gitaris. Klip 1 menjadi intro instrumental, klip 2–4 menjadi rangkaian penampilan vokal (masing-masing 8 detik, dirangkai menjadi montase 24 detik lalu diulang sesuai durasi lagu), dan klip 5 menjadi penutup instrumental 8 detik. Klip 1, 2, dan 5 wajib; klip 3 dan 4 opsional. LipSync tidak memakai Colab atau LatentSync karena gerak bibir sudah dibuat langsung pada video Flow.</p>
       <div className="bottom-note"><div className="note-icon">♫</div><div><strong>Render Panggung Session — satu penyanyi</strong><p>Tidak ada keyboardist, mode duet, atau worker GPU tambahan. Gunakan klip 2–4 yang menampilkan penyanyi dan gitar yang sama; bila klip 3 atau 4 dikosongkan, worker mengulang klip 2.</p></div></div><div className="cafe-drive-connect">
         <div><strong>Google Drive</strong><small>{driveConnection.connected?"Terhubung: "+driveConnection.google_email:"Belum terhubung"}</small><small>Folder tujuan: GV / Cafe Session / Video Hasil Render</small></div>
@@ -2118,13 +2118,13 @@ function CafeSessionRender({ userId }) {
       <div className="cafe-render-field"><strong>Personel / jenis suara</strong><p>Satu penyanyi perempuan sekaligus gitaris. Tidak ada pilihan keyboardist atau duet.</p></div>
       <label className="cafe-render-field">Durasi intro sebelum pemain mulai bernyanyi (detik)<input type="number" min="0" max="180" step="1" value={introSeconds} onChange={e=>setIntroSeconds(e.target.value)}/><small>Contoh 12 detik. Klip 1 mengisi intro; klip 5 mengisi 8 detik terakhir sebagai penutup instrumental. Klip penyanyi yang sesuai dipakai hanya pada bagian tengah.</small></label>
       <div className="cafe-render-clip-grid">{clipNames.map((name,index)=><label className="cafe-render-field" key={name}><span>{name}</span>{!requiredClipIndexes.includes(index)?<small>Tidak diperlukan untuk mode {voiceType==="female"?"Perempuan":voiceType==="male"?"Laki-laki":"Duet"} — boleh dilewati tanpa membuat video baru.</small>:<><input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" onChange={e=>setClips(current=>current.map((file,i)=>i===index?(e.target.files?.[0]||null):file))}/><small>{clips[index]?.name||"Belum dipilih"}</small></>}</label>)}</div>
-      <div className="cafe-render-actions"><button type="button" disabled={busy||!driveConnection.connected} onClick={startRender}>{busy?"Menyiapkan render...":"Mulai Render Cafe Session"}</button></div>
+      <div className="cafe-render-actions"><button type="button" disabled={busy||!driveConnection.connected} onClick={startRender}>{busy?"Menyiapkan render...":"Mulai Render Panggung Session"}</button></div>
       {notice&&<p className="cafe-flow-notice">{notice}</p>}
       {error&&<div className="publication-feedback error">{error}</div>}
       {outputUrl&&<div className="cafe-render-output"><strong>Hasil render siap</strong><video controls playsInline preload="metadata" src={outputUrl} style={{width:"100%",maxHeight:"520px",background:"#000",borderRadius:"12px"}}/><a href={outputUrl} target="_blank" rel="noreferrer">Buka / Unduh MP4</a></div>}
     </div>
     <aside className="cafe-render-history"><div className="section-heading"><div><span className="eyebrow">ANTREAN KHUSUS</span><h2>Riwayat Render</h2></div><button type="button" onClick={loadJobs}>Muat ulang</button></div>
-      {jobs.length?jobs.map(job=><article className="cafe-render-job" key={job.id}><strong>{job.title}</strong><span className={"publication-status "+job.status}>{({queued:"Menunggu",processing:"Diproses",completed:"Selesai",failed:"Gagal"})[job.status]||job.status}</span><div className="cafe-render-progress"><i style={{width:Math.max(0,Math.min(100,job.progress||0))+"%"}}/></div><small>{job.status==="completed"?"Video tersimpan di Google Drive":job.status==="failed"?(job.error_message||"Render gagal"):job.lipsync_status==="processing"?("LatentSync GPU "+(job.lipsync_progress||0)+"% · Render "+(job.progress||0)+"%"):job.lipsync_status==="queued"?"Menunggu worker GPU Colab":job.lipsync_status==="skipped"?"LipSync dilewati — mode duet":("Progress "+(job.progress||0)+"%")}</small>{job.status==="completed"&&<button type="button" onClick={()=>openOutput(job)}>Buka hasil MP4</button>}</article>):<div className="publication-empty">Belum ada riwayat render Cafe Session.</div>}
+      {jobs.length?jobs.map(job=><article className="cafe-render-job" key={job.id}><strong>{job.title}</strong><span className={"publication-status "+job.status}>{({queued:"Menunggu",processing:"Diproses",completed:"Selesai",failed:"Gagal"})[job.status]||job.status}</span><div className="cafe-render-progress"><i style={{width:Math.max(0,Math.min(100,job.progress||0))+"%"}}/></div><small>{job.status==="completed"?"Video tersimpan di Google Drive":job.status==="failed"?(job.error_message||"Render gagal"):job.lipsync_status==="processing"?("LatentSync GPU "+(job.lipsync_progress||0)+"% · Render "+(job.progress||0)+"%"):job.lipsync_status==="queued"?"Menunggu worker render":job.lipsync_status==="skipped"?"Gerak bibir mengikuti video Flow — tanpa worker LipSync":("Progress "+(job.progress||0)+"%")}</small>{job.status==="completed"&&<button type="button" onClick={()=>openOutput(job)}>Buka hasil MP4</button>}</article>):<div className="publication-empty">Belum ada riwayat render Cafe Session.</div>}
     </aside>
   </div>;
 }
