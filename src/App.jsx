@@ -2287,7 +2287,6 @@ function CafeSessionStudio({ userId }) {
         <p>Gambar 1: Master Panggung. Gambar 2: Master Penyanyi & Gitaris. Gunakan keduanya di setiap klip.</p>
       </div>
       <div className="cafe-flow-toolbar"><label>Judul lagu<input value={songTitle} onChange={e=>setSongTitle(e.target.value)} placeholder="Contoh: Jika Kamu Adalah Rumah"/></label><button type="button" onClick={()=>{
-        const titleLine=songTitle.trim()?"Judul lagu: "+songTitle.trim()+". ":"";
         const continuity="ATURAN KONTINUITAS WAJIB untuk seluruh klip: IMAGE 1 adalah satu-satunya acuan visual lokasi dan panggung. IMAGE 2 adalah satu-satunya acuan visual identitas personel. Pertahankan lokasi fisik, bentuk panggung, tinggi dan lebar panggung, lantai, backdrop, posisi mikrofon dan stand, speaker, lampu, meja/kursi, serta susunan penonton persis seperti IMAGE 1. Jangan menafsirkan ulang, mendesain ulang, memindahkan, menambah, atau menghilangkan properti. Jangan pindah ke tempat lain. Pertahankan wajah, usia tampak, rambut, pakaian lengkap, warna pakaian, aksesori, sepatu, bentuk tubuh, dan gitar persis seperti IMAGE 2; jangan mengganti kostum atau instrumen. Tepat satu personel perempuan yang sama, tidak ada orang yang menjadi vokalis atau pemain tambahan di panggung.";
         const format="Video horizontal 16:9, durasi tepat 8 detik. Gerakan natural dan realistis. Tanpa teks, logo, subtitle, transisi, atau perubahan adegan/lokasi.";
         const shots=[
@@ -2297,7 +2296,7 @@ function CafeSessionStudio({ userId }) {
           ["04","Suasana panggung","Wide shot suasana pertunjukan dari depan. Personel yang sama tetap berada di panggung yang sama; penonton menikmati musik dengan gerakan kecil yang natural. Tidak ada personel tambahan dan tidak ada perubahan tata panggung."],
           ["05","Penutup instrumental","Medium-wide shot personel yang sama memainkan bagian penutup gitar di panggung yang sama. Momen instrumental: mulut tertutup, tidak bernyanyi. Akhiri dengan gerakan bermain gitar yang natural, tanpa pindah lokasi atau mengubah properti."]
         ];
-        setClipPrompts(shots.map(([number,name,action])=>({number,name,text:titleLine+"REFERENSI WAJIB: lampirkan IMAGE 1 = Master Panggung dan IMAGE 2 = Master Penyanyi & Gitaris Perempuan. "+continuity+" ADEGAN: "+action+" "+format})));
+        setClipPrompts(shots.map(([number,name,action])=>({number,name,text:"REFERENSI WAJIB: lampirkan IMAGE 1 = Master Panggung dan IMAGE 2 = Master Penyanyi & Gitaris Perempuan. "+continuity+" ADEGAN: "+action+" "+format})));
         setClipNotice("5 prompt dibuat dengan IMAGE 1 dan IMAGE 2 sebagai acuan utama. Detail pakaian dan panggung mengikuti gambar master, bukan teks preset.");
       }}>Buat 5 Prompt Klip</button></div>
       {clipNotice&&<p className="cafe-flow-notice">{clipNotice}</p>}
