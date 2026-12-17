@@ -57,10 +57,10 @@ def storage_download(object_path: str, destination: Path) -> None:
     destination.write_bytes(response.content)
 
 
-def create_lipsync(video_path: Path, audio_path: Path, job_id: str) -> Path:
+def create_lipsync(video_path: Path, audio_path: Path, idempotency_key: str) -> Path:
     headers = {
         "x-api-key": SYNC_API_KEY,
-        "Idempotency-Key": f"gv-cafe-cpu-test-{job_id}",
+        "Idempotency-Key": idempotency_key,
     }
     with video_path.open("rb") as video, audio_path.open("rb") as audio:
         response = requests.post(
@@ -169,7 +169,11 @@ def main() -> None:
             "-t", "8", "-af", "apad=pad_dur=8", "-ar", "16000", "-ac", "1",
             "-c:a", "pcm_s16le", str(audio_excerpt),
         ])
-        result = create_lipsync(normalized_video, audio_excerpt, args.job_id)
+        start_ms = int(round(args.audio_start * 1000))
+        result = create_lipsync(
+            normalized_video, audio_excerpt,
+            f"gv-cafe-cpu-test-{job['id']}-{start_ms}",
+        )
         destination = Path("sync-labs-lipsync-test.mp4")
         destination.write_bytes(result.read_bytes())
         print(f"OUTPUT={destination.resolve()}", flush=True)
