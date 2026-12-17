@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import CafeSessionMasterReferences from "./CafeSessionMasterReferences";
+import CafeSessionStageDesign from "./CafeSessionStageDesign";
 
 
 function cleanYoutubeTitle(value) {
@@ -2263,6 +2264,7 @@ function CafeSessionStudio({ userId }) {
         <label>Suasana penonton<textarea rows="3" value={scene.audience} onChange={e=>setScene(current=>({...current,audience:e.target.value}))}/></label>
         <label>Aturan kamera<textarea rows="3" value={scene.camera} readOnly/></label>
       </div>
+      <CafeSessionStageDesign scene={scene} userId={userId}/>
       <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Master lokasi Panggung</strong><p>Gunakan satu gambar master panggung yang sama sebagai referensi lokasi di setiap klip.</p></div></div>
       <pre className="cafe-prompt-preview">{scenePrompt}</pre>
       <div className="cafe-actions"><button type="button" onClick={()=>navigator.clipboard?.writeText(scenePrompt).then(()=>window.alert("Prompt panggung berhasil disalin."))}>Salin Prompt Panggung</button></div>
