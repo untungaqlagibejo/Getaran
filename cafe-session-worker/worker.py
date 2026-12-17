@@ -62,6 +62,16 @@ def upload_to_drive(src,title,token):
     if not result.ok: raise RuntimeError("Google Drive upload failed %s: %s" % (result.status_code,result.text[:1000]))
     return result.json()
 
+def upload_to_supabase(src,title,user_id):
+    safe="".join(c.lower() if c.isalnum() or c in "-_" else "-" for c in title).strip("-") or "cafe-session"
+    object_path=f"{user_id}/{JOB}/{safe}.mp4"
+    url=f"{URL}/storage/v1/object/gv-cafe-session-rendered/{quote(object_path,safe='/')}"
+    with src.open("rb") as stream:
+        r=requests.post(url,headers={**H,"Content-Type":"video/mp4","x-upsert":"true"},data=stream,timeout=1800)
+    if not r.ok:
+        raise RuntimeError("Supabase Storage upload failed %s: %s"%(r.status_code,r.text[:1200]))
+    return object_path
+
 def ffmpeg(args):
     p=subprocess.run(args,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     if p.returncode: raise RuntimeError(p.stderr[-4000:])
@@ -301,9 +311,9 @@ def main():
             ])
             update({"progress":85})
             update({"progress":90})
+            output_path=upload_to_supabase(output,job["title"],job["user_id"])
             drive_token=get_drive_token()
             drive_file=upload_to_drive(output,job["title"],drive_token)
-            output_path="drive:"+drive_file["id"]
             output_url=drive_file.get("webViewLink") or ("https://drive.google.com/file/d/"+drive_file["id"]+"/view")
             update({"status":"completed","progress":100,"output_path":output_path,"output_url":output_url,"finished_at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"error_message":None})
     except Exception as e:
