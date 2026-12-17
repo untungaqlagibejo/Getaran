@@ -2020,8 +2020,8 @@ function CafeSessionRender({ userId }) {
   const [outputUrl,setOutputUrl]=useState("");
   const bucket="gv-cafe-session-assets";
   const voiceType="stage_solo";
-  const requiredClipIndexes=[0,1,4];
-  const clipNames=["01 · Panggung & penonton (intro instrumental)","02 · Penyanyi perempuan + gitar (vokal utama)","03 · Penyanyi perempuan + gitar (sudut penampilan kedua, opsional)","04 · Penyanyi perempuan + gitar (sudut penampilan ketiga, opsional)","05 · Penutup instrumental"];
+  const requiredClipIndexes=[0,1,2,3,4];
+  const clipNames=["01 · Panggung & Penonton — Intro Instrumental","02 · Verse 1 & Pre-Chorus — Senyum di Balik Sepi","03 · Chorus — Lelaki yang Tak Pernah Menangis","04 · Verse 2 & Bridge — Aku Ingin Mendengar Ceritamu","05 · Penutup Instrumental — Aku Sudah Jatuh Hati"];
   async function loadDriveConnection(){
     const {data,error:statusError}=await supabase.functions.invoke("google-drive-oauth-callback",{body:{action:"status"}});
     if(!statusError&&data)setDriveConnection({connected:Boolean(data.connected),google_email:data.google_email||""});
@@ -2055,7 +2055,7 @@ function CafeSessionRender({ userId }) {
     if(!driveConnection.connected){setError("Hubungkan Google Drive terlebih dahulu.");return;}
     if(!title.trim()){setError("Isi judul lagu terlebih dahulu.");return;}
     if(!audio){setError("Pilih file audio lagu.");return;}
-    if(requiredClipIndexes.some(index=>!clips[index])){setError("Lengkapi klip 1 (intro), klip 2 (penampilan penyanyi), dan klip 5 (penutup). Klip 3 dan 4 boleh dikosongkan.");return;}
+    if(requiredClipIndexes.some(index=>!clips[index])){setError("Lengkapi semua 5 klip Flow sesuai urutan: intro, Verse 1 & Pre-Chorus, Chorus, Verse 2 & Bridge, dan penutup instrumental.");return;}
     if(!audio.type.startsWith("audio/")&&!/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(audio.name)){setError("File lagu harus berupa audio.");return;}
     const invalid=clips.find(file=>file&& !file.type.startsWith("video/")&&!/\.(mp4|mov|webm|m4v)$/i.test(file.name));
     if(invalid){setError("Semua klip harus berupa video MP4, MOV, atau WebM.");return;}
@@ -2108,16 +2108,16 @@ function CafeSessionRender({ userId }) {
   return <div className="cafe-render-layout">
     <div className="cafe-render-editor">
       <div className="section-heading"><div><span className="eyebrow">WORKER TERPISAH</span><h2>Render Video Panggung Session</h2></div><span className="setup-tag"><i/> FFmpeg · 16:9</span></div>
-      <p className="cafe-storage-note">Satu personel: penyanyi perempuan sekaligus gitaris. Klip 1 menjadi intro instrumental, klip 2–4 menjadi rangkaian penampilan vokal (masing-masing 8 detik, dirangkai menjadi montase 24 detik lalu diulang sesuai durasi lagu), dan klip 5 menjadi penutup instrumental 8 detik. Klip 1, 2, dan 5 wajib; klip 3 dan 4 opsional. LipSync tidak memakai Colab atau LatentSync karena gerak bibir sudah dibuat langsung pada video Flow.</p>
-      <div className="bottom-note"><div className="note-icon">♫</div><div><strong>Render Panggung Session — satu penyanyi</strong><p>Tidak ada keyboardist, mode duet, atau worker GPU tambahan. Gunakan klip 2–4 yang menampilkan penyanyi dan gitar yang sama; bila klip 3 atau 4 dikosongkan, worker mengulang klip 2.</p></div></div><div className="cafe-drive-connect">
+      <p className="cafe-storage-note">Satu personel: penyanyi perempuan sekaligus gitaris. Gunakan kelima klip sesuai urutan adegan: klip 1 intro instrumental, klip 2 Verse 1 & Pre-Chorus, klip 3 Chorus, klip 4 Verse 2 & Bridge, dan klip 5 penutup instrumental 8 detik. Semua klip wajib dan harus memakai tiga gambar master dengan identitas, lokasi, posisi, serta framing yang konsisten. LipSync tidak memakai Colab atau LatentSync karena gerak bibir sudah dibuat langsung pada video Flow.</p>
+      <div className="bottom-note"><div className="note-icon">♫</div><div><strong>Render Panggung Session — satu penyanyi</strong><p>Tidak ada keyboardist, mode duet, atau worker GPU tambahan. Klip 2, 3, dan 4 adalah bagian lagu yang berbeda, bukan sudut kamera alternatif; pertahankan komposisi wide shot frontal yang sama pada ketiganya.</p></div></div><div className="cafe-drive-connect">
         <div><strong>Google Drive</strong><small>{driveConnection.connected?"Terhubung: "+driveConnection.google_email:"Belum terhubung"}</small><small>Folder tujuan: GV / Cafe Session / Video Hasil Render</small></div>
         <button type="button" disabled={driveBusy} onClick={connectDrive}>{driveBusy?"Menghubungkan...":driveConnection.connected?"Hubungkan Ulang Google Drive":"Hubungkan Google Drive"}</button>
       </div>
       <label className="cafe-render-field">Judul lagu<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Masukkan judul lagu"/></label>
       <label className="cafe-render-field">Audio lagu (MP3 / WAV / M4A)<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" onChange={e=>setAudio(e.target.files?.[0]||null)}/>{audio&&<small>{audio.name}</small>}</label>
       <div className="cafe-render-field"><strong>Personel / jenis suara</strong><p>Satu penyanyi perempuan sekaligus gitaris. Tidak ada pilihan keyboardist atau duet.</p></div>
-      <label className="cafe-render-field">Durasi intro sebelum pemain mulai bernyanyi (detik)<input type="number" min="0" max="180" step="1" value={introSeconds} onChange={e=>setIntroSeconds(e.target.value)}/><small>Contoh 12 detik. Klip 1 mengisi intro; klip 5 mengisi 8 detik terakhir sebagai penutup instrumental. Klip penyanyi yang sesuai dipakai hanya pada bagian tengah.</small></label>
-      <div className="cafe-render-clip-grid">{clipNames.map((name,index)=><label className="cafe-render-field" key={name}><span>{name}</span>{!requiredClipIndexes.includes(index)?<small>Tidak diperlukan untuk mode {voiceType==="female"?"Perempuan":voiceType==="male"?"Laki-laki":"Duet"} — boleh dilewati tanpa membuat video baru.</small>:<><input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" onChange={e=>setClips(current=>current.map((file,i)=>i===index?(e.target.files?.[0]||null):file))}/><small>{clips[index]?.name||"Belum dipilih"}</small></>}</label>)}</div>
+      <label className="cafe-render-field">Durasi intro sebelum pemain mulai bernyanyi (detik)<input type="number" min="0" max="180" step="1" value={introSeconds} onChange={e=>setIntroSeconds(e.target.value)}/><small>Contoh 12 detik. Klip 1 mengisi intro; klip 2–4 diputar berurutan untuk bagian tengah lagu; klip 5 mengisi 8 detik terakhir sebagai penutup instrumental.</small></label>
+      <div className="cafe-render-clip-grid">{clipNames.map((name,index)=><label className="cafe-render-field" key={name}><span>{name}</span><input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" onChange={e=>setClips(current=>current.map((file,i)=>i===index?(e.target.files?.[0]||null):file))}/><small>{clips[index]?.name||"Belum dipilih"}</small></label>)}</div>
       <div className="cafe-render-actions"><button type="button" disabled={busy||!driveConnection.connected} onClick={startRender}>{busy?"Menyiapkan render...":"Mulai Render Panggung Session"}</button></div>
       {notice&&<p className="cafe-flow-notice">{notice}</p>}
       {error&&<div className="publication-feedback error">{error}</div>}
