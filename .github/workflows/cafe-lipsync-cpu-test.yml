@@ -1,0 +1,61 @@
+name: GETARAN Cafe Session CPU LipSync Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "ID render job Cafe Session yang berisi lima klip Flow"
+        required: true
+        type: string
+      audio_start_seconds:
+        description: "Detik awal bagian vokal yang ingin diuji (contoh: 12)"
+        required: true
+        default: "12"
+        type: string
+      confirm_api_usage:
+        description: "Setuju memakai 1 generasi uji Sync Labs (jatah gratis atau berpotensi berbayar)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-lipsync-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install lightweight HTTP client
+        run: python -m pip install --upgrade requests
+      - name: Run one-clip cloud lip-sync test (GitHub runner uses CPU only)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SYNC_API_KEY: ${{ secrets.SYNC_API_KEY }}
+        run: |
+          if [ -z "$SYNC_API_KEY" ]; then
+            echo "::error::Tambahkan SYNC_API_KEY di GitHub Secrets terlebih dahulu."
+            exit 1
+          fi
+          python cafe-session-worker/cpu_lipsync_test.py \
+            --job-id "${{ inputs.job_id }}" \
+            --audio-start "${{ inputs.audio_start_seconds }}" \
+            ${{ inputs.confirm_api_usage && '--confirm-api-usage' || '' }}
+      - name: Upload lip-sync test result
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: getaran-cafe-lipsync-test
+          path: sync-labs-lipsync-test.mp4
+          if-no-files-found: error
+          retention-days: 7
