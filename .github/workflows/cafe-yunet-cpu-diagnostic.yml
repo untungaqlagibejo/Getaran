@@ -34,7 +34,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          CAFE_RENDER_JOB_ID: ${{ inputs.job_id }}
+          CAFE_RENDER_JOB_ID: ${{ github.event.inputs.job_id || '5d5f0e30-d4b8-4a88-9960-8fcef03ee2c2' }}
         run: python cafe-session-worker/yunet_cpu_diagnostic.py
       - name: Upload diagnostic report
         if: always()
