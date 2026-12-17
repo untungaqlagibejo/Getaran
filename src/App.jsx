@@ -2097,6 +2097,11 @@ function CafeSessionRender({ userId }) {
     }finally{setBusy(false);}
   }
   async function openOutput(job){
+    if(job.output_path){
+      const {data,error:signError}=await supabase.storage.from("gv-cafe-session-rendered").createSignedUrl(job.output_path,60*60);
+      if(!signError&&data?.signedUrl){setOutputUrl(data.signedUrl);return;}
+      if(signError) {setError("Gagal membuka MP4 dari Supabase: "+signError.message);return;}
+    }
     if(job.output_url){setOutputUrl(job.output_url);return;}
     setError("Tautan hasil render belum tersedia. Muat ulang riwayat beberapa saat lagi.");
   }
@@ -2117,7 +2122,7 @@ function CafeSessionRender({ userId }) {
       <div className="cafe-render-actions"><button type="button" disabled={busy||!driveConnection.connected} onClick={startRender}>{busy?"Menyiapkan render...":"Mulai Render Cafe Session"}</button></div>
       {notice&&<p className="cafe-flow-notice">{notice}</p>}
       {error&&<div className="publication-feedback error">{error}</div>}
-      {outputUrl&&<div className="cafe-render-output"><strong>Hasil render siap di Google Drive</strong><a href={outputUrl} target="_blank" rel="noreferrer">Buka / Unduh MP4 di Google Drive</a></div>}
+      {outputUrl&&<div className="cafe-render-output"><strong>Hasil render siap</strong><video controls playsInline preload="metadata" src={outputUrl} style={{width:"100%",maxHeight:"520px",background:"#000",borderRadius:"12px"}}/><a href={outputUrl} target="_blank" rel="noreferrer">Buka / Unduh MP4</a></div>}
     </div>
     <aside className="cafe-render-history"><div className="section-heading"><div><span className="eyebrow">ANTREAN KHUSUS</span><h2>Riwayat Render</h2></div><button type="button" onClick={loadJobs}>Muat ulang</button></div>
       {jobs.length?jobs.map(job=><article className="cafe-render-job" key={job.id}><strong>{job.title}</strong><span className={"publication-status "+job.status}>{({queued:"Menunggu",processing:"Diproses",completed:"Selesai",failed:"Gagal"})[job.status]||job.status}</span><div className="cafe-render-progress"><i style={{width:Math.max(0,Math.min(100,job.progress||0))+"%"}}/></div><small>{job.status==="completed"?"Video tersimpan di Google Drive":job.status==="failed"?(job.error_message||"Render gagal"):job.lipsync_status==="processing"?("LatentSync GPU "+(job.lipsync_progress||0)+"% · Render "+(job.progress||0)+"%"):job.lipsync_status==="queued"?"Menunggu worker GPU Colab":job.lipsync_status==="skipped"?"LipSync dilewati — mode duet":("Progress "+(job.progress||0)+"%")}</small>{job.status==="completed"&&<button type="button" onClick={()=>openOutput(job)}>Buka hasil MP4</button>}</article>):<div className="publication-empty">Belum ada riwayat render Cafe Session.</div>}
