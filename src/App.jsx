@@ -2081,12 +2081,12 @@ function CafeSessionRender({ userId }) {
         if(result.error)throw result.error;
         clipPaths.push(path);
       }
-      setNotice("Menyimpan antrean render Cafe Session...");
+      setNotice("Menyimpan antrean render Panggung Session...");
       const {data:job,error:insertError}=await supabase.from("gv_cafe_render_jobs").insert({
         user_id:userId,title:title.trim(),audio_path:audioPath,clip_paths:{clips:clipPaths,intro_seconds:Math.max(0,Math.min(180,Number(introSeconds)||0)),voice_type:voiceType},status:"queued",progress:0,lipsync_status:"skipped",lipsync_progress:100,lipsync_error:null
       }).select("id").single();
       if(insertError)throw insertError;
-      setNotice("Memanggil worker render khusus Cafe Session...");
+      setNotice("Memanggil worker render khusus Panggung Session...");
       const {data:dispatchData,error:dispatchError}=await supabase.functions.invoke("dispatch-cafe-render",{body:{job_id:job.id}});
       if(dispatchError||dispatchData?.error)throw new Error(dispatchData?.error||dispatchError?.message||"Worker belum berhasil dipanggil.");
       setNotice("Render Panggung Session masuk antrean. Hasil akhir akan disimpan ke Google Drive.");
