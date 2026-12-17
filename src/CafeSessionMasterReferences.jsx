@@ -3,9 +3,8 @@ import { supabase } from "./supabaseClient";
 
 const BUCKET = "gv-cafe-session-assets";
 const ITEMS = [
-  { key: "guitarist", label: "Master Gitaris Perempuan", detail: "Wajah, rambut, gitar sunburst, dan seluruh pakaian karakter." },
-  { key: "keyboardist", label: "Master Keyboardist Laki-laki", detail: "Wajah, rambut, keyboard, dan seluruh pakaian karakter." },
-  { key: "stage", label: "Master Panggung Kafe", detail: "Panggung, posisi mikrofon, tata ruang, dan tulisan GETARAN VIRTUAL." }
+  { key: "guitarist", label: "Master Penyanyi & Gitaris Perempuan", detail: "Wajah, rambut, gitar sunburst, dan seluruh pakaian karakter." },
+  { key: "stage", label: "Master Panggung", detail: "Bentuk panggung, posisi mikrofon, properti, tata ruang, dan latar lokasi." }
 ];
 
 export default function CafeSessionMasterReferences({ userId }) {
@@ -72,9 +71,9 @@ export default function CafeSessionMasterReferences({ userId }) {
 
   return <section style={{ margin: "22px 0", padding: "18px", border: "1px solid var(--border, rgba(127,127,127,.22))", borderRadius: "14px", background: "var(--panel, rgba(127,127,127,.045))" }}>
     <div style={{ marginBottom: 14 }}>
-      <div className="eyebrow">MASTER VISUAL CAFE SESSION</div>
-      <h3 style={{ margin: "5px 0" }}>Tiga referensi tetap</h3>
-      <p className="cafe-storage-note" style={{ margin: 0 }}>Simpan master karakter dan panggung di penyimpanan Cafe Session. Gunakan tiga gambar yang sama setiap kali membuat klip.</p>
+      <div className="eyebrow">MASTER VISUAL PANGGUNG SESSION</div>
+      <h3 style={{ margin: "5px 0" }}>Dua referensi tetap</h3>
+      <p className="cafe-storage-note" style={{ margin: 0 }}>Simpan master karakter dan panggung di penyimpanan Panggung Session. Gunakan dua gambar yang sama setiap kali membuat klip.</p>
     </div>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 14 }}>
       {ITEMS.map(item => {
@@ -97,7 +96,7 @@ export default function CafeSessionMasterReferences({ userId }) {
     {error && <p className="music-message error" role="alert">{error}</p>}
     <div className="bottom-note" style={{ marginTop: 14 }}>
       <div className="note-icon">!</div>
-      <div><strong>Catatan penggunaan di Google Flow</strong><p>Gambar master sekarang tersimpan dan bisa dibuka dari sini. Sebelum membuat setiap klip, lampirkan ketiga gambar tersebut di Flow sebagai referensi visual. GETARAN saat ini belum memiliki koneksi resmi untuk mengirim lampiran langsung ke sesi Flow.</p></div>
+      <div><strong>Catatan penggunaan di Google Flow</strong><p>Gambar master sekarang tersimpan dan bisa dibuka dari sini. Sebelum membuat setiap klip, lampirkan kedua gambar tersebut di Flow sebagai referensi visual. GETARAN saat ini belum memiliki koneksi resmi untuk mengirim lampiran langsung ke sesi Flow.</p></div>
     </div>
   </section>;
 }
