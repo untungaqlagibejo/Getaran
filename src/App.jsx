@@ -2006,6 +2006,36 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
 
 
+function CafeSessionLyrics({ userId }) {
+  const lyricsKey = "gv-cafe-session-lyrics-v1-" + userId;
+  const sections = [
+    { key:"intro", title:"01 · Intro Instrumental", hint:"Bagian pembuka sebelum vokal masuk." },
+    { key:"verse1", title:"02 · Verse 1 & Pre-Chorus", hint:"Masukkan lirik Verse 1 sampai Pre-Chorus." },
+    { key:"chorus", title:"03 · Chorus", hint:"Masukkan lirik bagian reff/chorus." },
+    { key:"verse2", title:"04 · Verse 2 & Bridge", hint:"Masukkan lirik Verse 2 sampai Bridge." },
+    { key:"outro", title:"05 · Penutup Instrumental", hint:"Bagian akhir lagu; isi catatan jika ada, atau biarkan kosong." }
+  ];
+  const [lyrics,setLyrics]=useState(()=>{
+    try { return JSON.parse(localStorage.getItem(lyricsKey)||"{}"); }
+    catch { return {}; }
+  });
+  useEffect(()=>{
+    try { localStorage.setItem(lyricsKey,JSON.stringify(lyrics)); } catch {}
+    window.dispatchEvent(new Event("gv-cafe-session-lyrics-updated"));
+  },[lyrics,lyricsKey]);
+  return <section className="cafe-lyrics-panel">
+    <div className="section-heading"><div><span className="eyebrow">SETUP 03 / ACUAN RENDER</span><h2>Lirik Lagu</h2></div><span className="setup-tag"><i/> Tersimpan otomatis</span></div>
+    <p className="cafe-storage-note">Masukkan lirik sesuai bagian lagu. Setiap bagian menjadi acuan untuk klip dengan nomor yang sama di menu Render, supaya Mas tahu video mana untuk bagian lirik tersebut.</p>
+    <div className="cafe-clip-grid">{sections.map(section=><label className="cafe-clip-card" key={section.key}>
+      <div className="cafe-clip-top"><span>{section.title}</span></div>
+      <small>{section.hint}</small>
+      <textarea rows={section.key==="chorus"?6:4} value={lyrics[section.key]||""} onChange={event=>setLyrics(current=>({...current,[section.key]:event.target.value}))} placeholder="Tempel lirik bagian ini di sini..."/>
+    </label>)}</div>
+    <div className="bottom-note"><div className="note-icon">♫</div><div><strong>Lirik terhubung dengan urutan video Render</strong><p>01 Intro · 02 Verse 1/Pre-Chorus · 03 Chorus · 04 Verse 2/Bridge · 05 Penutup. Lirik ini menjadi penanda bagian, tidak mengubah atau memotong audio secara otomatis.</p></div></div>
+  </section>;
+}
+
+
 function CafeSessionRender({ userId }) {
   const [title,setTitle]=useState("");
   const [audio,setAudio]=useState(null);
@@ -2018,10 +2048,13 @@ function CafeSessionRender({ userId }) {
   const [error,setError]=useState("");
   const [jobs,setJobs]=useState([]);
   const [outputUrl,setOutputUrl]=useState("");
+  const lyricsKey="gv-cafe-session-lyrics-v1-"+userId;
+  const [lyrics,setLyrics]=useState(()=>{try{return JSON.parse(localStorage.getItem(lyricsKey)||"{}");}catch{return {};}});
   const bucket="gv-cafe-session-assets";
   const voiceType="stage_solo";
   const requiredClipIndexes=[0,1,2,3,4];
   const clipNames=["01 · Panggung & Penonton — Intro Instrumental","02 · Verse 1 & Pre-Chorus — Senyum di Balik Sepi","03 · Chorus — Lelaki yang Tak Pernah Menangis","04 · Verse 2 & Bridge — Aku Ingin Mendengar Ceritamu","05 · Penutup Instrumental — Aku Sudah Jatuh Hati"];
+  const clipLyrics=[lyrics.intro,lyrics.verse1,lyrics.chorus,lyrics.verse2,lyrics.outro];
   async function loadDriveConnection(){
     const {data,error:statusError}=await supabase.functions.invoke("google-drive-oauth-callback",{body:{action:"status"}});
     if(!statusError&&data)setDriveConnection({connected:Boolean(data.connected),google_email:data.google_email||""});
@@ -2041,6 +2074,11 @@ function CafeSessionRender({ userId }) {
       .eq("user_id",userId).order("created_at",{ascending:false}).limit(10);
     if(!loadError)setJobs(data||[]);
   }
+  useEffect(()=>{
+    const syncLyrics=()=>{try{setLyrics(JSON.parse(localStorage.getItem(lyricsKey)||"{}"));}catch{setLyrics({});}};
+    syncLyrics();window.addEventListener("gv-cafe-session-lyrics-updated",syncLyrics);
+    return ()=>window.removeEventListener("gv-cafe-session-lyrics-updated",syncLyrics);
+  },[lyricsKey]);
   useEffect(()=>{
     loadJobs();loadDriveConnection();
     const params=new URLSearchParams(window.location.search);
@@ -2117,7 +2155,7 @@ function CafeSessionRender({ userId }) {
       <label className="cafe-render-field">Audio lagu (MP3 / WAV / M4A)<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" onChange={e=>setAudio(e.target.files?.[0]||null)}/>{audio&&<small>{audio.name}</small>}</label>
       <div className="cafe-render-field"><strong>Personel / jenis suara</strong><p>Satu penyanyi perempuan sekaligus gitaris. Tidak ada pilihan keyboardist atau duet.</p></div>
       <label className="cafe-render-field">Durasi intro sebelum pemain mulai bernyanyi (detik)<input type="number" min="0" max="180" step="1" value={introSeconds} onChange={e=>setIntroSeconds(e.target.value)}/><small>Contoh 12 detik. Klip 1 mengisi intro; klip 2–4 diputar berurutan untuk bagian tengah lagu; klip 5 mengisi 8 detik terakhir sebagai penutup instrumental.</small></label>
-      <div className="cafe-render-clip-grid">{clipNames.map((name,index)=><label className="cafe-render-field" key={name}><span>{name}</span><input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" onChange={e=>setClips(current=>current.map((file,i)=>i===index?(e.target.files?.[0]||null):file))}/><small>{clips[index]?.name||"Belum dipilih"}</small></label>)}</div>
+      <div className="cafe-render-clip-grid">{clipNames.map((name,index)=><label className="cafe-render-field" key={name}><span>{name}</span><input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" onChange={e=>setClips(current=>current.map((file,i)=>i===index?(e.target.files?.[0]||null):file))}/><small>{clips[index]?.name||"Belum dipilih"}</small>{clipLyrics[index]?.trim()&&<div className="cafe-clip-lyrics"><strong>Lirik bagian ini:</strong><p>{clipLyrics[index]}</p></div>}</label>)}</div>
       <div className="cafe-render-actions"><button type="button" disabled={busy||!driveConnection.connected} onClick={startRender}>{busy?"Menyiapkan render...":"Mulai Render Panggung Session"}</button></div>
       {notice&&<p className="cafe-flow-notice">{notice}</p>}
       {error&&<div className="publication-feedback error">{error}</div>}
@@ -2251,7 +2289,7 @@ function CafeSessionStudio({ userId }) {
   return <section className="content">
     <div className="welcome-row"><div><div className="eyebrow">LIVE STAGE SESSION</div><h1>Panggung <em>Session.</em></h1><p>Satu penyanyi perempuan yang sekaligus memainkan gitar, dengan lokasi pertunjukan fleksibel.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
     <div className="cafe-tabs" role="tablist" aria-label="Menu Panggung Session">
-      {["Personil","Panggung","Prompt","Render"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab===tab} className={activeTab===tab ? "cafe-tab active" : "cafe-tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}
+      {["Personil","Panggung","Lirik","Prompt","Render"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab===tab} className={activeTab===tab ? "cafe-tab active" : "cafe-tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}
     </div>
     {activeTab==="Personil" && <>
       <div className="section-heading"><div><span className="eyebrow">SATU PERSONEL UTAMA</span><h2>Penyanyi sekaligus gitaris</h2></div><span className="setup-tag"><i /> Tersimpan otomatis</span></div>
@@ -2283,6 +2321,7 @@ function CafeSessionStudio({ userId }) {
       <pre className="cafe-prompt-preview">{scenePrompt}</pre>
       <div className="cafe-actions"><button type="button" onClick={()=>navigator.clipboard?.writeText(scenePrompt).then(()=>window.alert("Prompt panggung berhasil disalin."))}>Salin Prompt Panggung</button></div>
     </>}
+    {activeTab==="Lirik" && <CafeSessionLyrics userId={userId}/>}
     {activeTab==="Prompt" && <>
       <div className="section-heading"><div><span className="eyebrow">SETUP 03 / FLOW VIDEO</span><h2>Prompt & Klip Flow</h2></div><span className="setup-tag"><i/> 5 klip × 8 detik</span></div>
       <p className="cafe-storage-note">Lampirkan tiga gambar master yang sama dan berurutan pada setiap klip. Buat 5 klip, masing-masing 8 detik.</p>
