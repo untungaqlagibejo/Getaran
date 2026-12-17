@@ -2138,11 +2138,8 @@ function CafeSessionRender({ userId }) {
   async function retryRender(job){
     if(!driveConnection.connected){setError("Hubungkan Google Drive terlebih dahulu sebelum memulihkan render.");return;}
     setRetryingJobId(job.id);setError("");setNotice("Memulihkan antrean render "+job.title+"...");
-    const {error:resetError}=await supabase.from("gv_cafe_render_jobs").update({
-      status:"queued",progress:0,output_path:null,output_url:null,error_message:null,
-      started_at:null,finished_at:null,lipsync_status:"skipped",lipsync_progress:100,lipsync_error:null
-    }).eq("id",job.id).eq("user_id",userId).eq("status","failed");
-    if(resetError){setError("Gagal memulihkan antrean: "+resetError.message);setNotice("");setRetryingJobId("");return;}
+    const {data:requeued,error:resetError}=await supabase.rpc("gv_cafe_requeue_render_job",{p_job_id:job.id});
+    if(resetError||!requeued){setError("Gagal memulihkan antrean: "+(resetError?.message||"Job tidak lagi berstatus gagal atau tidak ditemukan."));setNotice("");setRetryingJobId("");return;}
     const {data:dispatchData,error:dispatchError}=await supabase.functions.invoke("dispatch-cafe-render",{body:{job_id:job.id}});
     if(dispatchError||dispatchData?.error){
       const message=dispatchData?.error||dispatchError?.message||"Worker belum berhasil dipanggil.";
