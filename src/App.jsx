@@ -2143,8 +2143,8 @@ function CafeSessionStudio({ userId }) {
     return () => window.removeEventListener("focus", readMasterReferences);
   }, [masterReferenceKey, activeTab]);
   const masterReferenceItems = [
-    { key: "guitarist", label: "Master Penyanyi & Gitaris Perempuan" },
-    { key: "stage", label: "Master Panggung" }
+    { key: "stage", label: "Master Panggung" },
+    { key: "guitarist", label: "Master Penyanyi & Gitaris Perempuan" }
   ];
   const readyMasterReferences = masterReferenceItems.filter(item => masterReferences[item.key]?.url);
   const defaultProfile = {
@@ -2228,23 +2228,24 @@ function CafeSessionStudio({ userId }) {
     </>}
     {activeTab==="Prompt" && <>
       <div className="section-heading"><div><span className="eyebrow">SETUP 03 / FLOW VIDEO</span><h2>Prompt & Klip Flow</h2></div><span className="setup-tag"><i/> 5 klip × 8 detik</span></div>
-      <p className="cafe-storage-note">Lima prompt video, masing-masing tepat 8 detik. Satu karakter perempuan yang sama menjadi penyanyi sekaligus gitaris di semua klip.</p>
+      <p className="cafe-storage-note">Lampirkan dua Master yang sama pada setiap klip. Buat 5 klip, masing-masing 8 detik.</p>
       <div className="cafe-master-flow-panel">
-        <div className="cafe-master-flow-heading"><strong>Dua referensi visual wajib dilampirkan di Flow</strong><span>{readyMasterReferences.length}/2 master tersedia</span></div>
+        <div className="cafe-master-flow-heading"><strong>Urutan gambar referensi di Flow</strong><span>{readyMasterReferences.length}/2 tersedia</span></div>
         <div className="cafe-master-flow-grid">{masterReferenceItems.map(item=>{const reference=masterReferences[item.key];return <article className="cafe-master-flow-item" key={item.key}>{reference?.url?<a href={reference.url} target="_blank" rel="noreferrer"><img src={reference.url} alt={item.label}/></a>:<div className="cafe-master-flow-missing">Belum tersedia</div>}<strong>{item.label}</strong>{reference?.url?<a href={reference.url} target="_blank" rel="noreferrer">Buka gambar untuk dilampirkan ↗</a>:<small>Unggah gambar pada tab Personil.</small>}</article>;})}</div>
-        <p>Lampirkan master karakter dan master panggung yang sama pada setiap klip. GETARAN belum mengirim lampiran langsung ke Google Flow.</p>
+        <p>Gambar 1: Master Panggung. Gambar 2: Master Penyanyi & Gitaris. Gunakan keduanya di setiap klip.</p>
       </div>
       <div className="cafe-flow-toolbar"><label>Judul lagu<input value={songTitle} onChange={e=>setSongTitle(e.target.value)} placeholder="Contoh: Jika Kamu Adalah Rumah"/></label><button type="button" onClick={()=>{
-        const titleLine=songTitle.trim()?"Judul lagu: "+songTitle.trim()+".":"Pertunjukan live GETARAN VIRTUAL.";
+        const titleLine=songTitle.trim()?"Judul: "+songTitle.trim()+". ":"";
+        const stageLock="IMAGE 1 = EXACT STAGE REFERENCE. Recreate this same indoor cafe stage: elevated wooden platform, wooden backdrop and screen, warm hanging stage lights, brick walls, plants, and audience tables on both sides. Keep the same layout and perspective. Do not change the venue or redesign the stage. No outdoor scene or market.";
+        const singerLock="IMAGE 2 = EXACT FEMALE SINGER-GUITARIST REFERENCE. Use the same woman, face, long black hair, black outfit, and sunburst electric guitar. She is the only performer and plays guitar herself. No other singers or band members.";
         const shots=[
-          ["01","Panggung & penonton","Wide shot frontal memperlihatkan panggung dan lingkungan. Hanya satu penyanyi perempuan sekaligus gitaris dengan gitar elektrik sunburst. Dia memainkan bagian instrumental, mulut tertutup. Penonton menikmati pertunjukan sesuai lokasi pilihan."],
-          ["02","Penyanyi perempuan bernyanyi","Kamera dan framing persis sama dengan klip 01. Perempuan yang sama bernyanyi sambil memainkan gitar elektrik sunburst. Gerakan bibir natural mengikuti bagian vokal. Wajah, rambut, pakaian, gitar, mikrofon, panggung, dan latar tidak berubah."],
-          ["03","Permainan gitar","Kamera dan framing persis sama dengan klip 01–02. Perempuan yang sama memainkan gitar elektrik sunburst dengan ekspresi fokus. Bagian instrumental, mulut tertutup dan tanpa gerakan bibir. Tidak ada karakter atau pemain tambahan."],
-          ["04","Suasana panggung","Kamera dan lokasi persis sama dengan klip 01–03. Satu penyanyi perempuan yang sama tetap memainkan gitar di panggung; penonton menikmati musik secara natural. Tidak ada personel band atau karakter tambahan."],
-          ["05","Penutup instrumental","Kamera dan lokasi persis sama dengan klip 01–04. Perempuan yang sama memainkan gitar elektrik sunburst untuk penutup instrumental, mulut tertutup. Penonton tetap berada pada area yang sama. Wajah, pakaian, gitar, mikrofon, properti, panggung, dan latar tidak berubah."]
+          ["01","Panggung & penonton","Wide frontal view of the exact stage in IMAGE 1. The same woman from IMAGE 2 stands center stage, playing her guitar. Audience remains at the tables on both sides. Instrumental moment, mouth closed."],
+          ["02","Penyanyi perempuan bernyanyi","The same woman sings while playing her guitar. Natural lip movement. Keep the exact stage, layout, lighting, audience placement, outfit, face, and guitar from both reference images."],
+          ["03","Permainan gitar","The same woman plays her guitar with a focused expression. Instrumental moment, mouth closed. Keep the exact stage and all visual details from the reference images."],
+          ["04","Suasana panggung","Wide view of the same woman performing on the exact cafe stage. Audience enjoys the performance naturally at the same tables. Do not add performers or change the stage."],
+          ["05","Penutup instrumental","The same woman plays the final guitar passage on the exact same stage. Instrumental moment, mouth closed. Keep the same outfit, guitar, stage layout, lighting, and audience placement."]
         ];
-        const identity="REFERENSI WAJIB: gunakan Master Penyanyi & Gitaris Perempuan serta Master Panggung yang sama. Tepat satu perempuan yang sama sebagai penyanyi sekaligus gitaris. Gitar elektrik sunburst, wajah, rambut, pakaian lengkap, aksesori, sepatu, mikrofon, panggung, properti, dan latar harus identik pada kelima klip. Tidak ada pemain tambahan, band, drummer, keyboardist, vokalis terpisah, atau karakter duplikat. Satu kamera frontal terkunci, framing tidak berubah.";
-        setClipPrompts(shots.map(([number,name,action])=>({number,name,text:titleLine+" Jenis suara: perempuan. Durasi tepat 8 detik. "+identity+"\n"+scenePrompt+"\nAdegan klip: "+action+"\nVideo horizontal 16:9, visual realistis sinematik. Tanpa teks, subtitle, logo acak, atau watermark. Video tanpa audio; musik lagu ditambahkan saat editing."})));
+        setClipPrompts(shots.map(([number,name,action])=>({number,name,text:titleLine+stageLock+" "+singerLock+" "+action+" 8-second video, horizontal 16:9. No captions or added text."})));
         setClipNotice("Lima prompt berhasil dibuat. Gunakan karakter dan lokasi yang sama pada kelima klip; setiap klip tepat 8 detik.");
       }}>Buat 5 Prompt Klip</button></div>
       {clipNotice&&<p className="cafe-flow-notice">{clipNotice}</p>}
