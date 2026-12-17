@@ -111,6 +111,7 @@ def main():
         fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
         frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
         samples = []
+        previews = []
         for second in [0.4, 1.2, 2.0, 2.8, 3.6, 4.4, 5.2, 6.0, 6.8, 7.6]:
             frame_no = min(max(0, int(second * fps)), max(0, frame_count - 1))
             cap.set(cv2.CAP_PROP_POS_FRAMES, frame_no)
@@ -129,7 +130,19 @@ def main():
                         "box": [round(float(v), 1) for v in face[:4]],
                     })
             samples.append({"time_s": second, "faces": len(found), "detections": found})
+            preview = cv2.resize(frame, (320, 180))
+            scale_x, scale_y = 320 / w, 180 / h
+            for face in found:
+                x, y, bw, bh = face["box"]
+                p1 = (int(x * scale_x), int(y * scale_y))
+                p2 = (int((x + bw) * scale_x), int((y + bh) * scale_y))
+                cv2.rectangle(preview, p1, p2, (0, 220, 255), 2)
+            cv2.putText(preview, f"{second:.1f}s | {len(found)} faces", (8, 18),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 1, cv2.LINE_AA)
+            previews.append(preview)
         cap.release()
+        contact = cv2.vconcat([cv2.hconcat(previews[:5]), cv2.hconcat(previews[5:])])
+        cv2.imwrite("yunet-contact-sheet.jpg", contact, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
 
         positive = sum(1 for x in samples if x["faces"] > 0)
         report = {
