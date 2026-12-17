@@ -2125,6 +2125,45 @@ function CafeSessionRender({ userId }) {
   </div>;
 }
 
+const CAFE_SCENE_PRESETS = {
+  "Panggung kafe": {
+    description: "Pertunjukan akustik di dalam kafe yang hangat dan nyaman, dengan meja pelanggan di sekitar area panggung.",
+    stage: "Panggung kayu rendah di dalam ruangan, backdrop kayu, mikrofon pada stand di tengah, lampu gantung hangat, dinding bata, tanaman hias, dan meja penonton di sisi kiri serta kanan.",
+    lighting: "Lampu gantung warm white dan lampu panggung amber lembut; wajah penyanyi dan gitar tetap terang dan jelas.",
+    audience: "Pelanggan duduk santai di meja kafe, menikmati musik, beberapa tersenyum dan bertepuk tangan."
+  },
+  "Panggung trotoar": {
+    description: "Pertunjukan musik jalanan di area pedestrian perkotaan, terbuka dan berada di tepi trotoar.",
+    stage: "Area tampil sederhana setinggi permukaan trotoar, tanpa panggung kayu tinggi, dengan satu mikrofon, speaker kecil, dan latar toko serta gedung kota.",
+    lighting: "Cahaya alami sore menjelang malam dengan lampu jalan dan cahaya etalase toko.",
+    audience: "Pejalan kaki berhenti menonton dari tepi trotoar; sebagian merekam dengan ponsel tanpa menghalangi penyanyi."
+  },
+  "Panggung hajatan": {
+    description: "Panggung hiburan acara hajatan keluarga di halaman atau area tenda resepsi warga.",
+    stage: "Panggung portabel berkarpet dengan backdrop dekorasi pesta, rangka tenda, dua speaker di sisi panggung, dan mikrofon pada stand.",
+    lighting: "Lampu pesta warna-warni yang tertata rapi dengan cahaya utama terang pada penyanyi.",
+    audience: "Tamu hajatan duduk di kursi berbaris menghadap panggung, menikmati hiburan dengan suasana akrab."
+  },
+  "Panggung aula": {
+    description: "Pertunjukan musik di dalam aula serbaguna yang luas dengan susunan kursi penonton menghadap panggung.",
+    stage: "Panggung permanen sedikit lebih tinggi, backdrop polos atau panel aula, tirai samping, mikrofon pada stand, dan speaker di kedua sisi.",
+    lighting: "Lampu panggung putih hangat dari depan dengan pencahayaan ruangan yang merata.",
+    audience: "Penonton duduk rapi di kursi-kursi aula, fokus menyaksikan penampilan."
+  },
+  "Panggung taman": {
+    description: "Pertunjukan musik santai di taman terbuka dengan pepohonan dan ruang hijau di sekelilingnya.",
+    stage: "Panggung kecil terbuka dari platform kayu sederhana, tanpa dinding ruangan, dengan pepohonan, tanaman, dan lampu taman sebagai latar.",
+    lighting: "Cahaya senja alami berpadu lampu taman warm white yang lembut.",
+    audience: "Pengunjung taman duduk di bangku atau kursi santai menghadap panggung, menikmati musik di ruang terbuka."
+  },
+  "Panggung konser": {
+    description: "Pertunjukan musik di panggung konser luar ruang dengan area penonton yang luas.",
+    stage: "Panggung konser lebar dan tinggi dengan backdrop LED besar, rangka truss, speaker line array di sisi panggung, dan mikrofon pada stand.",
+    lighting: "Sorot lampu panggung terarah dengan kombinasi warna konser, sementara wajah penyanyi tetap terlihat jelas.",
+    audience: "Penonton berdiri di depan panggung dalam area konser, menikmati pertunjukan dan mengangkat tangan secara natural."
+  }
+};
+
 function CafeSessionStudio({ userId }) {
   const [activeTab, setActiveTab] = useState("Personil");
   const [songTitle, setSongTitle] = useState("");
@@ -2162,23 +2201,25 @@ function CafeSessionStudio({ userId }) {
   const [scene, setScene] = useState(() => {
     try {
       const stored = JSON.parse(localStorage.getItem("gv-cafe-scene-v1-" + userId) || "{}");
+      const location = stored.location || "Panggung kafe";
+      const preset = CAFE_SCENE_PRESETS[location] || CAFE_SCENE_PRESETS["Panggung kafe"];
       return {
-        location: stored.location || "Panggung kafe",
-        description: stored.locationStyle || stored.cafeStyle || "Lokasi pertunjukan fleksibel: kafe, trotoar, panggung hajatan, aula, taman, atau konser terbuka.",
-        stage: stored.stage || "Satu panggung yang sesuai dengan lokasi pilihan. Bentuk, tinggi, backdrop, properti, dan batas panggung tetap sama di semua klip.",
-        lighting: stored.lighting || "Pencahayaan disesuaikan dengan lokasi dan waktu pertunjukan; wajah penyanyi dan gitar terlihat jelas.",
-        audience: stored.audience || "Penonton sesuai suasana lokasi, menikmati pertunjukan secara natural.",
+        location,
+        description: stored.locationStyle || stored.cafeStyle || preset.description,
+        stage: stored.stage || preset.stage,
+        lighting: stored.lighting || preset.lighting,
+        audience: stored.audience || preset.audience,
         camera: "Satu kamera frontal pada tripod yang diam. Jarak, tinggi, lensa, dan framing sama pada semua klip."
       };
     } catch {
-      return { location:"Panggung kafe", description:"Lokasi pertunjukan fleksibel: kafe, trotoar, panggung hajatan, aula, taman, atau konser terbuka.", stage:"Satu panggung yang sesuai dengan lokasi pilihan. Bentuk, tinggi, backdrop, properti, dan batas panggung tetap sama di semua klip.", lighting:"Pencahayaan disesuaikan dengan lokasi dan waktu pertunjukan; wajah penyanyi dan gitar terlihat jelas.", audience:"Penonton sesuai suasana lokasi, menikmati pertunjukan secara natural.", camera:"Satu kamera frontal pada tripod yang diam. Jarak, tinggi, lensa, dan framing sama pada semua klip." };
+      return { location:"Panggung kafe", ...CAFE_SCENE_PRESETS["Panggung kafe"], camera:"Satu kamera frontal pada tripod yang diam. Jarak, tinggi, lensa, dan framing sama pada semua klip." };
     }
   });
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, JSON.stringify({ band:[profile] }));
       localStorage.setItem("gv-cafe-scene-v1-" + userId, JSON.stringify({
-        locationStyle: scene.description, stage: scene.stage, lighting: scene.lighting, audience: scene.audience
+        location: scene.location, locationStyle: scene.description, stage: scene.stage, lighting: scene.lighting, audience: scene.audience
       }));
     } catch {}
   }, [profile, scene, storageKey, userId]);
@@ -2215,7 +2256,7 @@ function CafeSessionStudio({ userId }) {
       <div className="section-heading"><div><span className="eyebrow">SETUP 02 / LOKASI</span><h2>Desain Panggung</h2></div><span className="setup-tag"><i/> Tersimpan otomatis</span></div>
       <p className="cafe-storage-note">Pilih konsep lokasi. Panggung dapat berupa kafe, trotoar, hajatan, aula, taman, atau konser.</p>
       <div className="cafe-form-grid">
-        <label>Jenis lokasi<select value={scene.location} onChange={e=>setScene(current=>({...current,location:e.target.value}))}><option>Panggung kafe</option><option>Panggung trotoar</option><option>Panggung hajatan</option><option>Panggung aula</option><option>Panggung taman</option><option>Panggung konser</option></select></label>
+        <label>Jenis lokasi<select value={scene.location} onChange={e=>{const location=e.target.value;setScene(current=>({...current,location,...CAFE_SCENE_PRESETS[location]}));}}><option>Panggung kafe</option><option>Panggung trotoar</option><option>Panggung hajatan</option><option>Panggung aula</option><option>Panggung taman</option><option>Panggung konser</option></select></label>
         <label>Deskripsi lokasi<textarea rows="3" value={scene.description} onChange={e=>setScene(current=>({...current,description:e.target.value}))}/></label>
         <label>Desain panggung & properti<textarea rows="3" value={scene.stage} onChange={e=>setScene(current=>({...current,stage:e.target.value}))}/></label>
         <label>Pencahayaan<textarea rows="3" value={scene.lighting} onChange={e=>setScene(current=>({...current,lighting:e.target.value}))}/></label>
@@ -2236,7 +2277,7 @@ function CafeSessionStudio({ userId }) {
       </div>
       <div className="cafe-flow-toolbar"><label>Judul lagu<input value={songTitle} onChange={e=>setSongTitle(e.target.value)} placeholder="Contoh: Jika Kamu Adalah Rumah"/></label><button type="button" onClick={()=>{
         const titleLine=songTitle.trim()?"Judul: "+songTitle.trim()+". ":"";
-        const stageLock="IMAGE 1 = EXACT STAGE REFERENCE. Recreate this same indoor cafe stage: elevated wooden platform, wooden backdrop and screen, warm hanging stage lights, brick walls, plants, and audience tables on both sides. Keep the same layout and perspective. Do not change the venue or redesign the stage. No outdoor scene or market.";
+        const stageLock="IMAGE 1 = MASTER PANGGUNG. Lokasi yang dipilih: "+scene.location+". Detail lokasi: "+scene.description+" Desain panggung: "+scene.stage+" Pencahayaan: "+scene.lighting+" Penonton: "+scene.audience+" Pertahankan desain dan tata letak ini secara konsisten di semua klip. Jangan mengubah jenis lokasi.";
         const singerLock="IMAGE 2 = EXACT FEMALE SINGER-GUITARIST REFERENCE. Use the same woman, face, long black hair, black outfit, and sunburst electric guitar. She is the only performer and plays guitar herself. No other singers or band members.";
         const shots=[
           ["01","Panggung & penonton","Wide frontal view of the exact stage in IMAGE 1. The same woman from IMAGE 2 stands center stage, playing her guitar. Audience remains at the tables on both sides. Instrumental moment, mouth closed."],
