@@ -2135,13 +2135,8 @@ function CafeSessionRender({ userId }) {
     }finally{setBusy(false);}
   }
   async function openOutput(job){
-    if(job.output_path){
-      const {data,error:signError}=await supabase.storage.from("gv-cafe-session-rendered").createSignedUrl(job.output_path,60*60);
-      if(!signError&&data?.signedUrl){setOutputUrl(data.signedUrl);return;}
-      if(signError) {setError("Gagal membuka MP4 dari Supabase: "+signError.message);return;}
-    }
     if(job.output_url){setOutputUrl(job.output_url);return;}
-    setError("Tautan hasil render belum tersedia. Muat ulang riwayat beberapa saat lagi.");
+    setError("Tautan Google Drive hasil render belum tersedia. Muat ulang riwayat beberapa saat lagi.");
   }
   return <div className="cafe-render-layout">
     <div className="cafe-render-editor">
