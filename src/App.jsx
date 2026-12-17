@@ -2128,7 +2128,6 @@ function CafeSessionRender({ userId }) {
 function CafeSessionStudio({ userId }) {
   const [activeTab, setActiveTab] = useState("Personil");
   const [songTitle, setSongTitle] = useState("");
-  const [vocalType, setVocalType] = useState("duet");
   const [clipPrompts, setClipPrompts] = useState([]);
   const [clipNotice, setClipNotice] = useState("");
   const storageKey = "gv-cafe-session-v1-" + userId;
@@ -2144,173 +2143,115 @@ function CafeSessionStudio({ userId }) {
     return () => window.removeEventListener("focus", readMasterReferences);
   }, [masterReferenceKey, activeTab]);
   const masterReferenceItems = [
-    { key: "guitarist", label: "Master Gitaris Perempuan" },
-    { key: "keyboardist", label: "Master Keyboardist Laki-laki" },
-    { key: "stage", label: "Master Panggung Kafe" }
+    { key: "guitarist", label: "Master Penyanyi & Gitaris Perempuan" },
+    { key: "stage", label: "Master Panggung" }
   ];
   const readyMasterReferences = masterReferenceItems.filter(item => masterReferences[item.key]?.url);
-  const defaults = {
-    band: [
-      { role: "Gitaris perempuan", detail: "Gunakan karakter perempuan yang sudah disimpan di Google Flow: wajah cantik, imut dan menggemaskan, rambut panjang bergelombang, outfit panggung kasual elegan warna gelap yang SAMA PERSIS dengan Character Reference/master karakter, termasuk seluruh aksesori dan sepatu; memegang gitar elektrik sunburst yang sama. Jangan menebak atau mengganti detail outfit dari referensi. Saat bagian vokal perempuan, dia bernyanyi sambil memainkan gitar." },
-      { role: "Keyboardist laki-laki", detail: "Gunakan karakter laki-laki yang sudah disimpan di Google Flow: tampan dan keren, rambut hitam rapi, outfit panggung hitam modern yang SAMA PERSIS dengan Character Reference/master karakter, termasuk kemeja, celana, aksesori, dan sepatu; memainkan keyboard elektronik hitam yang sama. Jangan menebak atau mengganti detail outfit dari referensi. Saat bagian vokal laki-laki, dia bernyanyi sambil memainkan keyboard." }
-    ]
+  const defaultProfile = {
+    role: "Penyanyi sekaligus gitaris perempuan",
+    detail: "Satu-satunya personel adalah perempuan Indonesia dewasa muda yang cantik dan imut, wajah manis, rambut hitam panjang bergelombang. Memakai outfit panggung yang menarik dan konsisten persis dengan Master Karakter, memainkan gitar elektrik sunburst yang sama. Perempuan ini sekaligus menjadi penyanyi utama. Saat instrumental, dia tetap memainkan gitar dan mulut tertutup."
   };
   const [profile, setProfile] = useState(() => {
     try {
       const stored = JSON.parse(localStorage.getItem(storageKey) || "{}");
       const oldBand = Array.isArray(stored.band) ? stored.band : [];
       const oldGuitar = oldBand.find(member => member.role === "Gitaris perempuan") || {};
-      const oldKeys = oldBand.find(member => member.role === "Keyboardist laki-laki" || member.role === "Keyboardist") || {};
-      const guitarDetail = (oldGuitar.detail || defaults.band[0].detail).replace("outfit cream dan jeans biru gelap", "outfit panggung kasual elegan warna gelap yang sama persis dengan Character Reference/master karakter");
-      const keysDetail = (oldKeys.detail || defaults.band[1].detail).replace("kemeja hitam dan celana gelap", "outfit panggung hitam modern yang sama persis dengan Character Reference/master karakter");
-      return {
-        band: [
-          { ...defaults.band[0], ...oldGuitar, detail: guitarDetail, role: "Gitaris perempuan" },
-          { ...defaults.band[1], ...oldKeys, detail: keysDetail, role: "Keyboardist laki-laki" }
-        ]
-      };
-    } catch { return defaults; }
+      return { ...defaultProfile, ...oldGuitar, role: defaultProfile.role };
+    } catch { return defaultProfile; }
   });
-  const [saved, setSaved] = useState(false);
-  const sceneKey = "gv-cafe-scene-v1-" + userId;
-  const sceneDefaults = {
-    cafeStyle: "Kafe modern industrial yang hangat dan elegan, interior kayu gelap, bata ekspos, tanaman hijau, suasana intim.",
-    stage: "Satu panggung kayu yang sedikit lebih tinggi dari lantai kafe, dengan batas depan panggung terlihat jelas terhadap area penonton. Pertahankan bentuk, ketinggian, arah, dan hubungan panggung dengan lantai serta meja penonton sebagai satu lokasi yang sama di seluruh klip. Logo GETARAN VIRTUAL pada backdrop, tanpa tulisan tambahan.",
-    lighting: "Lampu panggung warm amber dan soft white, pencahayaan wajah kedua pemain jelas, latar kafe sedikit redup.",
-    audience: "Pengunjung dewasa Indonesia duduk di meja-meja kafe menghadap panggung, menikmati musik, beberapa tersenyum dan bertepuk tangan secara natural.",
-    layout: "KUNCI TATA LETAK BERDASARKAN MASTER PANGGUNG: gunakan gambar Master Panggung Kafe sebagai denah visual yang persis, bukan sekadar inspirasi. Satu panggung kayu selalu lebih tinggi dari lantai penonton. Gitaris perempuan selalu di KIRI panggung dengan gitar elektrik sunburst; keyboardist laki-laki selalu di KANAN panggung tepat di belakang keyboard hitam beserta stand. Keyboard dan seluruh kakinya selalu berada di atas permukaan panggung. Satu mikrofon dan satu stand berada tepat pada titik yang sama seperti gambar Master Panggung; seluruh kaki/base stand menapak di atas panggung, bukan di lantai penonton. Meja dan kursi penonton selalu di lantai bawah. Jangan mengubah jarak, ukuran, tinggi, arah, atau hubungan posisi antarobjek. Hanya dua personel yang sama, tanpa pemain tambahan.",
-    camera: "KAMERA FRONTAL TERKUNCI untuk semua klip: satu kamera dari arah penonton, setinggi mata, tripod diam, lensa dan jarak sama, komposisi wide simetris yang memperlihatkan seluruh panggung, kedua personel, gitar, keyboard beserta stand, mikrofon beserta stand, serta sebagian penonton. Dilarang berpindah sudut, zoom, pan, tilt, close-up, reaction shot, atau mengubah framing. Variasi hanya pada gerakan natural pemain dan penonton."
-  };
   const [scene, setScene] = useState(() => {
     try {
-      const storedScene = JSON.parse(localStorage.getItem(sceneKey) || "{}");
-      return { ...sceneDefaults, ...storedScene, layout: sceneDefaults.layout, camera: sceneDefaults.camera };
-    } catch { return sceneDefaults; }
+      const stored = JSON.parse(localStorage.getItem("gv-cafe-scene-v1-" + userId) || "{}");
+      return {
+        location: stored.location || "Panggung kafe",
+        description: stored.locationStyle || stored.cafeStyle || "Lokasi pertunjukan fleksibel: kafe, trotoar, panggung hajatan, aula, taman, atau konser terbuka.",
+        stage: stored.stage || "Satu panggung yang sesuai dengan lokasi pilihan. Bentuk, tinggi, backdrop, properti, dan batas panggung tetap sama di semua klip.",
+        lighting: stored.lighting || "Pencahayaan disesuaikan dengan lokasi dan waktu pertunjukan; wajah penyanyi dan gitar terlihat jelas.",
+        audience: stored.audience || "Penonton sesuai suasana lokasi, menikmati pertunjukan secara natural.",
+        camera: "Satu kamera frontal pada tripod yang diam. Jarak, tinggi, lensa, dan framing sama pada semua klip."
+      };
+    } catch {
+      return { location:"Panggung kafe", description:"Lokasi pertunjukan fleksibel: kafe, trotoar, panggung hajatan, aula, taman, atau konser terbuka.", stage:"Satu panggung yang sesuai dengan lokasi pilihan. Bentuk, tinggi, backdrop, properti, dan batas panggung tetap sama di semua klip.", lighting:"Pencahayaan disesuaikan dengan lokasi dan waktu pertunjukan; wajah penyanyi dan gitar terlihat jelas.", audience:"Penonton sesuai suasana lokasi, menikmati pertunjukan secara natural.", camera:"Satu kamera frontal pada tripod yang diam. Jarak, tinggi, lensa, dan framing sama pada semua klip." };
+    }
   });
-  const [sceneSaved, setSceneSaved] = useState(false);
   useEffect(() => {
-    try { localStorage.setItem(sceneKey, JSON.stringify(scene)); setSceneSaved(true); }
-    catch { setSceneSaved(false); }
-  }, [scene, sceneKey]);
-  useEffect(() => {
-    try { localStorage.setItem(storageKey, JSON.stringify(profile)); setSaved(true); }
-    catch { setSaved(false); }
-  }, [profile, storageKey]);
-  const updateBand = (index, value) => setProfile(current => ({
-    ...current, band: current.band.map((member, i) => i === index ? { ...member, detail: value } : member)
-  }));
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ band:[profile] }));
+      localStorage.setItem("gv-cafe-scene-v1-" + userId, JSON.stringify({
+        locationStyle: scene.description, stage: scene.stage, lighting: scene.lighting, audience: scene.audience
+      }));
+    } catch {}
+  }, [profile, scene, storageKey, userId]);
+  const prompt = [
+    "KONSISTENSI PANGGUNG SESSION — tepat SATU personel pada seluruh klip.",
+    "Penyanyi sekaligus gitaris perempuan: " + profile.detail,
+    "Hanya perempuan ini yang bernyanyi. Saat bagian instrumental, dia tetap memainkan gitar dan mulut tertutup.",
+    "Wajah, rambut, pakaian lengkap, warna pakaian, aksesori, sepatu, dan gitar elektrik sunburst harus sama persis dengan Master Karakter pada SEMUA klip.",
+    "Tidak ada vokalis tambahan, pemain band, drummer, keyboardist, karakter duplikat, atau instrumen tambahan."
+  ].join("\n");
   const scenePrompt = [
-    "MASTER LOKASI CAFE SESSION — gunakan lokasi dan tata panggung yang sama di seluruh klip.",
-    "Desain kafe: " + scene.cafeStyle,
-    "Panggung: " + scene.stage,
+    "MASTER LOKASI PANGGUNG — lokasi pertunjukan: " + scene.location + ".",
+    "Deskripsi lokasi: " + scene.description,
+    "Desain panggung: " + scene.stage,
     "Pencahayaan: " + scene.lighting,
     "Penonton: " + scene.audience,
-    "Posisi personel dan tata ruang: " + scene.layout,
-    "KONTINUITAS WAJIB KLIP: gunakan SATU kafe dan SATU panggung yang sama persis dengan Master Panggung Kafe. Master Panggung adalah acuan utama untuk bentuk panggung, tinggi panggung, backdrop, posisi mikrofon, posisi keyboard, posisi meja, dan seluruh properti. Jangan menafsirkan ulang atau memindahkan objek. Hanya ada DUA personel yang sama: gitaris perempuan selalu di KIRI dengan gitar sunburst; keyboardist laki-laki selalu di KANAN di belakang keyboard hitam beserta stand. Keyboard dan seluruh stand berada di atas panggung. Mikrofon dan stand hanya SATU set dan harus tetap tepat pada lokasi, arah, tinggi, dan jarak yang tampak pada Master Panggung Kafe; jangan memaksakan posisi tengah jika master menunjukkan titik lain. Seluruh alas stand menapak pada permukaan panggung, bukan lantai penonton. Pakaian, warna pakaian, bahan, aksesori, sepatu, wajah, rambut, dan bentuk tubuh kedua personel harus sama persis dengan Master Karakter pada setiap klip. Tidak boleh ada pemain tambahan, vokalis terpisah, drummer, karakter duplikat, atau instrumen tambahan. Meja dan kursi penonton tetap di lantai bawah menghadap panggung. Semua klip memakai framing frontal wide yang sama persis; kamera, jarak, tinggi, lensa, dan komposisi tidak berubah. Gerakan pemain dan penonton boleh berubah secara natural, tetapi posisi panggung dan semua properti tidak boleh berubah.",
-    "Gaya kamera: " + scene.camera,
-    "Jaga kesinambungan interior, posisi panggung, meja, pencahayaan, dan suasana penonton. Jangan berpindah lokasi."
-  ].join("\n");
-  const prompt = [
-    "KONSISTENSI CAFE SESSION — tepat dua personel tetap pada seluruh klip.",
-    "Gitaris perempuan — POSISI TETAP KIRI PANGGUNG, gitar sunburst: " + profile.band[0].detail,
-    "Keyboardist laki-laki — POSISI TETAP KANAN PANGGUNG, keyboard hitam: " + profile.band[1].detail,
-    "ATURAN VOKAL: tidak ada vokalis tambahan. Lagu suara perempuan dinyanyikan gitaris perempuan sambil memainkan gitar. Lagu suara laki-laki dinyanyikan keyboardist laki-laki sambil memainkan keyboard. Lagu duet dinyanyikan keduanya bersama-sama. Pemain yang tidak mendapat bagian vokal tetap memainkan instrumennya dan mulutnya tidak bergerak seperti sedang bernyanyi.",
-    "KUNCI IDENTITAS DAN WARDROBE: wajah, bentuk tubuh, rambut, pakaian lengkap, warna pakaian, aksesori, dan sepatu kedua karakter harus sama persis dengan Character Reference/master karakter pada SEMUA klip. Jangan mengganti outfit, jangan menambah atau melepas jaket/aksesori, jangan mengubah warna atau model pakaian. Gitar elektrik sunburst dan keyboard elektronik hitam beserta stand juga tetap sama. Tepat dua personel; tidak ada pemain atau vokalis tambahan."
+    "KAMERA: " + scene.camera,
+    "KUNCI KONTINUITAS: gunakan satu lokasi dan tata panggung yang sama persis di semua klip. Posisi penyanyi, gitar, mikrofon, stand, properti, latar, pencahayaan, dan framing tidak boleh berubah. Penonton boleh bergerak natural tanpa mengubah tata lokasi."
   ].join("\n");
   return <section className="content">
-    <div className="welcome-row"><div><div className="eyebrow">LIVE CAFE SESSION</div><h1>Cafe <em>Session.</em></h1><p>Dua pemain musik, keduanya dapat menjadi penyanyi sesuai karakter suara lagu.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
-    <div className="cafe-tabs" role="tablist" aria-label="Menu Cafe Session">
-      {["Personil","Panggung Kafe","Prompt","Render"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab===tab} className={activeTab===tab ? "cafe-tab active" : "cafe-tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}
+    <div className="welcome-row"><div><div className="eyebrow">LIVE STAGE SESSION</div><h1>Panggung <em>Session.</em></h1><p>Satu penyanyi perempuan yang sekaligus memainkan gitar, dengan lokasi pertunjukan fleksibel.</p></div><div className="welcome-symbol" aria-hidden="true">♫</div></div>
+    <div className="cafe-tabs" role="tablist" aria-label="Menu Panggung Session">
+      {["Personil","Panggung","Prompt","Render"].map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab===tab} className={activeTab===tab ? "cafe-tab active" : "cafe-tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}
     </div>
     {activeTab==="Personil" && <>
-      <div className="section-heading"><div><span className="eyebrow">DUA PERSONEL UTAMA</span><h2>Pemain sekaligus penyanyi</h2></div><span className="setup-tag"><i /> {saved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
-      <div className="cafe-band-grid">{profile.band.map((member,index)=><label className="cafe-band-member" key={member.role}><span>{index===0?"01 / GITARIS PEREMPUAN":"02 / KEYBOARDIST LAKI-LAKI"}</span><textarea rows="5" value={member.detail} onChange={e => updateBand(index,e.target.value)} /></label>)}</div>
-      <CafeSessionMasterReferences userId={userId} />
-      <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Tidak ada vokalis terpisah</strong><p>Gitaris perempuan menyanyikan lagu suara perempuan. Keyboardist laki-laki menyanyikan lagu suara laki-laki. Saat duet, keduanya bernyanyi bersama.</p></div></div>
+      <div className="section-heading"><div><span className="eyebrow">SATU PERSONEL UTAMA</span><h2>Penyanyi sekaligus gitaris</h2></div><span className="setup-tag"><i /> Tersimpan otomatis</span></div>
+      <div className="cafe-band-grid"><label className="cafe-band-member"><span>01 / PENYANYI SEKALIGUS GITARIS</span><textarea rows="7" value={profile.detail} onChange={e=>setProfile(current=>({...current,detail:e.target.value}))}/></label></div>
+      <CafeSessionMasterReferences userId={userId}/>
+      <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Satu personel, dua peran</strong><p>Pemain gitar perempuan juga menjadi penyanyi utama. Tidak ada personel band atau vokalis tambahan.</p></div></div>
       <pre className="cafe-prompt-preview">{prompt}</pre>
-      <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(prompt).then(() => window.alert("Prompt personil berhasil disalin.")); }}>Salin Prompt Personil</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan personil ke pengaturan awal?")) setProfile(defaults); }}>Reset ke Awal</button></div>
-      <p className="cafe-storage-note">Perubahan tersimpan otomatis di browser/perangkat ini.</p>
+      <div className="cafe-actions"><button type="button" onClick={()=>navigator.clipboard?.writeText(prompt).then(()=>window.alert("Prompt personil berhasil disalin."))}>Salin Prompt Personil</button><button type="button" className="cafe-reset" onClick={()=>{if(window.confirm("Kembalikan identitas penyanyi dan gitaris ke pengaturan awal?"))setProfile(defaultProfile);}}>Reset ke Awal</button></div>
     </>}
-    {activeTab==="Panggung Kafe" && <>
-      <div className="section-heading"><div><span className="eyebrow">SETUP 02 / LOKASI</span><h2>Desain Panggung Kafe</h2></div><span className="setup-tag"><i /> {sceneSaved ? "Tersimpan di perangkat ini" : "Belum tersimpan"}</span></div>
-      <p className="cafe-storage-note">Atur suasana kafe, panggung, pencahayaan, dan posisi penonton. Formasi dua personel dikunci.</p>
+    {activeTab==="Panggung" && <>
+      <div className="section-heading"><div><span className="eyebrow">SETUP 02 / LOKASI</span><h2>Desain Panggung</h2></div><span className="setup-tag"><i/> Tersimpan otomatis</span></div>
+      <p className="cafe-storage-note">Pilih konsep lokasi. Panggung dapat berupa kafe, trotoar, hajatan, aula, taman, atau konser.</p>
       <div className="cafe-form-grid">
-        <label>Gaya interior kafe<textarea rows="3" value={scene.cafeStyle} onChange={e => setScene(current => ({...current,cafeStyle:e.target.value}))} /></label>
-        <label>Desain panggung & backdrop<textarea rows="3" value={scene.stage} onChange={e => setScene(current => ({...current,stage:e.target.value}))} /></label>
-        <label>Pencahayaan<textarea rows="3" value={scene.lighting} onChange={e => setScene(current => ({...current,lighting:e.target.value}))} /></label>
-        <label>Suasana penonton<textarea rows="3" value={scene.audience} onChange={e => setScene(current => ({...current,audience:e.target.value}))} /></label>
-        <label>Posisi dua pemain & meja penonton<textarea rows="3" value={scene.layout} readOnly /></label>
-        <label>Gaya pengambilan gambar<textarea rows="3" value={scene.camera} readOnly /></label>
+        <label>Jenis lokasi<select value={scene.location} onChange={e=>setScene(current=>({...current,location:e.target.value}))}><option>Panggung kafe</option><option>Panggung trotoar</option><option>Panggung hajatan</option><option>Panggung aula</option><option>Panggung taman</option><option>Panggung konser</option></select></label>
+        <label>Deskripsi lokasi<textarea rows="3" value={scene.description} onChange={e=>setScene(current=>({...current,description:e.target.value}))}/></label>
+        <label>Desain panggung & properti<textarea rows="3" value={scene.stage} onChange={e=>setScene(current=>({...current,stage:e.target.value}))}/></label>
+        <label>Pencahayaan<textarea rows="3" value={scene.lighting} onChange={e=>setScene(current=>({...current,lighting:e.target.value}))}/></label>
+        <label>Suasana penonton<textarea rows="3" value={scene.audience} onChange={e=>setScene(current=>({...current,audience:e.target.value}))}/></label>
+        <label>Aturan kamera<textarea rows="3" value={scene.camera} readOnly/></label>
       </div>
-      <div className="bottom-note"><div className="note-icon">☕</div><div><strong>Master lokasi Cafe Session</strong><p>Gunakan prompt ini agar interior, panggung, dan penonton konsisten di seluruh klip.</p></div></div>
+      <div className="bottom-note"><div className="note-icon">✦</div><div><strong>Master lokasi Panggung</strong><p>Gunakan satu gambar master panggung yang sama sebagai referensi lokasi di setiap klip.</p></div></div>
       <pre className="cafe-prompt-preview">{scenePrompt}</pre>
-      <div className="cafe-actions"><button type="button" onClick={() => { navigator.clipboard?.writeText(scenePrompt).then(() => window.alert("Prompt panggung kafe berhasil disalin.")); }}>Salin Prompt Panggung Kafe</button><button type="button" className="cafe-reset" onClick={() => { if (window.confirm("Kembalikan desain panggung kafe ke pengaturan awal?")) setScene(sceneDefaults); }}>Reset Panggung Kafe</button></div>
+      <div className="cafe-actions"><button type="button" onClick={()=>navigator.clipboard?.writeText(scenePrompt).then(()=>window.alert("Prompt panggung berhasil disalin."))}>Salin Prompt Panggung</button></div>
     </>}
-    {activeTab==="Render" && <CafeSessionRender userId={userId}/>}
     {activeTab==="Prompt" && <>
-      <div className="section-heading"><div><span className="eyebrow">SETUP 03 / FLOW VIDEO</span><h2>Prompt & Klip Flow</h2></div><span className="setup-tag"><i /> Klip 8 detik</span></div>
-      <p className="cafe-storage-note">Buat prompt sesuai mode suara: mode solo menghasilkan 3 klip, sedangkan duet menghasilkan 5 klip. Sebelum setiap generasi, lampirkan ketiga gambar master yang sama di Google Flow.</p>
+      <div className="section-heading"><div><span className="eyebrow">SETUP 03 / FLOW VIDEO</span><h2>Prompt & Klip Flow</h2></div><span className="setup-tag"><i/> 5 klip × 8 detik</span></div>
+      <p className="cafe-storage-note">Lima prompt video, masing-masing tepat 8 detik. Satu karakter perempuan yang sama menjadi penyanyi sekaligus gitaris di semua klip.</p>
       <div className="cafe-master-flow-panel">
-        <div className="cafe-master-flow-heading">
-          <strong>Referensi visual yang wajib dilampirkan di Flow</strong>
-          <span>{readyMasterReferences.length}/3 master tersedia</span>
-        </div>
-        <div className="cafe-master-flow-grid">
-          {masterReferenceItems.map(item => {
-            const reference = masterReferences[item.key];
-            return <article className="cafe-master-flow-item" key={item.key}>
-              {reference?.url
-                ? <a href={reference.url} target="_blank" rel="noreferrer" title={"Buka " + item.label}>
-                    <img src={reference.url} alt={item.label} />
-                  </a>
-                : <div className="cafe-master-flow-missing">Belum tersedia</div>}
-              <strong>{item.label}</strong>
-              {reference?.url
-                ? <a href={reference.url} target="_blank" rel="noreferrer">Buka gambar untuk dilampirkan ↗</a>
-                : <small>Buka tab Personil dan unggah gambar ini.</small>}
-            </article>;
-          })}
-        </div>
-        <p>Di Flow, lampirkan ketiga gambar tersebut sebagai referensi visual pada setiap klip. Tetapkan master gitaris untuk karakter kiri, master keyboardist untuk karakter kanan, dan master panggung untuk lokasi. Tautan gambar saja tidak otomatis menjadi lampiran Flow.</p>
+        <div className="cafe-master-flow-heading"><strong>Dua referensi visual wajib dilampirkan di Flow</strong><span>{readyMasterReferences.length}/2 master tersedia</span></div>
+        <div className="cafe-master-flow-grid">{masterReferenceItems.map(item=>{const reference=masterReferences[item.key];return <article className="cafe-master-flow-item" key={item.key}>{reference?.url?<a href={reference.url} target="_blank" rel="noreferrer"><img src={reference.url} alt={item.label}/></a>:<div className="cafe-master-flow-missing">Belum tersedia</div>}<strong>{item.label}</strong>{reference?.url?<a href={reference.url} target="_blank" rel="noreferrer">Buka gambar untuk dilampirkan ↗</a>:<small>Unggah gambar pada tab Personil.</small>}</article>;})}</div>
+        <p>Lampirkan master karakter dan master panggung yang sama pada setiap klip. GETARAN belum mengirim lampiran langsung ke Google Flow.</p>
       </div>
-      <div className="cafe-flow-toolbar">
-        <label>Judul lagu<input value={songTitle} onChange={e => setSongTitle(e.target.value)} placeholder="Contoh: Aku Pernah Jadi Rumahmu" /></label>
-        <label>Jenis suara lagu<select value={vocalType} onChange={e => setVocalType(e.target.value)}><option value="female">Suara perempuan</option><option value="male">Suara laki-laki</option><option value="duet">Duet perempuan + laki-laki</option></select></label>
-        <button type="button" onClick={() => {
-          const singer = vocalType === "female"
-            ? "HANYA gitaris perempuan di KIRI panggung yang bernyanyi sambil memainkan gitar elektrik sunburst. Keyboardist laki-laki di KANAN tetap memainkan keyboard hitam dan mulut tertutup."
-            : vocalType === "male"
-              ? "HANYA keyboardist laki-laki di KANAN panggung yang bernyanyi sambil memainkan keyboard hitam. Gitaris perempuan di KIRI tetap memainkan gitar elektrik sunburst dan mulut tertutup."
-              : "KEDUA pemain bernyanyi bersama sebagai duet: gitaris perempuan di KIRI sambil memainkan gitar elektrik sunburst dan keyboardist laki-laki di KANAN sambil memainkan keyboard hitam.";
-          const singerLabel = vocalType === "female" ? "Gitaris perempuan bernyanyi"
-            : vocalType === "male" ? "Keyboardist laki-laki bernyanyi" : "Duet — keduanya bernyanyi";
-          const singerTypeLabel = vocalType === "female" ? "suara perempuan"
-            : vocalType === "male" ? "suara laki-laki" : "duet perempuan dan laki-laki";
-          const micLock = "IKUTI PERSIS POSISI MIKROFON PADA MASTER PANGGUNG KAFE: hanya SATU mikrofon dan SATU stand, pada titik, arah, tinggi, dan jarak yang sama di setiap klip. Seluruh kaki/base stand wajib menapak di atas permukaan panggung kayu, bukan lantai penonton. Jangan memindahkan, memiringkan, menggandakan, menghilangkan, atau menggambar ulang stand.";
-          const shots = [
-            ["01","Panggung & penonton","KAMERA FRONTAL TERKUNCI — WIDE SHOT SIMETRIS, tripod diam, tinggi mata, tanpa zoom atau perpindahan sudut. Kedua personel berdiri di atas panggung kayu yang ditinggikan. Gitaris perempuan selalu di KIRI dengan gitar elektrik sunburst; keyboardist laki-laki selalu di KANAN dengan keyboard elektronik hitam pada stand. Keduanya memainkan bagian instrumental, mulut tertutup dan tanpa gerakan bibir. " + micLock + " Penonton duduk di meja kafe pada lantai bawah menghadap panggung. Tidak ada kursi atau stool untuk pemain."],
-            ["02",singerLabel,"KAMERA FRONTAL TERKUNCI — PERSIS SAMA DENGAN KLIP 01: posisi kamera, jarak, lensa, tinggi, dan framing tidak berubah. " + singer + " Tampilkan kedua pemain sekaligus. " + micLock + " Gerakan bibir mengikuti pembagian vokal: pada duet, KEDUA pemain menggerakkan bibir bersama secara natural; pada lagu solo, hanya pemain yang mendapat bagian vokal yang menggerakkan bibir dan pemain lainnya tetap memainkan instrumen dengan mulut tertutup. Wajah, rambut, pakaian, dan instrumen sama persis seperti Character Reference."],
-            ["03","Permainan gitar & keyboard","KAMERA FRONTAL TERKUNCI — PERSIS SAMA DENGAN KLIP 01 DAN 02: posisi kamera, jarak, lensa, tinggi, dan framing tidak berubah. " + singer + " Gitaris tetap di KIRI panggung dan keyboardist tetap di KANAN panggung. Keduanya memainkan instrumen masing-masing; tidak ada pertukaran instrumen atau posisi. " + micLock + " Pertahankan pembagian vokal " + singerTypeLabel + " yang sama; jangan membuat pemain yang bukan penyanyi ikut menggerakkan mulut."],
-            ["04","Penampilan utama","KAMERA FRONTAL TERKUNCI — PERSIS SAMA DENGAN KLIP 01–03: posisi kamera, jarak, lensa, tinggi, dan framing tidak berubah. " + singer + " Kedua pemain tetap terlihat bersama dalam satu panggung yang sama. " + micLock + " Tidak ada vokalis tambahan, drummer, personel ketiga, atau karakter duplikat. Gerakan bibir hanya mengikuti pembagian vokal " + singerTypeLabel + "."],
-            ["05","Penutup instrumental","KAMERA FRONTAL TERKUNCI — PERSIS SAMA DENGAN KLIP 01–04: posisi kamera, jarak, lensa, tinggi, dan framing tidak berubah. Kedua personel memainkan musik secara instrumental: gitaris perempuan tetap di KIRI memainkan gitar elektrik sunburst, keyboardist laki-laki tetap di KANAN memainkan keyboard elektronik hitam pada stand. Tidak ada yang bernyanyi; kedua mulut tertutup dan tidak ada gerakan bibir. " + micLock + " Penonton tetap di lantai bawah. Penampilan, pakaian, wajah, rambut, dan instrumen sama persis seperti klip 1–4."]
-          ];
-           const identity = ["REFERENSI GAMBAR WAJIB: lampirkan Master Gitaris Perempuan sebagai referensi karakter kiri, Master Keyboardist Laki-laki sebagai referensi karakter kanan, dan Master Panggung Kafe sebagai referensi lokasi. Gunakan ketiganya pada setiap klip; jangan membuat ulang desain berdasarkan teks saja.", prompt, scenePrompt, "KUNCI KONTINUITAS UNTUK SEMUA KLIP YANG DIPAKAI: tepat dua karakter yang sama; gitaris perempuan selalu di KIRI panggung dengan gitar elektrik sunburst; keyboardist laki-laki selalu di KANAN panggung dengan keyboard elektronik hitam dan stand. Posisi kiri-kanan, instrumen, wajah, rambut, pakaian lengkap, warna, aksesori, dan sepatu tidak berubah. Satu panggung kayu yang sama dan lebih tinggi daripada lantai penonton. Satu mikrofon dan satu stand tetap persis pada posisi yang terlihat di Master Panggung Kafe; seluruh kaki stand berada di atas panggung, bukan lantai penonton. Jangan memindahkan, menghilangkan, memiringkan, atau menggandakan mikrofon maupun stand. Tidak ada pemain tambahan, drummer, atau vokalis terpisah. Pembagian vokal untuk mode " + singer + " Klip 1 dan klip 5 adalah instrumental; kedua pemain tidak bernyanyi dan mulut tetap tertutup. Setiap klip memakai satu framing frontal wide yang identik, memperlihatkan seluruh panggung, kedua personel, instrumen, keyboard dan stand, serta mikrofon dan stand."].join("\n");
-          const titleLine = songTitle.trim() ? "Judul lagu: "+songTitle.trim()+"." : "Pertunjukan live GETARAN VIRTUAL.";
-          const vocalLine = "Jenis suara lagu: " + singerTypeLabel + ".";
-           const neededNumbers=vocalType==="female"?["01","02","05"]:vocalType==="male"?["01","03","05"]:["01","02","03","04","05"];
-           const neededShots=shots.filter(([number])=>neededNumbers.includes(number));
-           setClipPrompts(neededShots.map(([number,name,action]) => ({number,name,text:titleLine+" "+vocalLine+" Durasi tepat 8 detik. "+identity+"\nAdegan klip: "+action+"\nVideo horizontal 16:9, visual realistis sinematik. Gunakan dua Character Reference Flow yang sama pada semua klip yang diperlukan. Wajah, rambut, pakaian lengkap, warna pakaian, aksesori, sepatu, dan instrumen harus identik. Panggung, keyboard dan stand, mikrofon dan stand tidak boleh berpindah lokasi. Gunakan framing frontal wide yang sama persis pada semua klip; tripod dan kamera tidak bergerak, tanpa zoom atau perpindahan sudut. Tanpa teks, subtitle, logo acak, atau watermark. Video tanpa audio; musik lagu ditambahkan saat editing."})));
-           setClipNotice((neededNumbers.length===5?"5":"3")+" prompt wajib dibuat untuk " + singerTypeLabel + ". "+(neededNumbers.length===5?"Buat kelima klip; tiga klip tengah menampilkan penampilan duet dengan adegan/gerakan berbeda, tetapi kamera dan tata panggung tetap identik.":"Hanya buat klip 1, "+neededNumbers[1]+", dan 5; klip lain tidak diperlukan untuk mode ini."));
-        }}>Buat Prompt Klip</button>
-      </div>
-      {clipNotice && <p className="cafe-flow-notice">{clipNotice}</p>}
-      {clipPrompts.length>0 ? <>
-        <div className="cafe-flow-heading"><strong>Rangkaian klip Cafe Session</strong><button type="button" onClick={() => { navigator.clipboard?.writeText(clipPrompts.map(p => p.number+" — "+p.name+"\n"+p.text).join("\n\n")).then(() => setClipNotice("Semua prompt berhasil disalin.")); }}>Salin Semua Prompt</button></div>
-        <div className="cafe-clip-grid">{clipPrompts.map(clip => <article className="cafe-clip-card" key={clip.number}><div className="cafe-clip-top"><span>{clip.number} / KLIP 8 DETIK</span><strong>{clip.name}</strong></div><textarea rows="8" value={clip.text} onChange={e => setClipPrompts(current => current.map(item => item.number===clip.number ? {...item,text:e.target.value} : item))}/><button type="button" onClick={() => { navigator.clipboard?.writeText(clip.text).then(() => setClipNotice("Prompt "+clip.number+" berhasil disalin.")); }}>Salin Prompt Klip {clip.number}</button></article>)}</div>
-      </> : <div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Siap membuat klip Flow</h2><p>Tekan Buat Prompt Klip. Mode solo menghasilkan 3 klip; mode duet menghasilkan 5 klip dengan tiga adegan penampilan bersama dengan kamera dan tata panggung yang sama.</p><span>3 / 5 KLIP × 8 DETIK</span></div>}
-      <div className="bottom-note"><div className="note-icon">☕</div><div><strong>Alur kerja Flow</strong><p>Salin prompt satu per satu ke Flow. Gunakan identitas dan lokasi yang sama, lalu gabungkan dengan audio lagu saat editing.</p></div></div>
+      <div className="cafe-flow-toolbar"><label>Judul lagu<input value={songTitle} onChange={e=>setSongTitle(e.target.value)} placeholder="Contoh: Jika Kamu Adalah Rumah"/></label><button type="button" onClick={()=>{
+        const titleLine=songTitle.trim()?"Judul lagu: "+songTitle.trim()+".":"Pertunjukan live GETARAN VIRTUAL.";
+        const shots=[
+          ["01","Panggung & penonton","Wide shot frontal memperlihatkan panggung dan lingkungan. Hanya satu penyanyi perempuan sekaligus gitaris dengan gitar elektrik sunburst. Dia memainkan bagian instrumental, mulut tertutup. Penonton menikmati pertunjukan sesuai lokasi pilihan."],
+          ["02","Penyanyi perempuan bernyanyi","Kamera dan framing persis sama dengan klip 01. Perempuan yang sama bernyanyi sambil memainkan gitar elektrik sunburst. Gerakan bibir natural mengikuti bagian vokal. Wajah, rambut, pakaian, gitar, mikrofon, panggung, dan latar tidak berubah."],
+          ["03","Permainan gitar","Kamera dan framing persis sama dengan klip 01–02. Perempuan yang sama memainkan gitar elektrik sunburst dengan ekspresi fokus. Bagian instrumental, mulut tertutup dan tanpa gerakan bibir. Tidak ada karakter atau pemain tambahan."],
+          ["04","Suasana panggung","Kamera dan lokasi persis sama dengan klip 01–03. Satu penyanyi perempuan yang sama tetap memainkan gitar di panggung; penonton menikmati musik secara natural. Tidak ada personel band atau karakter tambahan."],
+          ["05","Penutup instrumental","Kamera dan lokasi persis sama dengan klip 01–04. Perempuan yang sama memainkan gitar elektrik sunburst untuk penutup instrumental, mulut tertutup. Penonton tetap berada pada area yang sama. Wajah, pakaian, gitar, mikrofon, properti, panggung, dan latar tidak berubah."]
+        ];
+        const identity="REFERENSI WAJIB: gunakan Master Penyanyi & Gitaris Perempuan serta Master Panggung yang sama. Tepat satu perempuan yang sama sebagai penyanyi sekaligus gitaris. Gitar elektrik sunburst, wajah, rambut, pakaian lengkap, aksesori, sepatu, mikrofon, panggung, properti, dan latar harus identik pada kelima klip. Tidak ada pemain tambahan, band, drummer, keyboardist, vokalis terpisah, atau karakter duplikat. Satu kamera frontal terkunci, framing tidak berubah.";
+        setClipPrompts(shots.map(([number,name,action])=>({number,name,text:titleLine+" Jenis suara: perempuan. Durasi tepat 8 detik. "+identity+"\n"+scenePrompt+"\nAdegan klip: "+action+"\nVideo horizontal 16:9, visual realistis sinematik. Tanpa teks, subtitle, logo acak, atau watermark. Video tanpa audio; musik lagu ditambahkan saat editing."})));
+        setClipNotice("Lima prompt berhasil dibuat. Gunakan karakter dan lokasi yang sama pada kelima klip; setiap klip tepat 8 detik.");
+      }}>Buat 5 Prompt Klip</button></div>
+      {clipNotice&&<p className="cafe-flow-notice">{clipNotice}</p>}
+      {clipPrompts.length>0?<><div className="cafe-flow-heading"><strong>Rangkaian klip Panggung Session</strong><button type="button" onClick={()=>navigator.clipboard?.writeText(clipPrompts.map(p=>p.number+" — "+p.name+"\n"+p.text).join("\n\n")).then(()=>setClipNotice("Semua prompt berhasil disalin."))}>Salin Semua Prompt</button></div><div className="cafe-clip-grid">{clipPrompts.map(clip=><article className="cafe-clip-card" key={clip.number}><div className="cafe-clip-top"><span>{clip.number} / KLIP 8 DETIK</span><strong>{clip.name}</strong></div><textarea rows="8" value={clip.text} onChange={e=>setClipPrompts(current=>current.map(item=>item.number===clip.number?{...item,text:e.target.value}:item))}/><button type="button" onClick={()=>navigator.clipboard?.writeText(clip.text).then(()=>setClipNotice("Prompt "+clip.number+" berhasil disalin."))}>Salin Prompt Klip {clip.number}</button></article>)}</div></>:<div className="cafe-coming-soon"><div className="note-icon">✦</div><h2>Siap membuat klip Flow</h2><p>Tekan Buat 5 Prompt Klip untuk membuat lima adegan dengan satu penyanyi sekaligus gitaris yang sama.</p><span>5 KLIP × 8 DETIK</span></div>}
     </>}
-    <footer>GETARAN VIRTUAL <span>•</span> CAFE SESSION</footer>
+    {activeTab==="Render"&&<CafeSessionRender userId={userId}/>}
+    <footer>GETARAN VIRTUAL <span>•</span> PANGGUNG SESSION</footer>
   </section>;
 }
 function App() {
