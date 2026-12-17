@@ -52,7 +52,9 @@ export default function CafeSessionMasterReferences({ userId }) {
     setBusy("stage");
     setError("");
     try {
-      setRefs(current => ({ ...current, stage: { url: candidate.url, name: candidate.name, path: candidate.path } }));
+      const selected = { url: candidate.url + (candidate.url.includes("?") ? "&" : "?") + "v=" + Date.now(), name: candidate.name, path: candidate.path };
+      setRefs(current => ({ ...current, stage: selected }));
+      window.dispatchEvent(new CustomEvent("gv-cafe-master-references-updated"));
       setMessage("Master Panggung menggunakan file tersimpan: " + candidate.name);
     } catch (selectionError) {
       setError("Gagal memilih Master Panggung: " + (selectionError?.message || "Kesalahan tidak diketahui."));
@@ -82,8 +84,10 @@ export default function CafeSessionMasterReferences({ userId }) {
       const { data, error: signedError } = await supabase.storage.from(BUCKET).createSignedUrl(path, 604800);
       if (signedError) throw signedError;
       if (!data?.signedUrl) throw new Error("URL gambar tidak tersedia dari penyimpanan.");
-      setRefs(current => ({ ...current, [item.key]: { url: data.signedUrl, name: file.name, path } }));
-      setMessage(item.label + " berhasil disimpan di penyimpanan Cafe Session.");
+      const freshUrl = data.signedUrl + (data.signedUrl.includes("?") ? "&" : "?") + "v=" + Date.now();
+      setRefs(current => ({ ...current, [item.key]: { url: freshUrl, name: file.name, path } }));
+      window.dispatchEvent(new CustomEvent("gv-cafe-master-references-updated"));
+      setMessage(item.label + " berhasil disimpan dan preview memakai gambar yang baru diunggah.");
     } catch (uploadError) {
       setError("Gagal menyimpan " + item.label + ": " + (uploadError?.message || "Kesalahan tidak diketahui."));
       setMessage("");
