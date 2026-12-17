@@ -202,16 +202,12 @@ def main():
         update({"status":"processing","progress":2,"error_message":None})
         clip_data=job["clip_paths"]
         voice_type=clip_data.get("voice_type") if isinstance(clip_data,dict) else None
-        # Solo vocals use LatentSync on the matching performer source.
-        # Duet uses Flow clip 4, which is generated with both performers singing
-        # in the same shot; a single-face LatentSync pass cannot animate both.
-        lipsync_data=None
-        if voice_type in ("female","male"):
-            lipsync_data=wait_for_lipsync()
-        elif voice_type=="duet":
-            # Prevent the background Colab worker from claiming this job.
-            update({"lipsync_status":"skipped","lipsync_progress":100,
-                    "lipsync_error":None})
+        # Flow-generated performance clips already contain the intended mouth motion.
+        # This single-performer session does not dispatch an external lipsync job.
+        if voice_type=="stage_solo":
+            update({"lipsync_status":"skipped","lipsync_progress":100,"lipsync_error":None})
+        else:
+            raise RuntimeError("Unsupported legacy render mode.")
         with tempfile.TemporaryDirectory(prefix="gv-cafe-") as td:
             root=Path(td); audio=root/"song-audio"
             download(IN_BUCKET,job["audio_path"],audio)
@@ -239,19 +235,12 @@ def main():
                 target=root/(name+".mp4")
                 ffmpeg(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(listing),"-c","copy","-movflags","+faststart",str(target)])
                 return target
-            # Five-clip timeline:
-            # 1 = instrumental opening, 2-4 = vocal performance angles,
-            # 5 = instrumental ending. Solo modes use the matching LatentSync
-            # source; duet concatenates all three Flow angles before looping.
+            # Clip 1 is instrumental intro; clips 2-4 are the same solo singer;
+            # clip 5 is the instrumental ending. All lip motion comes from Flow.
+            if voice_type!="stage_solo":
+                raise RuntimeError("Unsupported render mode.")
             intro_sequence=normalized[0]
-            if voice_type=="duet":
-                # Duet uses three distinct Flow angles (clips 2, 3, 4).
-                # The 24-second montage is looped only after all three angles play.
-                vocal_sequence=make_concat("duet-vocal-sequence",normalized[1:4])
-            elif voice_type in ("female","male"):
-                vocal_sequence=build_lipsync_sequence(root,lipsync_data,voice_type)
-            else:
-                vocal_sequence=make_concat("vocal-sequence",[normalized[1],normalized[2],normalized[3]])
+            vocal_sequence=make_concat("stage-solo-vocal-sequence",normalized[1:4])
             outro_sequence=normalized[4]
             update({"progress":42})
             output=root/"cafe-session.mp4"
