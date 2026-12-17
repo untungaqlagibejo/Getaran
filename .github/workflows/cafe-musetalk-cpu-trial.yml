@@ -22,12 +22,17 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Set up supported Python runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
       - name: Install FFmpeg and Python dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade pip
-          pip install numpy==1.26.4 requests==2.32.5 opencv-python-headless==4.10.0.84 onnxruntime==1.20.1
+          python -m pip install numpy==1.26.4 requests==2.32.5 opencv-python-headless==4.10.0.84 onnxruntime==1.20.1
       - name: Fetch pinned MuseTalk ONNX CPU implementation
         run: |
           git clone https://github.com/Subtitld/addon-musetalk.git _musetalk_addon
