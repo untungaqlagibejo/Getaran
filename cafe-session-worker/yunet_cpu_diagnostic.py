@@ -18,8 +18,8 @@ BUCKET = "gv-cafe-session-assets"
 EXPECTED_INTRO = 16.0
 SEGMENT_SECONDS = 8.0
 YUNET_URL = (
-    "https://github.com/opencv/opencv_zoo/raw/"
-    "39a1451/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
+    "https://huggingface.co/opencv/opencv_zoo/resolve/"
+    "d4938dfc9d4ec5d098bfa33e98b3f3345a236586/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
 )
 YUNET_SHA256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 HEADERS = {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"}
