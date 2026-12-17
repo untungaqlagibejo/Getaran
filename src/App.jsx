@@ -2069,7 +2069,7 @@ function CafeSessionRender({ userId }) {
     if(!loadError)setJobs(data||[]);
   }
   useEffect(()=>{
-    const syncLyrics=()=>{try{setLyrics(JSON.parse(localStorage.getItem(lyricsKey)||"{}"));}catch{setLyrics({});}};
+    const syncLyrics=()=>{try{const saved=JSON.parse(localStorage.getItem(lyricsKey)||"{}");setLyrics(typeof saved==="string"?saved:(saved.full||["intro","verse1","chorus","verse2","outro"].map(key=>saved[key]||"").filter(Boolean).join("\n\n")));}catch{setLyrics("");}};
     syncLyrics();window.addEventListener("gv-cafe-session-lyrics-updated",syncLyrics);
     return ()=>window.removeEventListener("gv-cafe-session-lyrics-updated",syncLyrics);
   },[lyricsKey]);
