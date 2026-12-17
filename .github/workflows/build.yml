@@ -38,4 +38,4 @@ jobs:
       - name: Build production frontend
         run: npm run build
       - name: Validate Cafe Session Python workers
-        run: python3 -m py_compile cafe-session-worker/worker.py cafe-session-worker/colab_lipsync_worker.py
+        run: python3 -m py_compile cafe-session-worker/worker.py cafe-session-worker/cpu_pipeline/analyze_audio.py cafe-session-worker/cpu_pipeline/render_stage.py
