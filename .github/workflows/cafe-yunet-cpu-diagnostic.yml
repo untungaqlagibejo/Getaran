@@ -1,6 +1,9 @@
 name: Cafe Session YuNet CPU Diagnostic
 
 on:
+  push:
+    branches:
+      - test/cafe-yunet-cpu-diagnostic
   workflow_dispatch:
     inputs:
       job_id:
