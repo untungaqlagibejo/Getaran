@@ -2205,10 +2205,10 @@ function CafeSessionStudio({ userId }) {
       const preset = CAFE_SCENE_PRESETS[location] || CAFE_SCENE_PRESETS["Panggung kafe"];
       return {
         location,
-        description: stored.locationStyle || stored.cafeStyle || preset.description,
-        stage: stored.stage || preset.stage,
-        lighting: stored.lighting || preset.lighting,
-        audience: stored.audience || preset.audience,
+        description: (stored.locationStyle || stored.cafeStyle) && !String(stored.locationStyle || stored.cafeStyle).includes("Lokasi pertunjukan fleksibel") ? (stored.locationStyle || stored.cafeStyle) : preset.description,
+        stage: stored.stage && !String(stored.stage).startsWith("Satu panggung yang sesuai dengan lokasi pilihan") ? stored.stage : preset.stage,
+        lighting: stored.lighting && !String(stored.lighting).startsWith("Pencahayaan disesuaikan dengan lokasi") ? stored.lighting : preset.lighting,
+        audience: stored.audience && !String(stored.audience).startsWith("Penonton sesuai suasana lokasi") ? stored.audience : preset.audience,
         camera: "Satu kamera frontal pada tripod yang diam. Jarak, tinggi, lensa, dan framing sama pada semua klip."
       };
     } catch {
@@ -2280,10 +2280,10 @@ function CafeSessionStudio({ userId }) {
         const stageLock="IMAGE 1 = MASTER PANGGUNG. Lokasi yang dipilih: "+scene.location+". Detail lokasi: "+scene.description+" Desain panggung: "+scene.stage+" Pencahayaan: "+scene.lighting+" Penonton: "+scene.audience+" Pertahankan desain dan tata letak ini secara konsisten di semua klip. Jangan mengubah jenis lokasi.";
         const singerLock="IMAGE 2 = EXACT FEMALE SINGER-GUITARIST REFERENCE. Use the same woman, face, long black hair, black outfit, and sunburst electric guitar. She is the only performer and plays guitar herself. No other singers or band members.";
         const shots=[
-          ["01","Panggung & penonton","Wide frontal view of the exact stage in IMAGE 1. The same woman from IMAGE 2 stands center stage, playing her guitar. Audience remains at the tables on both sides. Instrumental moment, mouth closed."],
-          ["02","Penyanyi perempuan bernyanyi","The same woman sings while playing her guitar. Natural lip movement. Keep the exact stage, layout, lighting, audience placement, outfit, face, and guitar from both reference images."],
+          ["01","Panggung & penonton","Wide frontal view of the exact location and stage in IMAGE 1. The same woman from IMAGE 2 stands center stage, playing her guitar. Show the audience in the arrangement described in the stage master. Instrumental moment, mouth closed."],
+          ["02","Penyanyi perempuan bernyanyi","The same woman sings while playing her guitar. Natural lip movement. Keep the exact location, stage layout, lighting, audience placement, outfit, face, and guitar from both reference images."],
           ["03","Permainan gitar","The same woman plays her guitar with a focused expression. Instrumental moment, mouth closed. Keep the exact stage and all visual details from the reference images."],
-          ["04","Suasana panggung","Wide view of the same woman performing on the exact cafe stage. Audience enjoys the performance naturally at the same tables. Do not add performers or change the stage."],
+          ["04","Suasana panggung","Wide view of the same woman performing at the exact selected venue. The audience enjoys the performance naturally in the same positions. Do not add performers or change the stage."],
           ["05","Penutup instrumental","The same woman plays the final guitar passage on the exact same stage. Instrumental moment, mouth closed. Keep the same outfit, guitar, stage layout, lighting, and audience placement."]
         ];
         setClipPrompts(shots.map(([number,name,action])=>({number,name,text:titleLine+stageLock+" "+singerLock+" "+action+" 8-second video, horizontal 16:9. No captions or added text."})));
