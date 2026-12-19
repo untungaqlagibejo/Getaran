@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "music-story-worker/**"
+      - "functions/**"
       - "src/**"
       - "package.json"
       - "package-lock.json"
@@ -47,5 +48,7 @@ jobs:
           node-version: "20"
       - name: Install dependencies
         run: npm install
+      - name: Check Cloudflare Pages Functions syntax
+        run: node --check functions/api/gv-music-story/transcribe.js
       - name: Build GETARAN VIRTUAL
         run: npm run build
