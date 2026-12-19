@@ -4,10 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       confirm_render:
-        description: "Aktifkan hanya jika memang ingin merender satu video dari antrean."
+        description: "Aktifkan hanya jika memang ingin merender satu video dari antrean lama."
         required: true
         type: boolean
         default: false
+      music_story_project_id:
+        description: "ID proyek GV Music Story (diisi otomatis dari aplikasi)."
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
