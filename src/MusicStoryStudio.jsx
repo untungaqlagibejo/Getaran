@@ -188,7 +188,8 @@ export default function MusicStoryStudio({ userId }) {
   const [concept, setConcept] = useState({ premise: "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" });
   const [storyboard, setStoryboard] = useState([]);
   const [storySaving, setStorySaving] = useState(false);
-  const [storyApproved, setStoryApproved] = useState(false);\n  const [promptBusy, setPromptBusy] = useState(false);
+  const [storyApproved, setStoryApproved] = useState(false);
+  const [promptBusy, setPromptBusy] = useState(false);
 
   const lyricLines = useMemo(
     () => lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
