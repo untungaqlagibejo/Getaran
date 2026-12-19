@@ -18,6 +18,8 @@ class MusicStoryRenderTests(unittest.TestCase):
         self.assertIn("offset=210.000", graph)
         self.assertIn("atrim=duration=240.000", graph)
         self.assertIn("crop=1920:1080", graph)
+        self.assertIn("setpts=PTS-STARTPTS,fps=30", graph)
+        self.assertNotIn("settb=AVTB", graph)
         self.assertEqual(command.count("-stream_loop"), 8)
         self.assertIn("192k", command)
 
