@@ -308,6 +308,9 @@ export default function MusicStoryStudio({ userId }) {
   const [storySaving, setStorySaving] = useState(false);
   const [storyApproved, setStoryApproved] = useState(false);
   const [promptBusy, setPromptBusy] = useState(false);
+  const [clipBusy, setClipBusy] = useState({});
+  const [clipUrls, setClipUrls] = useState({});
+  const [clipProgress, setClipProgress] = useState("");
 
   const lyricLines = useMemo(
     () => lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
@@ -598,6 +601,60 @@ export default function MusicStoryStudio({ userId }) {
     else { setSaveMessage("Prompt adegan berhasil disimpan."); await loadProjects(); }
     setPromptBusy(false);
   }
+  async function uploadSceneClip(sceneId, file) {
+    if (!projectId || !supabase || !userId) { setError("Simpan proyek terlebih dahulu sebelum mengunggah klip."); return; }
+    if (!file) return;
+    if (!file.type.startsWith("video/") && !/\.(mp4|mov|webm|m4v)$/i.test(file.name)) {
+      setError("Pilih file video MP4, MOV, WEBM, atau M4V."); return;
+    }
+    const maxBytes = 100 * 1024 * 1024;
+    if (file.size > maxBytes) { setError("Ukuran setiap klip maksimal 100 MB untuk tahap unggah ini."); return; }
+    setClipBusy(current => ({ ...current, [sceneId]: true }));
+    setError(""); setSaveMessage(""); setClipProgress("Mengunggah " + file.name + "…");
+    let path = "";
+    try {
+      const sceneIndex = storyboard.findIndex(item => item.id === sceneId);
+      if (sceneIndex < 0) throw new Error("Adegan tidak ditemukan.");
+      const pathName = safeFileName(file.name);
+      path = userId + "/" + projectId + "/scene-" + String(sceneIndex + 1).padStart(2, "0") + "-" + Date.now() + "-" + pathName;
+      const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, file, {
+        contentType: file.type || "video/mp4", cacheControl: "3600", upsert: false
+      });
+      if (uploadError) throw uploadError;
+      const nextStoryboard = storyboard.map(item => item.id === sceneId
+        ? { ...item, clip_storage_path: path, clip_file_name: file.name, clip_size_bytes: file.size, clip_mime_type: file.type || "video/mp4" }
+        : item);
+      const { error: updateError } = await supabase.from("gv_music_story_projects")
+        .update({ storyboard_data: nextStoryboard, updated_at: new Date().toISOString() })
+        .eq("id", projectId).eq("user_id", userId);
+      if (updateError) {
+        await supabase.storage.from(BUCKET).remove([path]);
+        throw updateError;
+      }
+      const { data: signed, error: signedError } = await supabase.storage.from(BUCKET).createSignedUrl(path, 60 * 60);
+      if (signedError) throw signedError;
+      setStoryboard(nextStoryboard);
+      setClipUrls(current => ({ ...current, [sceneId]: signed?.signedUrl || "" }));
+      setSaveMessage("Video adegan " + (sceneIndex + 1) + " berhasil diunggah dan disimpan.");
+      setClipProgress("");
+    } catch (uploadError) {
+      setError("Gagal mengunggah klip: " + (uploadError?.message || "Kesalahan tidak diketahui."));
+      setClipProgress("");
+    } finally {
+      setClipBusy(current => ({ ...current, [sceneId]: false }));
+    }
+  }
+
+  async function openSceneClip(scene) {
+    if (clipUrls[scene.id]) return clipUrls[scene.id];
+    if (!scene.clip_storage_path || !supabase) return "";
+    const { data, error: signedError } = await supabase.storage.from(BUCKET).createSignedUrl(scene.clip_storage_path, 60 * 60);
+    if (signedError) { setError("Klip tidak dapat dibuka: " + signedError.message); return ""; }
+    const url = data?.signedUrl || "";
+    setClipUrls(current => ({ ...current, [scene.id]: url }));
+    return url;
+  }
+
   async function copyAllPrompts() {
     const text = storyboard.map((scene, index) =>
       "===== ADEGAN " + String(index + 1).padStart(2, "0") + " | " + formatDuration(scene.start_seconds) + "–" + formatDuration(scene.end_seconds) + " =====\n" + (scene.prompt_text || "(Prompt belum dibuat)")
@@ -840,7 +897,26 @@ export default function MusicStoryStudio({ userId }) {
         </div>
       )}
       {activeStep === "render" && storyApproved && (
-        <div className="music-story-panel music-story-placeholder"><div className="music-story-placeholder-icon">▶</div><div className="eyebrow">TAHAP 05</div><h2>Final Render</h2><p>Final render akan menggabungkan klip adegan dengan audio asli sesuai timeline lagu. Tahap render belum diaktifkan.</p><div className="music-story-source-summary"><span>PROYEK</span><strong>{title||"Belum diberi judul"}</strong><span>JUMLAH ADEGAN</span><strong>{storyboard.length}</strong></div><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("clips")}>← Kembali ke Prompt Adegan</button></div>
+        <div className="music-story-panel">
+          <div className="music-story-panel-title"><span>05 / FINAL RENDER</span><h2>Masukkan video hasil Flow</h2><p>Unggah satu klip untuk setiap adegan. Klip 7–8 detik akan menjadi sumber visual yang nantinya diulang otomatis untuk mengisi rentang adegan pada timeline lagu.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI LAGU</span><strong>{formatDuration(duration)}</strong><span>KLIP TERSIMPAN</span><strong>{storyboard.filter(scene => scene.clip_storage_path).length} / {storyboard.length}</strong></div>
+          <div className="music-story-notice"><strong>Petunjuk unggah</strong><p>Pilih video Flow yang sesuai dengan nomor adegan. Format MP4, MOV, WEBM, atau M4V; maksimal 100 MB per klip. File disimpan di Storage proyek dan keterangannya ikut tersimpan pada storyboard.</p></div>
+          {storyboard.map((scene,index) => (
+            <article className="music-story-panel" key={scene.id} style={{marginBottom:16}}>
+              <div className="music-story-panel-title"><span>ADEGAN {String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span><strong>{scene.clip_storage_path ? "Video tersimpan" : "Video belum diunggah"}</strong></div>
+              <div className="music-story-source-summary"><span>BAGIAN LAGU</span><strong>{scene.music_section || "—"}</strong><span>NAMA FILE</span><strong>{scene.clip_file_name || "Belum ada file"}</strong></div>
+              <label className="music-story-file-button">{clipBusy[scene.id] ? "Mengunggah…" : scene.clip_storage_path ? "Ganti Video Adegan" : "Pilih Video Adegan"}
+                <input type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.webm,.m4v" disabled={Boolean(clipBusy[scene.id])} onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file) uploadSceneClip(scene.id,file); }} />
+              </label>
+              {scene.clip_storage_path && <button type="button" className="music-story-secondary" onClick={async()=>{const url=await openSceneClip(scene);if(url)window.open(url,"_blank","noopener,noreferrer");}}>Pratinjau Video</button>}
+            </article>
+          ))}
+          {clipProgress && <div className="music-story-analysis-note">{clipProgress}</div>}
+          <div className="music-story-action-row"><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("clips")}>← Kembali ke Prompt Adegan</button><button type="button" className="music-story-primary" disabled={storyboard.length===0 || storyboard.some(scene=>!scene.clip_storage_path)} onClick={()=>setSaveMessage("Semua klip sudah tersedia. Tahap berikutnya adalah menyusun timeline dan mesin render final.")}>Periksa Kelengkapan Klip</button></div>
+          {saveMessage && <div className="music-story-success">{saveMessage}</div>}
+          {error && <div className="music-story-error">{error}</div>}
+          <p className="music-story-analysis-note">Catatan: tahap ini menyimpan dan memeriksa klip. Mesin penggabung video/audio otomatis belum dijalankan, sehingga belum ada file final yang dibuat.</p>
+        </div>
       )}
       {(activeStep === "clips" || activeStep === "render") && !storyApproved && <div className="music-story-panel"><h2>Storyboard belum disetujui</h2><p>Periksa storyboard dan setujui terlebih dahulu sebelum masuk tahap produksi.</p><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>Buka Storyboard</button></div>}
       <footer>GETARAN VIRTUAL <span>•</span> GV MUSIC STORY</footer>
