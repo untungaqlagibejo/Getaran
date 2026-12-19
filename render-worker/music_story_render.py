@@ -203,6 +203,47 @@ def build_ffmpeg_command(scene_paths, scene_durations, audio_path, output_path, 
     return command
 
 
+
+def sync_video_library_entry(project, drive_file_id, drive_url, duration):
+    """Register a completed Music Story render in the existing Video 16:9 library."""
+    project_id = project["id"]
+    user_id = project["user_id"]
+    settings = {
+        "workflow_type": "music_story",
+        "source_type": "gv_music_story",
+        "music_story_project_id": project_id,
+        "drive_file_id": drive_file_id,
+        "drive_url": drive_url,
+        "canvas_ratio": "16:9",
+    }
+    params = (
+        f"/rest/v1/gv_video_projects?user_id=eq.{user_id}"
+        f"&project_settings->>music_story_project_id=eq.{project_id}&select=id&limit=1"
+    )
+    existing = api("GET", params)
+    payload = {
+        "user_id": user_id,
+        "title": project.get("title") or "Music Story",
+        "quote_text": project.get("lyrics_text") or "",
+        "aspect_ratio": "16:9",
+        "status": "completed",
+        "category": "MUSIK AKUSTIK & SANTAI",
+        "output_bucket": "google-drive",
+        "output_path": drive_url,
+        "output_duration_seconds": duration,
+        "project_settings": settings,
+        "render_error": None,
+    }
+    if existing:
+        api("PATCH", f"/rest/v1/gv_video_projects?id=eq.{existing[0]['id']}",
+            json=payload, headers={**HEADERS, "Prefer": "return=minimal"})
+        print(f"[LIBRARY] Updated Video 16:9 entry id={existing[0]['id']}", flush=True)
+    else:
+        api("POST", "/rest/v1/gv_video_projects", json=payload,
+            headers={**HEADERS, "Prefer": "return=minimal"})
+        print(f"[LIBRARY] Registered Music Story project={project_id} in Video 16:9", flush=True)
+
+
 def render(project_id):
     rows = api("GET", f"/rest/v1/gv_music_story_projects?id=eq.{project_id}&select=*")
     if not rows:
@@ -284,6 +325,7 @@ def render(project_id):
             print(f"[OUTPUT] {rendered_duration:.2f}s, {size / (1024 * 1024):.1f} MiB", flush=True)
             update_project(project_id, render_progress=90)
             file_id, web_url = upload_drive(project_id, project.get("title"), output_file)
+            sync_video_library_entry(project, file_id, web_url, rendered_duration)
             update_project(project_id, render_status="completed", render_progress=100,
                            render_output_bucket="google-drive", render_output_path=web_url,
                            render_error=None, render_completed_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
