@@ -132,8 +132,8 @@ def build_ffmpeg_command(scene_paths, scene_durations, audio_path, output_path, 
         source_duration = duration + (CROSSFADE_SECONDS if index < len(scene_durations) - 1 else 0)
         filters.append(
             f"[{index}:v:0]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
-            f"crop={WIDTH}:{HEIGHT},setsar=1,fps={FPS},format=yuv420p,"
-            f"trim=duration={source_duration:.3f},settb=AVTB,setpts=PTS-STARTPTS[v{index}]"
+            f"crop={WIDTH}:{HEIGHT},setsar=1,format=yuv420p,"
+            f"trim=duration={source_duration:.3f},setpts=PTS-STARTPTS,fps={FPS}[v{index}]"
         )
 
     current = "v0"
