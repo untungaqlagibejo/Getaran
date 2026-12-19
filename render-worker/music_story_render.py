@@ -257,11 +257,13 @@ def render(project_id):
     expected_duration = float(project.get("duration_seconds") or 0)
     if not user_id or not audio_path or not scenes:
         raise RuntimeError("Audio, pengguna, atau storyboard proyek belum lengkap.")
-    scenes = sorted(scenes, key=lambda scene: float(scene.get("start_seconds", 0)))
-    if not scenes:
-        raise RuntimeError("Storyboard tidak memiliki adegan untuk dirender.")
+    scenes = sorted(scenes, key=lambda scene: float(scene.get("start_seconds", 0)))[:5]
+    if len(scenes) < 5:
+        raise RuntimeError("Mode tes Final Render membutuhkan minimal 5 klip Flow.")
+    total_duration = min(expected_duration, float(scenes[-1].get("end_seconds", expected_duration))) if expected_duration else float(scenes[-1].get("end_seconds", 0))
+    print(f"[TEST MODE] Rendering first {len(scenes)} clips only; audio trimmed to {total_duration:.2f}s.", flush=True)
     if any(not scene.get("clip_storage_path") for scene in scenes):
-        raise RuntimeError("Masih ada adegan yang belum memiliki klip Flow.")
+        raise RuntimeError("Lima video pertama belum semuanya memiliki klip Flow.")
     timeline = []
     cursor = 0.0
     for index, scene in enumerate(scenes):
@@ -273,7 +275,6 @@ def render(project_id):
             raise RuntimeError(f"Timeline tidak tersambung pada adegan {index + 1}: mulai {start:.2f}s, seharusnya {cursor:.2f}s.")
         timeline.append(end - start)
         cursor = end
-    total_duration = expected_duration or cursor
     if abs(cursor - total_duration) > 1.0:
         raise RuntimeError(f"Storyboard berakhir di {cursor:.2f}s, sedangkan durasi audio tercatat {total_duration:.2f}s.")
     if abs(cursor - total_duration) > 0.08:
