@@ -311,6 +311,11 @@ export default function MusicStoryStudio({ userId }) {
   const [clipBusy, setClipBusy] = useState({});
   const [clipUrls, setClipUrls] = useState({});
   const [clipProgress, setClipProgress] = useState("");
+  const [renderStatus, setRenderStatus] = useState("not_started");
+  const [renderProgress, setRenderProgress] = useState(0);
+  const [renderError, setRenderError] = useState("");
+  const [renderOutputUrl, setRenderOutputUrl] = useState("");
+  const [renderBusy, setRenderBusy] = useState(false);
 
   const lyricLines = useMemo(
     () => lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
@@ -340,7 +345,7 @@ export default function MusicStoryStudio({ userId }) {
     setLoadingProjects(true);
     const { data, error: queryError } = await supabase
       .from("gv_music_story_projects")
-      .select("id,title,audio_file_name,audio_storage_path,duration_seconds,status,updated_at")
+      .select("id,title,audio_file_name,audio_storage_path,duration_seconds,status,render_status,render_progress,updated_at")
       .eq("user_id", userId)
       .order("updated_at", { ascending: false })
       .limit(12);
@@ -645,6 +650,54 @@ export default function MusicStoryStudio({ userId }) {
     }
   }
 
+  async function startFinalRender() {
+    if (!projectId || !supabase) { setError("Simpan dan buka proyek terlebih dahulu."); return; }
+    if (!storyApproved || storyboard.length !== 8 || storyboard.some(scene => !scene.clip_storage_path)) {
+      setError("Storyboard harus disetujui dan seluruh 8 klip harus tersedia.");
+      return;
+    }
+    if (renderStatus === "queued" || renderStatus === "processing") return;
+    setRenderBusy(true); setError(""); setRenderError(""); setRenderOutputUrl("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("dispatch-music-story-render", {
+        body: { project_id: projectId }
+      });
+      if (invokeError) throw invokeError;
+      if (data?.error) throw new Error(data.error);
+      setRenderStatus("queued"); setRenderProgress(0);
+      setSaveMessage(data?.message || "Render berhasil masuk antrean GitHub Actions.");
+    } catch (dispatchError) {
+      setError("Gagal memulai render: " + (dispatchError?.message || "Kesalahan tidak diketahui."));
+    } finally {
+      setRenderBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (activeStep !== "render" || !projectId || !supabase) return;
+    let active = true;
+    let timer = null;
+    const refresh = async () => {
+      const { data, error: queryError } = await supabase.from("gv_music_story_projects")
+        .select("render_status,render_progress,render_error,render_output_bucket,render_output_path")
+        .eq("id", projectId).eq("user_id", userId).maybeSingle();
+      if (!active || queryError || !data) return;
+      const status = data.render_status || "not_started";
+      setRenderStatus(status);
+      setRenderProgress(Number(data.render_progress) || 0);
+      setRenderError(data.render_error || "");
+      if (status === "completed" && data.render_output_bucket && data.render_output_path) {
+        const { data: signed, error: signedError } = await supabase.storage
+          .from(data.render_output_bucket).createSignedUrl(data.render_output_path, 60 * 60);
+        if (active && !signedError) setRenderOutputUrl(signed?.signedUrl || "");
+        if (active && signedError) setRenderError("Video selesai, tetapi tautan pratinjau gagal dibuat: " + signedError.message);
+      }
+    };
+    refresh();
+    if (renderStatus === "queued" || renderStatus === "processing") timer = window.setInterval(refresh, 5000);
+    return () => { active = false; if (timer) window.clearInterval(timer); };
+  }, [activeStep, projectId, renderStatus, userId]);
+
   async function openSceneClip(scene) {
     if (clipUrls[scene.id]) return clipUrls[scene.id];
     if (!scene.clip_storage_path || !supabase) return "";
@@ -898,24 +951,46 @@ export default function MusicStoryStudio({ userId }) {
       )}
       {activeStep === "render" && storyApproved && (
         <div className="music-story-panel">
-          <div className="music-story-panel-title"><span>05 / FINAL RENDER</span><h2>Masukkan video hasil Flow</h2><p>Unggah satu klip untuk setiap adegan. Klip 7–8 detik akan menjadi sumber visual yang nantinya diulang otomatis untuk mengisi rentang adegan pada timeline lagu.</p></div>
-          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI LAGU</span><strong>{formatDuration(duration)}</strong><span>KLIP TERSIMPAN</span><strong>{storyboard.filter(scene => scene.clip_storage_path).length} / {storyboard.length}</strong></div>
-          <div className="music-story-notice"><strong>Petunjuk unggah</strong><p>Pilih video Flow yang sesuai dengan nomor adegan. Format MP4, MOV, WEBM, atau M4V; maksimal 100 MB per klip. File disimpan di Storage proyek dan keterangannya ikut tersimpan pada storyboard.</p></div>
+          <div className="music-story-panel-title"><span>05 / FINAL RENDER</span><h2>Timeline & Render Final</h2><p>Delapan klip Flow disusun sesuai waktu storyboard. Klip pendek diulang otomatis, transisi silang 0,35 detik dibuat di batas adegan, dan audio asli tetap berjalan utuh.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong><span>KLIP</span><strong>{storyboard.filter(scene => scene.clip_storage_path).length} / {storyboard.length}</strong><span>FORMAT</span><strong>1920 × 1080 · 16:9</strong></div>
+          <div className="music-story-notice"><strong>Susunan timeline</strong><p>Setiap klip mengisi rentang adegannya masing-masing. Jika durasi video Flow lebih pendek dari adegan, video akan di-loop dan dipotong tepat di batas adegan. Audio lagu asli menjadi satu jalur kontinu dari awal hingga akhir. Render dijalankan di GitHub Actions menggunakan FFmpeg, tanpa GPU dan tanpa layanan berbayar tambahan.</p></div>
+          <div className="music-story-panel" style={{marginBottom:16}}>
+            <div className="music-story-panel-title"><span>PREVIEW TIMELINE</span><strong>{storyboard.length} ADEGAN</strong></div>
+            {storyboard.map((scene,index) => (
+              <div className="music-story-source-summary" key={scene.id} style={{marginBottom:8}}>
+                <span>{String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span>
+                <strong>{scene.clip_file_name || "Klip belum tersedia"}</strong>
+                <span>{Math.max(0, Number(scene.end_seconds)-Number(scene.start_seconds)).toFixed(1)} detik</span>
+                <strong>{scene.clip_storage_path ? "Siap" : "Belum ada klip"}</strong>
+              </div>
+            ))}
+          </div>
           {storyboard.map((scene,index) => (
             <article className="music-story-panel" key={scene.id} style={{marginBottom:16}}>
               <div className="music-story-panel-title"><span>ADEGAN {String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span><strong>{scene.clip_storage_path ? "Video tersimpan" : "Video belum diunggah"}</strong></div>
               <div className="music-story-source-summary"><span>BAGIAN LAGU</span><strong>{scene.music_section || "—"}</strong><span>NAMA FILE</span><strong>{scene.clip_file_name || "Belum ada file"}</strong></div>
               <label className="music-story-file-button">{clipBusy[scene.id] ? "Mengunggah…" : scene.clip_storage_path ? "Ganti Video Adegan" : "Pilih Video Adegan"}
-                <input type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.webm,.m4v" disabled={Boolean(clipBusy[scene.id])} onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file) uploadSceneClip(scene.id,file); }} />
+                <input type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.webm,.m4v" disabled={Boolean(clipBusy[scene.id]) || renderStatus === "queued" || renderStatus === "processing"} onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file) uploadSceneClip(scene.id,file); }} />
               </label>
               {scene.clip_storage_path && <button type="button" className="music-story-secondary" onClick={async()=>{const url=await openSceneClip(scene);if(url)window.open(url,"_blank","noopener,noreferrer");}}>Pratinjau Video</button>}
             </article>
           ))}
           {clipProgress && <div className="music-story-analysis-note">{clipProgress}</div>}
-          <div className="music-story-action-row"><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("clips")}>← Kembali ke Prompt Adegan</button><button type="button" className="music-story-primary" disabled={storyboard.length===0 || storyboard.some(scene=>!scene.clip_storage_path)} onClick={()=>setSaveMessage("Semua klip sudah tersedia. Tahap berikutnya adalah menyusun timeline dan mesin render final.")}>Periksa Kelengkapan Klip</button></div>
+          <div className="music-story-notice">
+            <strong>Status render: {({not_started:"Belum dimulai",queued:"Dalam antrean",processing:"Sedang diproses",completed:"Selesai",failed:"Gagal"})[renderStatus] || renderStatus}</strong>
+            {(renderStatus === "queued" || renderStatus === "processing") && <p>Proses render berjalan di server GitHub Actions. Halaman ini memeriksa progres secara otomatis.</p>}
+            {(renderStatus === "queued" || renderStatus === "processing" || renderStatus === "completed") && <p>Progres: {renderProgress}%</p>}
+            {(renderStatus === "queued" || renderStatus === "processing" || renderStatus === "completed") && <div style={{height:8,background:"var(--border, #ddd)",borderRadius:8,overflow:"hidden"}}><div style={{height:"100%",width:renderProgress+"%",background:"var(--accent, #16a34a)",transition:"width .3s"}} /></div>}
+            {renderError && <p>{renderError}</p>}
+          </div>
+          {renderOutputUrl && <div className="music-story-success"><strong>Video final siap.</strong><p>MP4 16:9 sudah tersimpan. Klik tombol untuk membuka hasil render.</p><button type="button" className="music-story-primary" onClick={()=>window.open(renderOutputUrl,"_blank","noopener,noreferrer")}>Buka Video Final</button></div>}
+          <div className="music-story-action-row">
+            <button type="button" className="music-story-secondary" onClick={()=>setActiveStep("clips")}>← Kembali ke Prompt Adegan</button>
+            <button type="button" className="music-story-primary" disabled={!projectId || storyboard.length!==8 || storyboard.some(scene=>!scene.clip_storage_path) || renderBusy || renderStatus==="queued" || renderStatus==="processing"} onClick={startFinalRender}>{renderBusy ? "Menyiapkan render…" : renderStatus==="completed" ? "Render Ulang" : "Mulai Render Final"}</button>
+          </div>
           {saveMessage && <div className="music-story-success">{saveMessage}</div>}
           {error && <div className="music-story-error">{error}</div>}
-          <p className="music-story-analysis-note">Catatan: tahap ini menyimpan dan memeriksa klip. Mesin penggabung video/audio otomatis belum dijalankan, sehingga belum ada file final yang dibuat.</p>
+          <p className="music-story-analysis-note">Hasil akhir disimpan pada folder proyek di Storage bucket gv-rendered-videos. Video final dapat dibuka dari halaman ini selama tautan pratinjau masih berlaku.</p>
         </div>
       )}
       {(activeStep === "clips" || activeStep === "render") && !storyApproved && <div className="music-story-panel"><h2>Storyboard belum disetujui</h2><p>Periksa storyboard dan setujui terlebih dahulu sebelum masuk tahap produksi.</p><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>Buka Storyboard</button></div>}
