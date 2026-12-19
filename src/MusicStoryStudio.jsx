@@ -163,6 +163,9 @@ export default function MusicStoryStudio({ userId }) {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [analysisData, setAnalysisData] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [concept, setConcept] = useState({ premise: "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" });
+  const [storyboard, setStoryboard] = useState([]);
+  const [storySaving, setStorySaving] = useState(false);
 
   const lyricLines = useMemo(
     () => lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
@@ -258,6 +261,8 @@ export default function MusicStoryStudio({ userId }) {
         lyrics_text: lyrics,
         duration_seconds: duration || null,
         analysis_data: analysisData || {},
+        story_concept: JSON.stringify(concept),
+        storyboard_data: storyboard,
         status: analysisData?.tempo_bpm_estimate ? "analyzed" : (audioStoragePath || audioFile ? "uploaded" : "draft")
       };
       if (currentId) {
@@ -331,6 +336,8 @@ export default function MusicStoryStudio({ userId }) {
     setLyrics(data.lyrics_text || "");
     setDuration(Number(data.duration_seconds) || 0);
     setAnalysisData(data.analysis_data && Object.keys(data.analysis_data).length ? data.analysis_data : null);
+    try { setConcept(data.story_concept ? JSON.parse(data.story_concept) : { premise: "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" }); } catch { setConcept({ premise: data.story_concept || "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" }); }
+    setStoryboard(Array.isArray(data.storyboard_data) ? data.storyboard_data : []);
     setAudioStoragePath(data.audio_storage_path || "");
     setAudioFile(null);
     setActiveStep("audio");
@@ -344,6 +351,8 @@ export default function MusicStoryStudio({ userId }) {
     setAudioStoragePath("");
     setDuration(0);
     setAnalysisData(null);
+    setConcept({ premise: "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" });
+    setStoryboard([]);
     setLyrics("");
     setError("");
     setSaveMessage("");
@@ -383,6 +392,26 @@ export default function MusicStoryStudio({ userId }) {
       setAnalyzing(false);
     }
   }
+
+
+  async function saveStoryData() {
+    if (!projectId) { setError("Simpan proyek Audio & Lirik terlebih dahulu."); setActiveStep("audio"); return; }
+    setStorySaving(true); setError(""); setSaveMessage("");
+    const { error: updateError } = await supabase.from("gv_music_story_projects")
+      .update({ story_concept: JSON.stringify(concept), storyboard_data: storyboard, updated_at: new Date().toISOString() })
+      .eq("id", projectId).eq("user_id", userId);
+    if (updateError) setError("Gagal menyimpan: " + updateError.message);
+    else setSaveMessage("Konsep dan storyboard berhasil disimpan.");
+    setStorySaving(false); await loadProjects();
+  }
+  function updateConcept(key, value) { setConcept(p => ({ ...p, [key]: value })); }
+  function addScene() {
+    const prev = storyboard[storyboard.length - 1];
+    const start = prev ? Number(prev.end_seconds) || 0 : 0;
+    setStoryboard(items => [...items, { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), start_seconds: start, end_seconds: Math.min(Number(duration) || start + 15, start + 15), music_section: "Verse", lyric_excerpt: "", visual_description: "", character_action: "", camera: "", continuity_notes: "" }]);
+  }
+  function updateScene(id, key, value) { setStoryboard(items => items.map(s => s.id === id ? { ...s, [key]: value } : s)); }
+  function removeScene(id) { setStoryboard(items => items.filter(s => s.id !== id)); }
 
   const maxEnergyLevel = Math.max(0.001, ...(analysisData?.energy_profile || []).map(item => item.rms));
 
@@ -496,25 +525,48 @@ export default function MusicStoryStudio({ userId }) {
         </div>
       )}
 
-      {activeStep !== "audio" && (
-        <div className="music-story-panel music-story-placeholder">
-          <div className="music-story-placeholder-icon">{activeStep === "concept" ? "✧" : activeStep === "storyboard" ? "▤" : activeStep === "clips" ? "▰" : "▶"}</div>
-          <div className="eyebrow">TAHAP {STEPS.find(step => step.id === activeStep)?.number}</div>
-          <h2>{STEPS.find(step => step.id === activeStep)?.label}</h2>
-          <p>{activeStep === "concept"
-            ? "Tahap ini akan menyusun cerita film pendek yang mengikuti struktur lagu, bukan kumpulan klip acak."
-            : activeStep === "storyboard"
-              ? "Adegan akan ditampilkan berurutan dengan timestamp, potongan lirik, emosi, visual, dan instruksi kontinuitas."
-              : activeStep === "clips"
-                ? "Produksi klip dilakukan setelah storyboard disetujui. Belum ada klip yang dibuat atau kredit generator yang digunakan."
-                : "Final render akan menggabungkan seluruh adegan dengan audio lagu asli tanpa menggeser sinkronisasi."}</p>
-          <div className="music-story-source-summary">
-            <span>PROYEK SAAT INI</span><strong>{title || "Belum diberi judul"}</strong>
-            <span>SUMBER AUDIO</span><strong>{audioFile?.name || savedProjects.find(item => item.id === projectId)?.audio_file_name || "Belum ada audio"}</strong>
-            <span>LIRIK</span><strong>{lyricLines.length} baris tersedia</strong>
+
+      {activeStep === "concept" && (
+        <div className="music-story-panel">
+          <div className="music-story-panel-title"><span>02 / STORY ENGINE</span><h2>Rancang cerita utama</h2><p>Buat satu alur film pendek yang berkembang mengikuti perjalanan lagu.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong></div>
+          <label className="music-story-field">Premis / inti cerita<textarea rows="3" value={concept.premise} onChange={e => updateConcept("premise",e.target.value)} placeholder="Apa inti cerita lagu ini?" /></label>
+          <div className="music-story-grid">
+            <label className="music-story-field">Tokoh utama<input value={concept.main_character} onChange={e => updateConcept("main_character",e.target.value)} /></label>
+            <label className="music-story-field">Lokasi / latar<input value={concept.setting} onChange={e => updateConcept("setting",e.target.value)} /></label>
           </div>
-          <button type="button" className="music-story-secondary" onClick={() => setActiveStep("audio")}>← Kembali ke Audio & Lirik</button>
+          <label className="music-story-field">Nuansa cerita<select value={concept.tone} onChange={e => updateConcept("tone",e.target.value)}>{["Drama emosional","Romantis hangat","Melankolis","Inspiratif","Komedi ringan","Sinema realistis"].map(x=><option key={x}>{x}</option>)}</select></label>
+          <div className="music-story-grid">
+            {["opening","development","climax","ending"].map((k,i)=><label className="music-story-field" key={k}>{["Pembuka","Perkembangan konflik","Klimaks","Penutup"][i]}<textarea rows="3" value={concept[k]} onChange={e=>updateConcept(k,e.target.value)} placeholder={["Bagaimana cerita dimulai?","Apa yang berkembang?","Momen emosional terkuat?","Bagaimana cerita berakhir?"][i]} /></label>)}
+          </div>
+          <div className="music-story-action-row"><button className="music-story-primary" type="button" disabled={storySaving||!projectId} onClick={saveStoryData}>{storySaving?"Menyimpan…":"Simpan Konsep"}</button><button className="music-story-secondary" type="button" onClick={()=>setActiveStep("storyboard")}>Lanjut ke Storyboard →</button></div>
+          {!projectId&&<p className="music-story-analysis-note">Simpan proyek Audio & Lirik terlebih dahulu.</p>}
+          {saveMessage&&<div className="music-story-success">{saveMessage}</div>}{error&&<div className="music-story-error">{error}</div>}
         </div>
+      )}
+      {activeStep === "storyboard" && (
+        <div className="music-story-panel">
+          <div className="music-story-panel-title"><span>03 / SCENE TIMELINE</span><h2>Storyboard per adegan</h2><p>Atur waktu dan detail visual. Timestamp serta kecocokan lirik perlu ditinjau manual.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title}</strong><span>DURASI LAGU</span><strong>{formatDuration(duration)}</strong><span>ADEGAN</span><strong>{storyboard.length}</strong></div>
+          {storyboard.map((s,i)=><article className="music-story-panel" key={s.id} style={{marginBottom:16}}>
+            <div className="music-story-panel-title"><span>ADEGAN {String(i+1).padStart(2,"0")}</span><button type="button" className="music-story-secondary" onClick={()=>removeScene(s.id)}>Hapus adegan</button></div>
+            <div className="music-story-grid">
+              <label className="music-story-field">Mulai (detik)<input type="number" min="0" step="0.1" value={s.start_seconds} onChange={e=>updateScene(s.id,"start_seconds",e.target.value)} /></label>
+              <label className="music-story-field">Selesai (detik)<input type="number" min="0" step="0.1" value={s.end_seconds} onChange={e=>updateScene(s.id,"end_seconds",e.target.value)} /></label>
+              <label className="music-story-field">Bagian lagu<select value={s.music_section} onChange={e=>updateScene(s.id,"music_section",e.target.value)}>{["Intro","Verse","Pre-Chorus","Chorus","Interlude","Bridge","Outro"].map(x=><option key={x}>{x}</option>)}</select></label>
+              <label className="music-story-field">Potongan lirik<input value={s.lyric_excerpt} onChange={e=>updateScene(s.id,"lyric_excerpt",e.target.value)} /></label>
+            </div>
+            <label className="music-story-field">Deskripsi visual<textarea rows="2" value={s.visual_description} onChange={e=>updateScene(s.id,"visual_description",e.target.value)} /></label>
+            <div className="music-story-grid"><label className="music-story-field">Aksi tokoh<textarea rows="2" value={s.character_action} onChange={e=>updateScene(s.id,"character_action",e.target.value)} /></label><label className="music-story-field">Kamera & gerakan<textarea rows="2" value={s.camera} onChange={e=>updateScene(s.id,"camera",e.target.value)} /></label></div>
+            <label className="music-story-field">Catatan kontinuitas<textarea rows="2" value={s.continuity_notes} onChange={e=>updateScene(s.id,"continuity_notes",e.target.value)} /></label>
+          </article>)}
+          <div className="music-story-action-row"><button type="button" className="music-story-secondary" onClick={addScene}>＋ Tambah Adegan</button><button type="button" className="music-story-primary" disabled={storySaving||!projectId} onClick={saveStoryData}>{storySaving?"Menyimpan…":"Simpan Storyboard"}</button></div>
+          {!projectId&&<p className="music-story-analysis-note">Simpan proyek Audio & Lirik terlebih dahulu.</p>}
+          {saveMessage&&<div className="music-story-success">{saveMessage}</div>}{error&&<div className="music-story-error">{error}</div>}
+        </div>
+      )}
+      {(activeStep === "clips" || activeStep === "render") && (
+        <div className="music-story-panel music-story-placeholder"><div className="music-story-placeholder-icon">{activeStep==="clips"?"▰":"▶"}</div><div className="eyebrow">TAHAP {STEPS.find(s=>s.id===activeStep)?.number}</div><h2>{STEPS.find(s=>s.id===activeStep)?.label}</h2><p>{activeStep==="clips"?"Produksi klip menunggu storyboard ditinjau dan disetujui. Belum ada kredit generator yang digunakan.":"Final render akan menggabungkan adegan dengan audio asli tanpa menggeser sinkronisasi."}</p><div className="music-story-source-summary"><span>PROYEK</span><strong>{title||"Belum diberi judul"}</strong><span>JUMLAH ADEGAN</span><strong>{storyboard.length}</strong></div><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>← Kembali ke Storyboard</button></div>
       )}
       <footer>GETARAN VIRTUAL <span>•</span> GV MUSIC STORY</footer>
     </section>
