@@ -85,7 +85,7 @@ export async function onRequestPost({ request, env }) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         assetId: asset.id,
-        targets: [{ model: "transcription", formats: ["json"] }],
+        targets: [{ model: "transcription", formats: ["json"], language: "id" }],
         metadata: JSON.stringify({ product: "GETARAN_VIRTUAL_GV_MUSIC_STORY", owner: user.id })
       })
     });
@@ -120,19 +120,23 @@ export async function onRequestGet({ request, env }) {
       return json({ status: "processing" });
     }
 
-    let transcript = null;
-    const transcriptUrl = target.transcriptUrl || (target.output || []).find(item => /json/i.test(item.format || "") || /\.json($|\?)/i.test(item.link || ""))?.link;
-    if (transcriptUrl) {
-      const response = await fetch(transcriptUrl);
-      if (!response.ok) throw new Error("Hasil transkripsi belum dapat diunduh dari AudioShake.");
-      transcript = await response.json();
-    } else if (target.output?.length) {
-      const response = await fetch(target.output[0].link);
-      if (response.ok) transcript = await response.json().catch(() => null);
+    const outputFile = (target.output || []).find(item => String(item.format || "").toLowerCase() === "json") || (target.output || [])[0];
+    if (!outputFile?.link) {
+      return json({ status: "failed", error: "AudioShake menyatakan transkripsi selesai, tetapi belum memberikan tautan output. Respons: " + JSON.stringify({ status: target.status, formats: target.formats, output: target.output }).slice(0, 900) });
     }
+    const response = await fetch(outputFile.link);
+    if (!response.ok) {
+      const detail = (await response.text().catch(() => "")).slice(0, 500);
+      return json({ status: "failed", error: "Unduhan output AudioShake ditolak (HTTP " + response.status + "). " + detail });
+    }
+    const rawOutput = await response.text();
+    let transcript = null;
+    try { transcript = JSON.parse(rawOutput); } catch { transcript = rawOutput; }
     const lyrics = extractTranscriptText(transcript);
-    if (!lyrics) return json({ status: "failed", error: "AudioShake selesai, tetapi format teks lirik belum dikenali. Silakan periksa hasil di AudioShake Studio." });
-    return json({ status: "completed", lyrics, transcript, language: target.language || null, cost: task.cost ?? null });
+    if (!lyrics) {
+      return json({ status: "failed", error: "File output berhasil diunduh, tetapi format lirik belum dikenali. Format: " + String(outputFile.format || "tidak diketahui") + ". Awal output: " + rawOutput.slice(0, 500) });
+    }
+    return json({ status: "completed", lyrics, transcript, language: target.language || "id", cost: target.cost ?? task.cost ?? null });
   } catch (error) {
     return json({ error: error?.message || "Gagal mengambil hasil transkripsi." }, 500);
   }
