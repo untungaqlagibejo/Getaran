@@ -166,12 +166,29 @@ export default function MusicStoryStudio({ userId }) {
   const [concept, setConcept] = useState({ premise: "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" });
   const [storyboard, setStoryboard] = useState([]);
   const [storySaving, setStorySaving] = useState(false);
+  const [storyApproved, setStoryApproved] = useState(false);
 
   const lyricLines = useMemo(
     () => lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
     [lyrics]
   );
   const hasAudio = Boolean(audioFile || audioStoragePath);
+  const storyboardChecks = useMemo(() => {
+    const issues = [];
+    if (!concept.premise.trim()) issues.push("Premis cerita belum diisi.");
+    if (!concept.main_character.trim()) issues.push("Tokoh utama belum diisi.");
+    if (!concept.setting.trim()) issues.push("Lokasi cerita belum diisi.");
+    if (!storyboard.length) issues.push("Belum ada adegan storyboard.");
+    const sorted = [...storyboard].sort((a,b) => Number(a.start_seconds)-Number(b.start_seconds));
+    sorted.forEach((scene,index) => {
+      const start=Number(scene.start_seconds), end=Number(scene.end_seconds);
+      if (!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start) issues.push("Adegan "+(index+1)+": rentang waktu tidak valid.");
+      if (duration>0 && end>duration+0.05) issues.push("Adegan "+(index+1)+": melewati durasi lagu.");
+      if (!String(scene.visual_description||"").trim()) issues.push("Adegan "+(index+1)+": deskripsi visual belum diisi.");
+      if (index>0 && start<Number(sorted[index-1].end_seconds)-0.05) issues.push("Adegan "+(index+1)+": waktunya bertumpuk dengan adegan sebelumnya.");
+    });
+    return issues;
+  }, [concept, storyboard, duration]);
   const ready = Boolean(hasAudio && lyrics.trim());
 
   async function loadProjects() {
@@ -263,7 +280,7 @@ export default function MusicStoryStudio({ userId }) {
         analysis_data: analysisData || {},
         story_concept: JSON.stringify(concept),
         storyboard_data: storyboard,
-        status: analysisData?.tempo_bpm_estimate ? "analyzed" : (audioStoragePath || audioFile ? "uploaded" : "draft")
+        status: storyApproved ? "approved" : (analysisData?.tempo_bpm_estimate ? "analyzed" : (audioStoragePath || audioFile ? "uploaded" : "draft"))
       };
       if (currentId) {
         const { error: updateError } = await supabase.from("gv_music_story_projects")
@@ -332,6 +349,7 @@ export default function MusicStoryStudio({ userId }) {
       return;
     }
     setProjectId(data.id);
+    setStoryApproved(data.status === "approved");
     setTitle(data.title || "");
     setLyrics(data.lyrics_text || "");
     setDuration(Number(data.duration_seconds) || 0);
@@ -346,6 +364,7 @@ export default function MusicStoryStudio({ userId }) {
 
   function newProject() {
     setProjectId("");
+    setStoryApproved(false);
     setTitle("");
     setAudioFile(null);
     setAudioStoragePath("");
@@ -404,14 +423,27 @@ export default function MusicStoryStudio({ userId }) {
     else setSaveMessage("Konsep dan storyboard berhasil disimpan.");
     setStorySaving(false); await loadProjects();
   }
-  function updateConcept(key, value) { setConcept(p => ({ ...p, [key]: value })); }
+  async function approveStoryboard() {
+    if (!projectId) { setError("Simpan proyek Audio & Lirik terlebih dahulu."); return; }
+    if (storyboardChecks.length) { setError("Storyboard belum lolos pemeriksaan: " + storyboardChecks[0]); return; }
+    setStorySaving(true); setError(""); setSaveMessage("");
+    const { error: approvalError } = await supabase.from("gv_music_story_projects")
+      .update({ story_concept: JSON.stringify(concept), storyboard_data: storyboard, status: "approved", updated_at: new Date().toISOString() })
+      .eq("id", projectId).eq("user_id", userId);
+    if (approvalError) setError("Gagal menyetujui storyboard: " + approvalError.message);
+    else { setStoryApproved(true); setSaveMessage("Storyboard disetujui. Tahap Produksi Klip sekarang dapat dibuka."); }
+    setStorySaving(false); await loadProjects();
+  }
+
+  function updateConcept(key, value) { setStoryApproved(false); setConcept(p => ({ ...p, [key]: value })); }
   function addScene() {
+    setStoryApproved(false);
     const prev = storyboard[storyboard.length - 1];
     const start = prev ? Number(prev.end_seconds) || 0 : 0;
     setStoryboard(items => [...items, { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), start_seconds: start, end_seconds: Math.min(Number(duration) || start + 15, start + 15), music_section: "Verse", lyric_excerpt: "", visual_description: "", character_action: "", camera: "", continuity_notes: "" }]);
   }
-  function updateScene(id, key, value) { setStoryboard(items => items.map(s => s.id === id ? { ...s, [key]: value } : s)); }
-  function removeScene(id) { setStoryboard(items => items.filter(s => s.id !== id)); }
+  function updateScene(id, key, value) { setStoryApproved(false); setStoryboard(items => items.map(s => s.id === id ? { ...s, [key]: value } : s)); }
+  function removeScene(id) { setStoryApproved(false); setStoryboard(items => items.filter(s => s.id !== id)); }
 
   const maxEnergyLevel = Math.max(0.001, ...(analysisData?.energy_profile || []).map(item => item.rms));
 
