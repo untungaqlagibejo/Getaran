@@ -820,7 +820,7 @@ export default function MusicStoryStudio({ userId }) {
       <div className="music-story-heading">
         <div>
           <div className="eyebrow">PRODUKSI VIDEO MUSIK BERBASIS CERITA</div>
-          <h1>GV <em>Music Story</em></h1>
+          <h1><em>Penyanyi Cewek</em></h1>
           <p>Bangun video musik 16:9 sebagai satu cerita utuh mengikuti perjalanan lagu dari awal sampai akhir.</p>
         </div>
         <div className="music-story-heading-actions">
@@ -829,7 +829,7 @@ export default function MusicStoryStudio({ userId }) {
         </div>
       </div>
 
-      <nav className="music-story-steps" aria-label="Tahapan GV Music Story">
+      <nav className="music-story-steps" aria-label="Tahapan Penyanyi Cewek">
         {STEPS.map((step, index) => (
           <button key={step.id} type="button"
             className={activeStep === step.id ? "music-story-step active" : "music-story-step"}
@@ -1031,7 +1031,7 @@ export default function MusicStoryStudio({ userId }) {
         </div>
       )}
       {(activeStep === "clips" || activeStep === "render") && !storyApproved && <div className="music-story-panel"><h2>Storyboard belum disetujui</h2><p>Periksa storyboard dan setujui terlebih dahulu sebelum masuk tahap produksi.</p><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>Buka Storyboard</button></div>}
-      <footer>GETARAN VIRTUAL <span>•</span> GV MUSIC STORY</footer>
+      <footer>GETARAN VIRTUAL <span>•</span> PENYANYI CEWEK</footer>
     </section>
   );
 }
