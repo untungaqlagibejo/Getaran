@@ -45,7 +45,7 @@ async def render(video: UploadFile = File(...), audio: UploadFile = File(...), f
             cmd += ["-stream_loop","-1","-i",str(source),"-i",str(song),"-map","0:v:0","-map","1:a:0","-shortest"]
         else:
             cmd += ["-i",str(source),"-i",str(song),"-map","0:v:0","-map","1:a:0","-shortest"]
-        cmd += ["-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",str(output)]
+        cmd += ["-c:v","copy","-c:a","aac","-b:a","192k","-movflags","+faststart",str(output)]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
         if result.returncode != 0:
             raise HTTPException(500, "FFmpeg gagal memproses video: " + (result.stderr[-1200:] or "Kesalahan encoder"))
