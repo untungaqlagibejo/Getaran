@@ -46,6 +46,41 @@ function formatDuration(seconds) {
 }
 
 
+function buildAutomaticStoryboard(lyrics, duration, concept) {
+  const scenePlans = [
+    { section: "Intro", visual: "Establish the present-day world. " + (concept.opening || "The main character is alone with an object that triggers a memory."), action: "The main character quietly discovers or studies a meaningful keepsake, revealing restrained longing.", camera: "Begin with a wide establishing shot, then make a slow controlled push-in and finish on a meaningful detail.", continuity: "Present-day timeline. Establish the lead character's definitive face, hairstyle, wardrobe, and key keepsake for all later scenes." },
+    { section: "Verse", visual: "Transition into a warm flashback showing the first meaningful encounter between the two lead characters in " + (concept.setting || "the established story location") + ".", action: "The two characters notice each other, exchange a natural smile, and begin a conversation.", camera: "Use a location establishing shot, alternating medium shots, and gentle close-ups of their expressions.", continuity: "Flashback look with warmer light. Keep both lead characters' faces and physical identities identical in every later flashback." },
+    { section: "Pre-Chorus", visual: "Show the couple building a happy relationship through one specific, believable shared moment in " + (concept.setting || "the established setting") + ".", action: "They walk together, laugh naturally, and share a small affectionate gesture.", camera: "Use smooth tracking shots and intimate medium close-ups; avoid montage or unrelated cutaways.", continuity: "Keep the same flashback wardrobe, character identities, and warm visual treatment." },
+    { section: "Chorus", visual: "Show the emotional peak of their happiest period, expressing the meaning of the lyrics through a clear shared action.", action: "The couple pause together, look at one another, and enjoy a quiet moment of closeness.", camera: "Use a graceful wide shot followed by emotionally expressive close-ups, with movement guided by the music.", continuity: "The couple and location must match the established flashback scenes exactly." },
+    { section: "Verse", visual: "Let the relationship begin to change. Show emotional distance through a grounded everyday situation, not exaggerated conflict.", action: "The couple become distracted and distant; one tries to speak while the other looks away.", camera: "Frame them with increasing negative space, using restrained static compositions and slow lateral movement.", continuity: "Preserve the same characters and believable wardrobe. Shift lighting gradually toward cooler, more muted tones." },
+    { section: "Chorus", visual: "Build toward the separation. Show the two characters facing the reality that their relationship is ending.", action: "They meet for a difficult final conversation, exchange a sad look, and slowly part ways.", camera: "Use balanced two-shots, close-ups of restrained emotion, then a wider shot as distance grows between them.", continuity: "This is the emotional climax. Keep faces and wardrobe consistent; avoid melodramatic gestures." },
+    { section: "Bridge", visual: "Return to the present. The main character revisits a meaningful place and begins accepting the past.", action: "The main character looks around, takes a breath, and lets the memory go with a subtle expression of acceptance.", camera: "Use a quiet wide shot, a slow push-in, and a gentle close-up; allow the scene to breathe.", continuity: "Return to the present-day wardrobe, lighting, and visual palette established in Scene 1." },
+    { section: "Outro", visual: "Resolve the story with the main character moving forward into a calm new moment.", action: "The main character gives a small peaceful smile and walks forward, leaving the keepsake behind or putting it away.", camera: "End with a slow pull-back into a composed wide shot; hold the final image naturally.", continuity: "Present-day identity and wardrobe remain unchanged. The ending should feel hopeful but understated." }
+  ];
+  const lyricContent = String(lyrics || "").split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => line && !/^\[.*\]$/.test(line));
+  const total = Math.max(1, Number(duration) || 240);
+  const chunkSize = Math.ceil(lyricContent.length / scenePlans.length);
+  return scenePlans.map((plan, index) => {
+    const start = Number((total * index / scenePlans.length).toFixed(2));
+    const end = Number((total * (index + 1) / scenePlans.length).toFixed(2));
+    const excerpt = lyricContent.slice(index * chunkSize, (index + 1) * chunkSize).join(" / ");
+    return {
+      id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + "-" + index),
+      start_seconds: start,
+      end_seconds: end,
+      music_section: plan.section,
+      lyric_excerpt: excerpt || "Ikuti perkembangan emosi musik pada bagian ini.",
+      visual_description: plan.visual + " Story premise: " + (concept.premise || "Follow the established song story.") + " Overall tone: " + (concept.tone || "Drama emosional") + ".",
+      character_action: plan.action,
+      camera: plan.camera,
+      continuity_notes: plan.continuity
+    };
+  });
+}
+
+
 async function analyzeAudioInput(source, remoteUrl = "") {
   let bytes;
   if (source) bytes = await source.arrayBuffer();
@@ -491,6 +526,29 @@ export default function MusicStoryStudio({ userId }) {
   }
 
   function updateConcept(key, value) { setStoryApproved(false); setConcept(p => ({ ...p, [key]: value })); }
+
+  async function generateStoryboardAutomatically() {
+    if (!projectId) { setError("Simpan proyek Audio & Lirik terlebih dahulu."); setActiveStep("audio"); return; }
+    if (!concept.premise.trim() || !concept.main_character.trim() || !concept.setting.trim()) {
+      setError("Lengkapi premis, tokoh utama, dan lokasi di Konsep Cerita terlebih dahulu.");
+      setActiveStep("concept");
+      return;
+    }
+    if (!lyrics.trim() || !duration) { setError("Lirik dan durasi audio harus tersedia."); return; }
+    const generated = buildAutomaticStoryboard(lyrics, duration, concept);
+    setStoryApproved(false);
+    setStoryboard(generated);
+    setStorySaving(true);
+    setError("");
+    setSaveMessage("");
+    const { error: updateError } = await supabase.from("gv_music_story_projects")
+      .update({ story_concept: JSON.stringify(concept), storyboard_data: generated, status: "storyboard_ready", updated_at: new Date().toISOString() })
+      .eq("id", projectId).eq("user_id", userId);
+    if (updateError) setError("Storyboard dibuat, tetapi gagal disimpan: " + updateError.message);
+    else { setSaveMessage("Storyboard otomatis berhasil dibuat dan disimpan. Periksa setiap adegan sebelum disetujui."); await loadProjects(); }
+    setStorySaving(false);
+  }
+
   function addScene() {
     setStoryApproved(false);
     const prev = storyboard[storyboard.length - 1];
@@ -634,7 +692,7 @@ export default function MusicStoryStudio({ userId }) {
       )}
       {activeStep === "storyboard" && (
         <div className="music-story-panel">
-          <div className="music-story-panel-title"><span>03 / SCENE TIMELINE</span><h2>Storyboard per adegan</h2><p>Atur waktu dan detail visual. Timestamp serta kecocokan lirik perlu ditinjau manual.</p></div>
+          <div className="music-story-panel-title"><span>03 / SCENE TIMELINE</span><h2>Storyboard per adegan</h2><p>Klik Generate Storyboard Otomatis untuk mengisi seluruh adegan dari durasi, lirik, dan konsep cerita. Hasilnya bisa diedit dan perlu diperiksa sebelum disetujui.</p></div>
           <div className="music-story-source-summary"><span>PROYEK</span><strong>{title}</strong><span>DURASI LAGU</span><strong>{formatDuration(duration)}</strong><span>ADEGAN</span><strong>{storyboard.length}</strong></div>
           {storyboard.map((s,i)=><article className="music-story-panel" key={s.id} style={{marginBottom:16}}>
             <div className="music-story-panel-title"><span>ADEGAN {String(i+1).padStart(2,"0")}</span><button type="button" className="music-story-secondary" onClick={()=>removeScene(s.id)}>Hapus adegan</button></div>
@@ -648,7 +706,7 @@ export default function MusicStoryStudio({ userId }) {
             <div className="music-story-grid"><label className="music-story-field">Aksi tokoh<textarea rows="2" value={s.character_action} onChange={e=>updateScene(s.id,"character_action",e.target.value)} /></label><label className="music-story-field">Kamera & gerakan<textarea rows="2" value={s.camera} onChange={e=>updateScene(s.id,"camera",e.target.value)} /></label></div>
             <label className="music-story-field">Catatan kontinuitas<textarea rows="2" value={s.continuity_notes} onChange={e=>updateScene(s.id,"continuity_notes",e.target.value)} /></label>
           </article>)}
-          <div className="music-story-action-row"><button type="button" className="music-story-secondary" onClick={addScene}>＋ Tambah Adegan</button><button type="button" className="music-story-secondary" disabled={storySaving||!projectId} onClick={saveStoryData}>{storySaving?"Menyimpan…":"Simpan Storyboard"}</button><button type="button" className="music-story-primary" disabled={storySaving||!projectId||storyboardChecks.length>0} onClick={approveStoryboard}>{storySaving?"Memproses…":"Setujui Storyboard"}</button></div>
+          <div className="music-story-action-row"><button type="button" className="music-story-primary" disabled={storySaving||!projectId||!lyrics.trim()||!duration} onClick={generateStoryboardAutomatically}>{storySaving?"Membuat & menyimpan…":"✦ Generate Storyboard Otomatis"}</button><button type="button" className="music-story-secondary" onClick={addScene}>＋ Tambah Adegan Manual</button><button type="button" className="music-story-secondary" disabled={storySaving||!projectId} onClick={saveStoryData}>{storySaving?"Menyimpan…":"Simpan Storyboard"}</button><button type="button" className="music-story-primary" disabled={storySaving||!projectId||storyboardChecks.length>0} onClick={approveStoryboard}>{storySaving?"Memproses…":"Setujui Storyboard"}</button></div>
           <div className={storyboardChecks.length ? "music-story-notice" : "music-story-success"}><strong>{storyApproved ? "Storyboard telah disetujui" : storyboardChecks.length ? "Perlu diperbaiki sebelum persetujuan" : "Storyboard siap disetujui"}</strong>{storyboardChecks.length ? <ul>{storyboardChecks.map((issue,i)=><li key={i}>{issue}</li>)}</ul> : <p>Waktu adegan valid, tidak bertumpuk, dan setiap adegan memiliki deskripsi visual.</p>}</div>
           {!projectId&&<p className="music-story-analysis-note">Simpan proyek Audio & Lirik terlebih dahulu.</p>}
           {saveMessage&&<div className="music-story-success">{saveMessage}</div>}{error&&<div className="music-story-error">{error}</div>}
