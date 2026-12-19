@@ -248,6 +248,7 @@ export default function MusicStoryStudio({ userId }) {
       return;
     }
     setAudioFile(file);
+    setStoryApproved(false);
     setAnalysisData(null);
     if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, ""));
     setDuration(0);
@@ -447,13 +448,14 @@ export default function MusicStoryStudio({ userId }) {
 
   const maxEnergyLevel = Math.max(0.001, ...(analysisData?.energy_profile || []).map(item => item.rms));
 
-  function goNext() {
+  async function goNext() {
     if (!ready) {
       setError("Unggah audio dan masukkan lirik terlebih dahulu.");
       return;
     }
     setError("");
-    setActiveStep("concept");
+    const id = await saveProject();
+    if (id) setActiveStep("concept");
   }
 
   return (
@@ -522,7 +524,7 @@ export default function MusicStoryStudio({ userId }) {
               </div>
             )}
             <label className="music-story-field">Lirik lengkap
-              <textarea rows="12" value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder={"Tempel lirik lengkap di sini.\n\nPisahkan setiap baris lirik dengan baris baru."} />
+              <textarea rows="12" value={lyrics} onChange={event => { setStoryApproved(false); setLyrics(event.target.value); }} placeholder={"Tempel lirik lengkap di sini.\n\nPisahkan setiap baris lirik dengan baris baru."} />
             </label>
             <div className="music-story-form-footer">
               <span>{lyricLines.length} baris lirik · {formatDuration(duration)}</span>
