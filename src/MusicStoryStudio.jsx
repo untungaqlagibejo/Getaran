@@ -25,7 +25,7 @@ export default function MusicStoryStudio() {
   }, [audioFile]);
 
   const lyricLines = useMemo(
-    () => lyrics.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean),
+    () => lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
     [lyrics]
   );
   const ready = Boolean(audioFile && lyrics.trim());
@@ -35,7 +35,7 @@ export default function MusicStoryStudio() {
     event.target.value = "";
     setError("");
     if (!file) return;
-    if (!/\\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name) && !file.type.startsWith("audio/")) {
+    if (!/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name) && !file.type.startsWith("audio/")) {
       setError("Pilih file audio MP3, WAV, M4A, AAC, OGG, atau FLAC.");
       return;
     }
@@ -44,7 +44,7 @@ export default function MusicStoryStudio() {
       return;
     }
     setAudioFile(file);
-    if (!title.trim()) setTitle(file.name.replace(/\\.[^.]+$/, ""));
+    if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, ""));
   }
 
   function goNext() {
@@ -98,7 +98,7 @@ export default function MusicStoryStudio() {
               </div>
             )}
             <label className="music-story-field">Lirik lengkap
-              <textarea rows="12" value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder={"Tempel lirik lengkap di sini.\\n\\nPisahkan setiap baris lirik dengan baris baru."} />
+              <textarea rows="12" value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder={"Tempel lirik lengkap di sini.\n\nPisahkan setiap baris lirik dengan baris baru."} />
             </label>
             <div className="music-story-form-footer">
               <span>{lyricLines.length} baris lirik terisi</span>
