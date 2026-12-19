@@ -682,15 +682,16 @@ export default function MusicStoryStudio({ userId }) {
 
   async function startFinalRender() {
     if (!projectId || !supabase) { setError("Simpan dan buka proyek terlebih dahulu."); return; }
-    if (!storyApproved || !storyboard.length || storyboard.some(scene => !scene.clip_storage_path)) {
-      setError("Storyboard harus disetujui dan seluruh klip adegan harus tersedia.");
+    const testScenes = storyboard.slice(0, 5);
+    if (!storyApproved || testScenes.length !== 5 || testScenes.some(scene => !scene.clip_storage_path)) {
+      setError("Mode tes membutuhkan persetujuan storyboard dan 5 video pertama yang sudah diunggah.");
       return;
     }
     if (renderStatus === "queued" || renderStatus === "processing") return;
     setRenderBusy(true); setError(""); setRenderError(""); setRenderOutputUrl("");
     try {
       const { data, error: invokeError } = await supabase.functions.invoke("dispatch-music-story-render", {
-        body: { project_id: projectId }
+        body: { project_id: projectId, render_mode: "test_first_5" }
       });
       if (invokeError) throw invokeError;
       if (data?.error) throw new Error(data.error);
@@ -986,13 +987,13 @@ export default function MusicStoryStudio({ userId }) {
       )}
       {activeStep === "render" && storyApproved && (
         <div className="music-story-panel">
-          <div className="music-story-panel-title"><span>05 / FINAL RENDER</span><h2>Timeline & Render Final</h2><p>Setiap hasil Flow berdurasi 10 detik disusun sesuai timeline musik. Klip terakhir dipotong sesuai sisa durasi lagu; transisi silang 0,35 detik dibuat di batas klip dan audio asli tetap berjalan utuh.</p></div>
+          <div className="music-story-panel-title"><span>05 / FINAL RENDER</span><h2>Timeline & Render Final</h2><p>MODE TES: Final Render hanya memakai 5 video pertama. Kelima klip disusun sesuai timeline, dengan audio asli dipotong mengikuti durasi 5 klip; klip keenam dan seterusnya diabaikan.</p></div>
           <div className="music-story-notice"><strong>Penyimpanan hasil akhir</strong><p>{driveConnection.connected ? "Google Drive terhubung: " + driveConnection.google_email + ". Hasil akan disimpan di GV / Music Story / Video Hasil Render." : "Google Drive belum terhubung. Buka Pengaturan → Integrasi untuk menghubungkan akun Drive."}</p></div>
-          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong><span>KLIP TERUNGGAH</span><strong>{storyboard.filter(scene => scene.clip_storage_path).length} / {storyboard.length}</strong><span>FORMAT</span><strong>1920 × 1080 · 16:9</strong></div>
-          <div className="music-story-notice"><strong>Susunan timeline</strong><p>Setiap klip 10 detik mengisi rentang waktunya sendiri. Klip terakhir dipotong sesuai durasi lagu. Audio asli menjadi satu jalur kontinu dari awal hingga akhir. Render dijalankan di GitHub Actions menggunakan FFmpeg, tanpa GPU dan tanpa layanan berbayar tambahan.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong><span>VIDEO TES TERUNGGAH</span><strong>{storyboard.slice(0,5).filter(scene => scene.clip_storage_path).length} / 5</strong><span>FORMAT</span><strong>1920 × 1080 · 16:9</strong></div>
+          <div className="music-story-notice"><strong>Susunan timeline</strong><p>Mode tes memakai 5 klip pertama saja. Audio asli dipotong sampai akhir klip kelima; klip setelahnya tidak ikut render. Render dijalankan di GitHub Actions menggunakan FFmpeg, tanpa GPU dan tanpa layanan berbayar tambahan.</p></div>
           <div className="music-story-panel" style={{marginBottom:16}}>
-            <div className="music-story-panel-title"><span>PREVIEW TIMELINE</span><strong>{storyboard.length} KLIP</strong></div>
-            {storyboard.map((scene,index) => (
+            <div className="music-story-panel-title"><span>PREVIEW TIMELINE — 5 VIDEO PERTAMA</span><strong>{Math.min(storyboard.length,5)} KLIP TES</strong></div>
+            {storyboard.slice(0,5).map((scene,index) => (
               <div className="music-story-source-summary" key={scene.id} style={{marginBottom:8}}>
                 <span>{String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span>
                 <strong>{scene.clip_file_name || "Klip belum tersedia"}</strong>
@@ -1022,11 +1023,11 @@ export default function MusicStoryStudio({ userId }) {
           {renderOutputUrl && <div className="music-story-success"><strong>Video final siap.</strong><p>MP4 16:9 sudah tersimpan. Klik tombol untuk membuka hasil render.</p><button type="button" className="music-story-primary" onClick={()=>window.open(renderOutputUrl,"_blank","noopener,noreferrer")}>Buka Video Final</button></div>}
           <div className="music-story-action-row">
             <button type="button" className="music-story-secondary" onClick={()=>setActiveStep("clips")}>← Kembali ke Prompt Adegan</button>
-            <button type="button" className="music-story-primary" disabled={!driveConnection.connected || !projectId || !storyboard.length || storyboard.some(scene=>!scene.clip_storage_path) || renderBusy || renderStatus==="queued" || renderStatus==="processing"} onClick={startFinalRender}>{renderBusy ? "Menyiapkan render…" : renderStatus==="completed" ? "Render Ulang" : "Mulai Render Final"}</button>
+            <button type="button" className="music-story-primary" disabled={!driveConnection.connected || !projectId || storyboard.length<5 || storyboard.slice(0,5).some(scene=>!scene.clip_storage_path) || renderBusy || renderStatus==="queued" || renderStatus==="processing"} onClick={startFinalRender}>{renderBusy ? "Menyiapkan render…" : renderStatus==="completed" ? "Render Ulang" : "Mulai Render Final"}</button>
           </div>
           {saveMessage && <div className="music-story-success">{saveMessage}</div>}
           {error && <div className="music-story-error">{error}</div>}
-          <p className="music-story-analysis-note">Hasil akhir diunggah langsung ke folder Google Drive GV / Music Story / Video Hasil Render.</p>
+          <p className="music-story-analysis-note">Hasil tes 5 klip diunggah ke folder Google Drive GV / Music Story / Video Hasil Render.</p>
         </div>
       )}
       {(activeStep === "clips" || activeStep === "render") && !storyApproved && <div className="music-story-panel"><h2>Storyboard belum disetujui</h2><p>Periksa storyboard dan setujui terlebih dahulu sebelum masuk tahap produksi.</p><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>Buka Storyboard</button></div>}
