@@ -2356,6 +2356,10 @@ function App() {
   const [projectToEdit, setProjectToEdit] = useState(null);
   const [projectToPublish, setProjectToPublish] = useState("");
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("drive")) setActivePage("GV Music Story");
+  }, []);
+  useEffect(() => {
     if (!supabase) { setDatabaseStatus("missing-config"); setAuthReady(true); return; }
     let active = true;
     supabase.auth.getSession().then(({ data, error }) => {
