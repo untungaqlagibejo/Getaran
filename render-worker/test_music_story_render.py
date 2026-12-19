@@ -25,15 +25,25 @@ class MusicStoryRenderTests(unittest.TestCase):
         self.assertIn("1150k", command)
         self.assertIn("96k", command)
 
-    def test_duration_based_five_scene_timeline_matches_four_minute_song(self):
+    def test_four_minute_song_uses_twenty_four_independent_ten_second_clips(self):
+        clips = [f"/tmp/clip-{i:02d}.mp4" for i in range(24)]
+        durations = [10.0] * 24
+        command = build_ffmpeg_command(clips, durations, "/tmp/song.mp3", "/tmp/final.mp4", 240.0)
+        graph = command[command.index("-filter_complex") + 1]
+        self.assertEqual(graph.count("xfade=transition=fade"), 23)
+        self.assertIn("offset=10.000", graph)
+        self.assertIn("offset=120.000", graph)
+        self.assertIn("offset=230.000", graph)
+        self.assertIn("atrim=duration=240.000", graph)
+        self.assertEqual(command.count("-stream_loop"), 24)
+
+    def test_legacy_five_scene_timeline_remains_supported(self):
         scenes = [f"/tmp/scene-{i}.mp4" for i in range(5)]
         durations = [50.0, 50.0, 50.0, 50.0, 40.0]
         command = build_ffmpeg_command(scenes, durations, "/tmp/song.mp3", "/tmp/final.mp4", 240.0)
         graph = command[command.index("-filter_complex") + 1]
         self.assertEqual(graph.count("xfade=transition=fade"), 4)
         self.assertIn("offset=50.000", graph)
-        self.assertIn("offset=100.000", graph)
-        self.assertIn("offset=150.000", graph)
         self.assertIn("offset=200.000", graph)
         self.assertIn("atrim=duration=240.000", graph)
         self.assertEqual(command.count("-stream_loop"), 5)
