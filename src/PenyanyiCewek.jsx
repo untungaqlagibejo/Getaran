@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 
-const WORKER_URL = (import.meta.env.VITE_PENYANYI_CEWEK_WORKER_URL || "").replace(/\/$/, "");
+const WORKER_URL = (import.meta.env.VITE_PENYANYI_CEWEK_WORKER_URL || "https://penyanyi-cewek-cpu-worker-production.up.railway.app").replace(/\/$/, "");
 const ACCEPT_VIDEO = ".mp4,.mov,.m4v";
 const ACCEPT_AUDIO = ".mp3,.wav,.m4a,.aac,.ogg";
 function formatSize(bytes) { return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : (bytes / 1024).toFixed(0) + " KB"; }
