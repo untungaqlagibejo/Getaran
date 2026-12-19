@@ -83,4 +83,32 @@ jobs:
           name: getaran-ffmpeg-diagnostics-${{ github.run_id }}
           path: /tmp/getaran-ffmpeg-*.log
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 7\n
+  music_story_render:
+    if: inputs.music_story_project_id != ''
+    name: Render one GV Music Story project
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install renderer dependency
+        run: pip install requests==2.32.5
+      - name: Validate dedicated renderer
+        working-directory: render-worker
+        run: python -m py_compile music_story_render.py
+      - name: Render GV Music Story project
+        working-directory: render-worker
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          MUSIC_STORY_PROJECT_ID: ${{ inputs.music_story_project_id }}
+        run: python music_story_render.py --project-id "$MUSIC_STORY_PROJECT_ID"
