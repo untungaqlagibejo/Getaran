@@ -671,7 +671,7 @@ export default function MusicStoryStudio({ userId }) {
               </button>
               <a className="music-story-analysis-note" href="https://github.com/untungaqlagibejo/Getaran/actions/workflows/transcribe-gv-music-story.yml" target="_blank" rel="noreferrer">Buka GitHub Actions</a>
             </div>
-            <p className="music-story-analysis-note">Pemrosesan memakai model open-source Bahasa Indonesia di runner CPU GitHub. Setelah workflow selesai, unduh artifact lyrics.txt lalu tempel hasilnya di kolom lirik. Model ini dilatih untuk percakapan, bukan khusus nyanyian; hasil lagu wajib diperiksa. Tidak memakai AudioShake, Whisper, GPU, atau API berbayar.</p>
+            <p className="music-story-analysis-note">Pemrosesan memakai model open-source Bahasa Indonesia di runner CPU GitHub. Setelah workflow selesai, unduh artifact lyrics.txt lalu tempel hasilnya di kolom lirik. Model ini dilatih untuk percakapan, bukan khusus nyanyian; hasil lagu wajib diperiksa. Tidak memakai AudioShake, Whisper, GPU, atau API berbayar. Catatan: workflow manual baru bisa dijalankan setelah file masuk branch default; saat ini masih berada di branch uji coba.</p>
             <div className="music-story-form-footer">
               <span>{lyricLines.length} baris lirik · {formatDuration(duration)}</span>
               <div className="music-story-action-row">
