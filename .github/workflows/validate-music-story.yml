@@ -6,6 +6,7 @@ on:
     paths:
       - "music-story-worker/**"
       - "render-worker/music_story_render.py"
+      - "render-worker/test_music_story_render.py"
       - "functions/**"
       - "src/**"
       - "package.json"
@@ -35,8 +36,13 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install renderer dependency
+        run: pip install requests==2.32.5
       - name: Compile audio analyzer and dedicated music story renderer
-        run: python -m py_compile music-story-worker/analyze_audio.py music-story-worker/test_analyze_audio.py render-worker/music_story_render.py
+        run: python -m py_compile music-story-worker/analyze_audio.py music-story-worker/test_analyze_audio.py render-worker/music_story_render.py render-worker/test_music_story_render.py
+      - name: Test GV Music Story timeline
+        working-directory: render-worker
+        run: python -m unittest -v test_music_story_render.py
       - name: Run unit tests
         working-directory: music-story-worker
         run: python -m unittest -v
