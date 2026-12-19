@@ -50,7 +50,7 @@ function formatDuration(seconds) {
 function buildAutomaticStoryboard(lyrics, duration, concept) {
   const lyricContent = String(lyrics || "").split(/\r?\n/).map(line => line.trim()).filter(line => line && !/^\[.*\]$/.test(line));
   const total = Math.max(1, Number(duration) || 1);
-  const sceneCount = Math.ceil(total / 50);
+  const sceneCount = Math.ceil(total / 10);
   const plans = [
     { section:"Intro", visual:"Establish the world and introduce the lead character. "+(concept.opening||""), action:"Introduce the central situation through one clear action.", camera:"Begin wide, then slowly approach the character.", continuity:"Establish the definitive face, hairstyle, wardrobe, props, and visual identity." },
     { section:"Verse", visual:"Develop the central journey and relationship in the established world.", action:"The lead character takes a meaningful step connected to the lyrics.", camera:"Use motivated tracking and expressive medium shots.", continuity:"Preserve exact character identity, costume, props, and location geography." },
@@ -62,7 +62,7 @@ function buildAutomaticStoryboard(lyrics, duration, concept) {
     { section:"Outro", visual:"Resolve the story in a visual way. "+(concept.ending||""), action:"Complete the character's journey with a clear final action.", camera:"End with a composed wide shot and a gentle pull-back.", continuity:"The ending must feel earned and conclusive." }
   ];
   return Array.from({length:sceneCount},(_,index)=>{
-    const start=Number((index*50).toFixed(2)), end=Number(Math.min(total,(index+1)*50).toFixed(2));
+    const start=Number((index*10).toFixed(2)), end=Number(Math.min(total,(index+1)*10).toFixed(2));
     const plan=plans[Math.min(plans.length-1,Math.floor(index/Math.max(1,sceneCount-1)*(plans.length-1)))];
     const from=Math.floor(index/sceneCount*lyricContent.length), to=Math.floor((index+1)/sceneCount*lyricContent.length);
     return {id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+index),start_seconds:start,end_seconds:end,music_section:plan.section,lyric_excerpt:lyricContent.slice(from,to).join(" / ")||"Ikuti perkembangan emosi musik pada bagian ini.",visual_description:plan.visual+" Premise: "+(concept.premise||"Follow the established story.")+" Tone: "+(concept.tone||"Emotional drama")+".",character_action:plan.action,camera:plan.camera,continuity_notes:plan.continuity,flow_parts:[],prompt_text:""};
@@ -82,9 +82,7 @@ function buildFlowParts(scene,sceneIndex,concept,title) {
   const count=Math.max(1,Math.ceil((end-start)/10));
   return Array.from({length:count},(_,partIndex)=>{
     const partStart=start+partIndex*10, partEnd=Math.min(end,partStart+10), seconds=Number((partEnd-partStart).toFixed(2));
-    const referenceRule=partIndex===0
-      ? "REFERENCE INPUT: Use the approved MASTER CHARACTER, MASTER LOCATION, and MASTER VISUAL STYLE reference images. Establish the opening moment of this scene."
-      : "REFERENCE INPUT: Use the immediately previous Flow-generated video segment as the video continuation reference. Continue from its final visual moment; preserve exact face, clothing, props, location, screen direction, lighting, and camera movement. Do not restart or jump to a new scene.";
+    const referenceRule="REFERENCE INPUT: For EVERY clip, use the same approved MASTER CHARACTER, MASTER LOCATION, and MASTER VISUAL STYLE reference images. These master images remain the visual references for the entire music video. Do NOT use a previous generated video as an input or continuation reference. Each clip is generated independently from the master images and this clip's prompt.";
     const progression=["Begin the scene naturally and establish the action.","Continue the same uninterrupted event; advance the character action slightly.","Develop the same event with a natural emotional or physical progression.","Move toward the scene's key visual beat without changing location or identity.","Complete this scene's action and create a stable ending frame that can lead into the next scene."][Math.min(partIndex,4)];
     const prompt=[
       "FLOW CONTINUOUS MUSIC VIDEO — SCENE "+String(sceneIndex+1).padStart(2,"0")+" / PART "+String(partIndex+1).padStart(2,"0"),
@@ -95,7 +93,7 @@ function buildFlowParts(scene,sceneIndex,concept,title) {
       "PART PROGRESSION: "+progression,
       "LYRIC AND MUSIC CUE: "+(scene.lyric_excerpt||"Follow the emotional movement of the original song")+". Music section: "+(scene.music_section||"Song section")+".",
       "CAMERA: "+(scene.camera||"Smooth motivated cinematic camera movement")+". CONTINUITY: "+(scene.continuity_notes||"No identity, wardrobe, prop, or location changes")+".",
-      "16:9 cinematic live action, realistic motion, stable anatomy, no captions, no subtitles, no logos, no watermark, no split screen. This continues one 50-second scene, not a new unrelated shot."
+      "16:9 cinematic live action, realistic motion, stable anatomy, no captions, no subtitles, no logos, no watermark, no split screen. This is one independent 10-second clip in the same music-video story. Follow the master reference images and this clip's prompt; do not use any previous video as reference."
     ].join("\n\n");
     return {part_number:partIndex+1,start_seconds:Number(partStart.toFixed(2)),end_seconds:Number(partEnd.toFixed(2)),duration_seconds:seconds,prompt_text:prompt};
   });
@@ -626,7 +624,7 @@ export default function MusicStoryStudio({ userId }) {
       const flowParts = buildFlowParts(scene,index,concept,title);
       return {...scene,master_reference_prompts:master,flow_parts:flowParts,prompt_text:flowParts.map(part=>part.prompt_text).join("\n\n===== NEXT FLOW PART =====\n\n")};
     }));
-    setSaveMessage("Gambar master dan prompt Flow berkelanjutan berhasil dibuat untuk seluruh adegan.");
+    setSaveMessage("Gambar master dan prompt Flow berhasil dibuat untuk seluruh klip 10 detik.");
   }
   async function saveScenePrompts() {
     if (!projectId || !supabase) { setError("Proyek belum tersimpan."); return; }
@@ -962,9 +960,9 @@ export default function MusicStoryStudio({ userId }) {
       )}
       {activeStep === "clips" && storyApproved && (
         <div className="music-story-panel">
-          <div className="music-story-panel-title"><span>04 / PROMPT STUDIO</span><h2>Gambar Master & Prompt Flow Berkelanjutan</h2><p>Durasi setiap adegan maksimal 50 detik dan dibagi menjadi prompt 10 detik. Bagian pertama memakai gambar master; bagian berikutnya memakai hasil video sebelumnya sebagai referensi kelanjutan.</p></div>
+          <div className="music-story-panel-title"><span>04 / PROMPT STUDIO</span><h2>Gambar Master & Prompt Flow per Klip</h2><p>Durasi musik dibagi otomatis menjadi klip 10 detik. Setiap klip dibuat secara mandiri dan semuanya menggunakan gambar master yang sama sebagai acuan visual.</p></div>
           <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>ADEGAN</span><strong>{storyboard.length}</strong><span>FORMAT</span><strong>16:9</strong></div>
-          <div className="music-story-notice"><strong>Urutan produksi Flow</strong><p>1) Buat tiga gambar master di Flow: karakter, lokasi, dan gaya visual. 2) Prompt bagian 1 memakai gambar master. 3) Prompt bagian 2–5 memakai video bagian sebelumnya sebagai referensi video. 4) Simpan satu hasil video maksimal 50 detik untuk setiap adegan besar. Adegan terakhir otomatis menyesuaikan sisa durasi lagu.</p></div>
+          <div className="music-story-notice"><strong>Urutan produksi Flow</strong><p>1) Buat tiga gambar master: karakter, lokasi, dan gaya visual. 2) Gunakan ketiga gambar master yang sama pada SETIAP klip. 3) Buat setiap klip secara mandiri selama 10 detik; jangan gunakan video klip sebelumnya sebagai referensi. 4) Unggah hasil setiap klip sesuai urutan timeline. Jumlah klip mengikuti durasi musik dan klip terakhir menyesuaikan sisa durasi.</p></div>
           {storyboard[0]?.master_reference_prompts && <article className="music-story-panel" style={{marginBottom:16}}>
             <div className="music-story-panel-title"><span>MASTER REFERENCES</span><strong>3 gambar acuan</strong></div>
             {Object.entries(storyboard[0].master_reference_prompts).map(([key,value])=><label className="music-story-field" key={key}>Prompt gambar master — {key==="character"?"Karakter":key==="location"?"Lokasi":"Gaya visual"}<textarea rows="5" value={value} onChange={e=>setStoryboard(items=>items.map((item,index)=>index===0?{...item,master_reference_prompts:{...item.master_reference_prompts,[key]:e.target.value}}:item))}/><button type="button" className="music-story-secondary" onClick={()=>copyOnePrompt(value)}>Salin prompt gambar</button></label>)}
@@ -988,10 +986,10 @@ export default function MusicStoryStudio({ userId }) {
       )}
       {activeStep === "render" && storyApproved && (
         <div className="music-story-panel">
-          <div className="music-story-panel-title"><span>05 / FINAL RENDER</span><h2>Timeline & Render Final</h2><p>Setiap hasil Flow berdurasi maksimal 50 detik disusun sesuai timeline storyboard. Adegan terakhir menyesuaikan sisa durasi lagu; transisi silang 0,35 detik dibuat di batas adegan dan audio asli tetap berjalan utuh.</p></div>
+          <div className="music-story-panel-title"><span>05 / FINAL RENDER</span><h2>Timeline & Render Final</h2><p>Setiap hasil Flow berdurasi 10 detik disusun sesuai timeline musik. Klip terakhir dipotong sesuai sisa durasi lagu; transisi silang 0,35 detik dibuat di batas klip dan audio asli tetap berjalan utuh.</p></div>
           <div className="music-story-notice"><strong>Penyimpanan hasil akhir</strong><p>{driveConnection.connected ? "Google Drive terhubung: " + driveConnection.google_email + ". Hasil akan disimpan di GV / Music Story / Video Hasil Render." : "Google Drive belum terhubung. Buka Pengaturan → Integrasi untuk menghubungkan akun Drive."}</p></div>
-          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong><span>KLIP</span><strong>{storyboard.filter(scene => scene.clip_storage_path).length} / {storyboard.length}</strong><span>FORMAT</span><strong>1920 × 1080 · 16:9</strong></div>
-          <div className="music-story-notice"><strong>Susunan timeline</strong><p>Setiap klip mengisi rentang adegannya masing-masing. Jika durasi video Flow lebih pendek dari adegan, video akan di-loop dan dipotong tepat di batas adegan. Audio lagu asli menjadi satu jalur kontinu dari awal hingga akhir. Render dijalankan di GitHub Actions menggunakan FFmpeg, tanpa GPU dan tanpa layanan berbayar tambahan.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong><span>KLIP TERUNGGAH</span><strong>{storyboard.filter(scene => scene.clip_storage_path).length} / {storyboard.length}</strong><span>FORMAT</span><strong>1920 × 1080 · 16:9</strong></div>
+          <div className="music-story-notice"><strong>Susunan timeline</strong><p>Setiap klip 10 detik mengisi rentang waktunya sendiri. Klip terakhir dipotong sesuai durasi lagu. Audio asli menjadi satu jalur kontinu dari awal hingga akhir. Render dijalankan di GitHub Actions menggunakan FFmpeg, tanpa GPU dan tanpa layanan berbayar tambahan.</p></div>
           <div className="music-story-panel" style={{marginBottom:16}}>
             <div className="music-story-panel-title"><span>PREVIEW TIMELINE</span><strong>{storyboard.length} ADEGAN</strong></div>
             {storyboard.map((scene,index) => (
