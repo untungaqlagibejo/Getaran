@@ -85,7 +85,7 @@ function buildFlowParts(scene,sceneIndex,concept,title) {
     const referenceRule="REFERENCE INPUT: For EVERY clip, use the same approved MASTER CHARACTER, MASTER LOCATION, and MASTER VISUAL STYLE reference images. These master images remain the visual references for the entire music video. Do NOT use a previous generated video as an input or continuation reference. Each clip is generated independently from the master images and this clip's prompt.";
     const progression=["Begin the scene naturally and establish the action.","Continue the same uninterrupted event; advance the character action slightly.","Develop the same event with a natural emotional or physical progression.","Move toward the scene's key visual beat without changing location or identity.","Complete this scene's action and create a stable ending frame that can lead into the next scene."][Math.min(partIndex,4)];
     const prompt=[
-      "FLOW MUSIC VIDEO — CLIP "+String(sceneIndex+1).padStart(2,"0")+",
+      "FLOW MUSIC VIDEO — CLIP "+String(sceneIndex+1).padStart(2,"0"),
       "Project: "+(title||"Music Story")+". Segment time: "+formatDuration(partStart)+" to "+formatDuration(partEnd)+". Generate exactly "+seconds+" seconds.",
       referenceRule,
       "GLOBAL LOCK: "+(concept.main_character||"same lead character")+". Location: "+(concept.setting||"same established location")+". Story premise: "+(concept.premise||"continue the approved story")+". Tone: "+(concept.tone||"emotional drama")+".",
