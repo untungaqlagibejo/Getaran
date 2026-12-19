@@ -48,41 +48,58 @@ function formatDuration(seconds) {
 
 
 function buildAutomaticStoryboard(lyrics, duration, concept) {
-  const lead = concept.main_character || "the same lead character throughout";
-  const setting = concept.setting || "the established story location";
-  const scenePlans = [
-    { section: "Intro", visual: "Establish the world and introduce the lead character in " + setting + ". Show the situation described by the opening: " + (concept.opening || "a meaningful moment that starts the story") + ".", action: "The lead character performs one simple, meaningful action that introduces the central theme.", camera: "Begin with a wide establishing shot, then make a slow controlled push-in toward the character.", continuity: "Establish the definitive face, hairstyle, body proportions, wardrobe, and key visual props for all later scenes." },
-    { section: "Verse", visual: "Show the beginning of the central journey or relationship in " + setting + ".", action: "The lead character takes the first meaningful step connected to the lyric and story premise.", camera: "Use a clear location establishing shot, medium shots, and expressive close-ups.", continuity: "Preserve the exact lead character identity and establish any secondary character who will recur later." },
-    { section: "Pre-Chorus", visual: "Develop the situation and show what the lead character wants, values, or hopes to achieve.", action: "Show a specific interaction or decision that deepens the story without using unrelated montage.", camera: "Use smooth motivated tracking and intimate framing; let the action unfold naturally.", continuity: "Keep character identities, wardrobe logic, props, and location geography consistent." },
-    { section: "Chorus", visual: "Express the main emotional message of the song through one clear, memorable story event.", action: "The lead character experiences the emotional high point of this part of the song.", camera: "Use a composed wide shot followed by emotionally expressive close-ups, with movement guided by the music.", continuity: "The event must follow naturally from the previous scene and preserve established visual details." },
-    { section: "Verse", visual: "Introduce the central obstacle or emotional consequence described by the lyrics. " + (concept.development || ""), action: "The lead character faces a believable setback, conflict, or difficult realization.", camera: "Use restrained compositions and gradual camera movement to communicate the change in emotion.", continuity: "Preserve the same character and setting; change lighting only when motivated by the story." },
-    { section: "Chorus", visual: "Build toward the story climax: " + (concept.climax || "the lead character faces the most important choice") + ".", action: "The lead character confronts the central conflict and makes or faces the defining choice.", camera: "Use purposeful close-ups and a wider frame that reveals the consequence of the climax.", continuity: "This is the narrative peak. Keep faces, wardrobe, props, and geography consistent." },
-    { section: "Bridge", visual: "Show the lead character processing what happened and beginning to change.", action: "A quiet but meaningful realization or action shows the character's inner shift.", camera: "Use a calm wide shot, a slow push-in, and a gentle close-up; allow the moment to breathe.", continuity: "Return to established visual motifs and maintain the same lead character identity." },
-    { section: "Outro", visual: "Resolve the story in a visual way that reflects: " + (concept.ending || "the character's final emotional resolution") + ".", action: "The lead character completes the journey with a final action that gives the story a clear ending.", camera: "End with a slow pull-back into a composed wide shot; hold the final image naturally.", continuity: "Preserve the established character and visual world; the ending must feel earned and conclusive." }
+  const lyricContent = String(lyrics || "").split(/\r?\n/).map(line => line.trim()).filter(line => line && !/^\[.*\]$/.test(line));
+  const total = Math.max(1, Number(duration) || 1);
+  const sceneCount = Math.ceil(total / 50);
+  const plans = [
+    { section:"Intro", visual:"Establish the world and introduce the lead character. "+(concept.opening||""), action:"Introduce the central situation through one clear action.", camera:"Begin wide, then slowly approach the character.", continuity:"Establish the definitive face, hairstyle, wardrobe, props, and visual identity." },
+    { section:"Verse", visual:"Develop the central journey and relationship in the established world.", action:"The lead character takes a meaningful step connected to the lyrics.", camera:"Use motivated tracking and expressive medium shots.", continuity:"Preserve exact character identity, costume, props, and location geography." },
+    { section:"Pre-Chorus", visual:"Increase emotional tension and show what the character hopes for or fears.", action:"Show a specific interaction, discovery, or decision.", camera:"Move gradually closer as emotional tension builds.", continuity:"Keep all established visual details consistent." },
+    { section:"Chorus", visual:"Express the main emotional message through a memorable story event.", action:"The lead character experiences the emotional high point.", camera:"Use expressive close-ups and purposeful movement guided by the music.", continuity:"Continue directly from the previous event; do not reset the story." },
+    { section:"Verse", visual:"Show the consequence or obstacle described by the lyrics. "+(concept.development||""), action:"The character faces a believable setback or realization.", camera:"Use restrained framing and gradual movement.", continuity:"Preserve character, wardrobe, props, and established location." },
+    { section:"Chorus", visual:"Build toward the central climax. "+(concept.climax||""), action:"The character confronts the central conflict or defining choice.", camera:"Use purposeful close-ups and reveal the consequence in a wider frame.", continuity:"This is the narrative peak; maintain all visual identities." },
+    { section:"Bridge", visual:"Show the character processing events and beginning to change.", action:"A quiet but meaningful realization moves the story forward.", camera:"Use a calm shot and slow push-in; let the moment breathe.", continuity:"Return to established visual motifs and preserve the same character." },
+    { section:"Outro", visual:"Resolve the story in a visual way. "+(concept.ending||""), action:"Complete the character's journey with a clear final action.", camera:"End with a composed wide shot and a gentle pull-back.", continuity:"The ending must feel earned and conclusive." }
   ];
-  const lyricContent = String(lyrics || "").split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(line => line && !/^\[.*\]$/.test(line));
-  const total = Math.max(1, Number(duration) || 240);
-  const chunkSize = Math.ceil(lyricContent.length / scenePlans.length);
-  return scenePlans.map((plan, index) => {
-    const start = Number((total * index / scenePlans.length).toFixed(2));
-    const end = Number((total * (index + 1) / scenePlans.length).toFixed(2));
-    const excerpt = lyricContent.slice(index * chunkSize, (index + 1) * chunkSize).join(" / ");
-    return {
-      id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + "-" + index),
-      start_seconds: start,
-      end_seconds: end,
-      music_section: plan.section,
-      lyric_excerpt: excerpt || "Ikuti perkembangan emosi musik pada bagian ini.",
-      visual_description: plan.visual + " Story premise: " + (concept.premise || "Follow the established song story.") + " Overall tone: " + (concept.tone || "Drama emosional") + ".",
-      character_action: plan.action,
-      camera: plan.camera,
-      continuity_notes: plan.continuity
-    };
+  return Array.from({length:sceneCount},(_,index)=>{
+    const start=Number((index*50).toFixed(2)), end=Number(Math.min(total,(index+1)*50).toFixed(2));
+    const plan=plans[Math.min(plans.length-1,Math.floor(index/Math.max(1,sceneCount-1)*(plans.length-1)))];
+    const from=Math.floor(index/sceneCount*lyricContent.length), to=Math.floor((index+1)/sceneCount*lyricContent.length);
+    return {id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+index),start_seconds:start,end_seconds:end,music_section:plan.section,lyric_excerpt:lyricContent.slice(from,to).join(" / ")||"Ikuti perkembangan emosi musik pada bagian ini.",visual_description:plan.visual+" Premise: "+(concept.premise||"Follow the established story.")+" Tone: "+(concept.tone||"Emotional drama")+".",character_action:plan.action,camera:plan.camera,continuity_notes:plan.continuity,flow_parts:[],prompt_text:""};
   });
 }
 
+function buildMasterReferencePrompts(concept,title) {
+  return {
+    character:"MASTER CHARACTER REFERENCE — "+(title||"Music Story")+"\nCreate one photorealistic cinematic character reference image of: "+(concept.main_character||"the established lead character")+". Show a clear full-body view and a separate close portrait in one clean reference sheet. Lock exact facial identity, age, hairstyle, body proportions, wardrobe, shoes, and accessories. Neutral readable lighting, realistic anatomy, no text, no logos, 16:9.",
+    location:"MASTER LOCATION REFERENCE — "+(title||"Music Story")+"\nCreate the definitive cinematic environment reference for: "+(concept.setting||"the established story location")+". Show layout, architecture, key props, entrances, windows, furniture, landscape, and spatial relationships clearly. No characters, no text, no logos, 16:9.",
+    style:"MASTER VISUAL STYLE REFERENCE — "+(title||"Music Story")+"\nCreate a cinematic visual mood reference for a "+(concept.tone||"emotional drama")+" music video. Establish consistent color grading, lighting direction, contrast, weather, atmosphere, lens character, and realism. Keep this treatment consistent throughout every scene. No text, no logos, 16:9."
+  };
+}
+
+function buildFlowParts(scene,sceneIndex,concept,title) {
+  const start=Number(scene.start_seconds)||0, end=Number(scene.end_seconds)||start+10;
+  const count=Math.max(1,Math.ceil((end-start)/10));
+  return Array.from({length:count},(_,partIndex)=>{
+    const partStart=start+partIndex*10, partEnd=Math.min(end,partStart+10), seconds=Number((partEnd-partStart).toFixed(2));
+    const referenceRule=partIndex===0
+      ? "REFERENCE INPUT: Use the approved MASTER CHARACTER, MASTER LOCATION, and MASTER VISUAL STYLE reference images. Establish the opening moment of this scene."
+      : "REFERENCE INPUT: Use the immediately previous Flow-generated video segment as the video continuation reference. Continue from its final visual moment; preserve exact face, clothing, props, location, screen direction, lighting, and camera movement. Do not restart or jump to a new scene.";
+    const progression=["Begin the scene naturally and establish the action.","Continue the same uninterrupted event; advance the character action slightly.","Develop the same event with a natural emotional or physical progression.","Move toward the scene's key visual beat without changing location or identity.","Complete this scene's action and create a stable ending frame that can lead into the next scene."][Math.min(partIndex,4)];
+    const prompt=[
+      "FLOW CONTINUOUS MUSIC VIDEO — SCENE "+String(sceneIndex+1).padStart(2,"0")+" / PART "+String(partIndex+1).padStart(2,"0"),
+      "Project: "+(title||"Music Story")+". Segment time: "+formatDuration(partStart)+" to "+formatDuration(partEnd)+". Generate exactly "+seconds+" seconds.",
+      referenceRule,
+      "GLOBAL LOCK: "+(concept.main_character||"same lead character")+". Location: "+(concept.setting||"same established location")+". Story premise: "+(concept.premise||"continue the approved story")+". Tone: "+(concept.tone||"emotional drama")+".",
+      "SCENE STORY: "+(scene.visual_description||"Continue the approved storyboard scene.")+" Character action: "+(scene.character_action||"natural meaningful movement")+".",
+      "PART PROGRESSION: "+progression,
+      "LYRIC AND MUSIC CUE: "+(scene.lyric_excerpt||"Follow the emotional movement of the original song")+". Music section: "+(scene.music_section||"Song section")+".",
+      "CAMERA: "+(scene.camera||"Smooth motivated cinematic camera movement")+". CONTINUITY: "+(scene.continuity_notes||"No identity, wardrobe, prop, or location changes")+".",
+      "16:9 cinematic live action, realistic motion, stable anatomy, no captions, no subtitles, no logos, no watermark, no split screen. This continues one 50-second scene, not a new unrelated shot."
+    ].join("\n\n");
+    return {part_number:partIndex+1,start_seconds:Number(partStart.toFixed(2)),end_seconds:Number(partEnd.toFixed(2)),duration_seconds:seconds,prompt_text:prompt};
+  });
+}
 
 function buildAutomaticConcept(lyrics, title, analysisData) {
   const raw = String(lyrics || "");
@@ -604,11 +621,12 @@ export default function MusicStoryStudio({ userId }) {
   function generateScenePrompts() {
     if (!storyApproved) { setError("Setujui storyboard terlebih dahulu."); return; }
     setError("");
-    setStoryboard(items => items.map((scene, index) => ({
-      ...scene,
-      prompt_text: buildScenePrompt(scene, index, concept, title)
-    })));
-    setSaveMessage("Prompt untuk seluruh adegan berhasil dibuat. Periksa dan edit sebelum disalin.");
+    const master = buildMasterReferencePrompts(concept, title);
+    setStoryboard(items => items.map((scene,index) => {
+      const flowParts = buildFlowParts(scene,index,concept,title);
+      return {...scene,master_reference_prompts:master,flow_parts:flowParts,prompt_text:flowParts.map(part=>part.prompt_text).join("\n\n===== NEXT FLOW PART =====\n\n")};
+    }));
+    setSaveMessage("Gambar master dan prompt Flow berkelanjutan berhasil dibuat untuk seluruh adegan.");
   }
   async function saveScenePrompts() {
     if (!projectId || !supabase) { setError("Proyek belum tersimpan."); return; }
@@ -666,8 +684,8 @@ export default function MusicStoryStudio({ userId }) {
 
   async function startFinalRender() {
     if (!projectId || !supabase) { setError("Simpan dan buka proyek terlebih dahulu."); return; }
-    if (!storyApproved || storyboard.length !== 8 || storyboard.some(scene => !scene.clip_storage_path)) {
-      setError("Storyboard harus disetujui dan seluruh 8 klip harus tersedia.");
+    if (!storyApproved || !storyboard.length || storyboard.some(scene => !scene.clip_storage_path)) {
+      setError("Storyboard harus disetujui dan seluruh klip adegan harus tersedia.");
       return;
     }
     if (renderStatus === "queued" || renderStatus === "processing") return;
@@ -725,11 +743,12 @@ export default function MusicStoryStudio({ userId }) {
   }
 
   async function copyAllPrompts() {
-    const text = storyboard.map((scene, index) =>
-      "===== ADEGAN " + String(index + 1).padStart(2, "0") + " | " + formatDuration(scene.start_seconds) + "–" + formatDuration(scene.end_seconds) + " =====\n" + (scene.prompt_text || "(Prompt belum dibuat)")
-    ).join("\\n\\n");
-    try { await navigator.clipboard.writeText(text); setSaveMessage("Semua prompt berhasil disalin."); }
-    catch { setError("Clipboard tidak tersedia. Salin prompt per adegan dari kotak teks."); }
+    const master=storyboard[0]?.master_reference_prompts||{};
+    const masterText=Object.entries(master).map(([key,value])=>"===== MASTER "+key.toUpperCase()+" =====\n"+value).join("\n\n");
+    const sceneText=storyboard.map((scene,index)=>"===== ADEGAN "+String(index+1).padStart(2,"0")+" | "+formatDuration(scene.start_seconds)+"–"+formatDuration(scene.end_seconds)+" =====\n"+(scene.flow_parts||[]).map(part=>"----- BAGIAN "+part.part_number+" ("+formatDuration(part.start_seconds)+"–"+formatDuration(part.end_seconds)+") -----\n"+part.prompt_text).join("\n\n")).join("\n\n");
+    const text=[masterText,sceneText].filter(Boolean).join("\n\n");
+    try { await navigator.clipboard.writeText(text); setSaveMessage("Semua prompt gambar master dan video berhasil disalin."); }
+    catch { setError("Clipboard tidak tersedia. Salin prompt dari kotak teks."); }
   }
   async function copyOnePrompt(value) {
     try { await navigator.clipboard.writeText(value || ""); setSaveMessage("Prompt adegan berhasil disalin."); }
@@ -943,9 +962,13 @@ export default function MusicStoryStudio({ userId }) {
       )}
       {activeStep === "clips" && storyApproved && (
         <div className="music-story-panel">
-          <div className="music-story-panel-title"><span>04 / PROMPT STUDIO</span><h2>Prompt video per adegan</h2><p>Prompt dibuat dari storyboard dan aturan kontinuitas cerita. Periksa serta sesuaikan setiap prompt sebelum menyalinnya ke Flow.</p></div>
+          <div className="music-story-panel-title"><span>04 / PROMPT STUDIO</span><h2>Gambar Master & Prompt Flow Berkelanjutan</h2><p>Durasi setiap adegan maksimal 50 detik dan dibagi menjadi prompt 10 detik. Bagian pertama memakai gambar master; bagian berikutnya memakai hasil video sebelumnya sebagai referensi kelanjutan.</p></div>
           <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>ADEGAN</span><strong>{storyboard.length}</strong><span>FORMAT</span><strong>16:9</strong></div>
-          <div className="music-story-notice"><strong>Aturan produksi</strong><p>Semua prompt mempertahankan tokoh, pakaian, lokasi, properti, dan gaya visual yang sama. Setiap adegan mengikuti rentang waktu lagu serta cue liriknya. Prompt berbahasa Inggris agar siap ditempel ke Flow; label dan storyboard tetap dapat Mas edit dalam bahasa Indonesia.</p></div>
+          <div className="music-story-notice"><strong>Urutan produksi Flow</strong><p>1) Buat tiga gambar master di Flow: karakter, lokasi, dan gaya visual. 2) Prompt bagian 1 memakai gambar master. 3) Prompt bagian 2–5 memakai video bagian sebelumnya sebagai referensi video. 4) Simpan satu hasil video maksimal 50 detik untuk setiap adegan besar. Adegan terakhir otomatis menyesuaikan sisa durasi lagu.</p></div>
+          {storyboard[0]?.master_reference_prompts && <article className="music-story-panel" style={{marginBottom:16}}>
+            <div className="music-story-panel-title"><span>MASTER REFERENCES</span><strong>3 gambar acuan</strong></div>
+            {Object.entries(storyboard[0].master_reference_prompts).map(([key,value])=><label className="music-story-field" key={key}>Prompt gambar master — {key==="character"?"Karakter":key==="location"?"Lokasi":"Gaya visual"}<textarea rows="5" value={value} onChange={e=>setStoryboard(items=>items.map((item,index)=>index===0?{...item,master_reference_prompts:{...item.master_reference_prompts,[key]:e.target.value}}:item))}/><button type="button" className="music-story-secondary" onClick={()=>copyOnePrompt(value)}>Salin prompt gambar</button></label>)}
+          </article>}
           <div className="music-story-action-row">
             <button type="button" className="music-story-primary" onClick={generateScenePrompts}>✦ Buat Prompt Semua Adegan</button>
             <button type="button" className="music-story-secondary" onClick={saveScenePrompts} disabled={promptBusy || !storyboard.some(s => s.prompt_text)}>{promptBusy ? "Menyimpan…" : "Simpan Prompt"}</button>
@@ -955,9 +978,7 @@ export default function MusicStoryStudio({ userId }) {
             <article className="music-story-panel" key={scene.id} style={{marginBottom:16}}>
               <div className="music-story-panel-title"><span>ADEGAN {String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span><button type="button" className="music-story-secondary" disabled={!scene.prompt_text} onClick={()=>copyOnePrompt(scene.prompt_text)}>Salin Prompt</button></div>
               <div className="music-story-source-summary"><span>BAGIAN LAGU</span><strong>{scene.music_section || "—"}</strong><span>CUE LIRIK</span><strong>{scene.lyric_excerpt || "Tidak ditentukan"}</strong></div>
-              <label className="music-story-field">Prompt Flow — dapat diedit
-                <textarea rows="12" value={scene.prompt_text || ""} onChange={e=>setStoryboard(items=>items.map((item,i)=>i===index?{...item,prompt_text:e.target.value}:item))} placeholder="Klik Buat Prompt Semua Adegan untuk menyusun prompt otomatis." />
-              </label>
+              {(scene.flow_parts||[]).length ? scene.flow_parts.map((part,partIndex)=><label className="music-story-field" key={part.part_number}>Prompt Flow bagian {part.part_number} · {formatDuration(part.start_seconds)}–{formatDuration(part.end_seconds)} ({part.duration_seconds} detik)<textarea rows="8" value={part.prompt_text||""} onChange={e=>setStoryboard(items=>items.map((item,i)=>i===index?{...item,flow_parts:item.flow_parts.map((p,j)=>j===partIndex?{...p,prompt_text:e.target.value}:p),prompt_text:item.flow_parts.map((p,j)=>j===partIndex?e.target.value:p.prompt_text).join("\n\n===== NEXT FLOW PART =====\n\n")}:item))}/><button type="button" className="music-story-secondary" onClick={()=>copyOnePrompt(part.prompt_text)}>Salin bagian {part.part_number}</button></label>) : <p className="music-story-analysis-note">Klik Buat Prompt Semua Adegan untuk membuat prompt berkelanjutan.</p>}
             </article>
           ))}
           <div className="music-story-action-row"><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>← Kembali ke Storyboard</button><button type="button" className="music-story-primary" onClick={saveScenePrompts} disabled={promptBusy || !storyboard.some(s => s.prompt_text)}>{promptBusy ? "Menyimpan…" : "Simpan Perubahan Prompt"}</button></div>
@@ -967,7 +988,7 @@ export default function MusicStoryStudio({ userId }) {
       )}
       {activeStep === "render" && storyApproved && (
         <div className="music-story-panel">
-          <div className="music-story-panel-title"><span>05 / FINAL RENDER</span><h2>Timeline & Render Final</h2><p>Delapan klip Flow disusun sesuai waktu storyboard. Klip pendek diulang otomatis, transisi silang 0,35 detik dibuat di batas adegan, dan audio asli tetap berjalan utuh.</p></div>
+          <div className="music-story-panel-title"><span>05 / FINAL RENDER</span><h2>Timeline & Render Final</h2><p>Setiap hasil Flow berdurasi maksimal 50 detik disusun sesuai timeline storyboard. Adegan terakhir menyesuaikan sisa durasi lagu; transisi silang 0,35 detik dibuat di batas adegan dan audio asli tetap berjalan utuh.</p></div>
           <div className="music-story-notice"><strong>Penyimpanan hasil akhir</strong><p>{driveConnection.connected ? "Google Drive terhubung: " + driveConnection.google_email + ". Hasil akan disimpan di GV / Music Story / Video Hasil Render." : "Google Drive belum terhubung. Buka Pengaturan → Integrasi untuk menghubungkan akun Drive."}</p></div>
           <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong><span>KLIP</span><strong>{storyboard.filter(scene => scene.clip_storage_path).length} / {storyboard.length}</strong><span>FORMAT</span><strong>1920 × 1080 · 16:9</strong></div>
           <div className="music-story-notice"><strong>Susunan timeline</strong><p>Setiap klip mengisi rentang adegannya masing-masing. Jika durasi video Flow lebih pendek dari adegan, video akan di-loop dan dipotong tepat di batas adegan. Audio lagu asli menjadi satu jalur kontinu dari awal hingga akhir. Render dijalankan di GitHub Actions menggunakan FFmpeg, tanpa GPU dan tanpa layanan berbayar tambahan.</p></div>
@@ -1003,7 +1024,7 @@ export default function MusicStoryStudio({ userId }) {
           {renderOutputUrl && <div className="music-story-success"><strong>Video final siap.</strong><p>MP4 16:9 sudah tersimpan. Klik tombol untuk membuka hasil render.</p><button type="button" className="music-story-primary" onClick={()=>window.open(renderOutputUrl,"_blank","noopener,noreferrer")}>Buka Video Final</button></div>}
           <div className="music-story-action-row">
             <button type="button" className="music-story-secondary" onClick={()=>setActiveStep("clips")}>← Kembali ke Prompt Adegan</button>
-            <button type="button" className="music-story-primary" disabled={!driveConnection.connected || !projectId || storyboard.length!==8 || storyboard.some(scene=>!scene.clip_storage_path) || renderBusy || renderStatus==="queued" || renderStatus==="processing"} onClick={startFinalRender}>{renderBusy ? "Menyiapkan render…" : renderStatus==="completed" ? "Render Ulang" : "Mulai Render Final"}</button>
+            <button type="button" className="music-story-primary" disabled={!driveConnection.connected || !projectId || !storyboard.length || storyboard.some(scene=>!scene.clip_storage_path) || renderBusy || renderStatus==="queued" || renderStatus==="processing"} onClick={startFinalRender}>{renderBusy ? "Menyiapkan render…" : renderStatus==="completed" ? "Render Ulang" : "Mulai Render Final"}</button>
           </div>
           {saveMessage && <div className="music-story-success">{saveMessage}</div>}
           {error && <div className="music-story-error">{error}</div>}
