@@ -220,7 +220,6 @@ export default function MusicStoryStudio({ userId }) {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [analysisData, setAnalysisData] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
   const [concept, setConcept] = useState({ premise: "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" });
   const [storyboard, setStoryboard] = useState([]);
   const [storySaving, setStorySaving] = useState(false);
@@ -322,8 +321,8 @@ export default function MusicStoryStudio({ userId }) {
       setError("Isi judul proyek terlebih dahulu.");
       return;
     }
-    if (!ready) {
-      setError("Unggah audio dan masukkan lirik terlebih dahulu.");
+    if (!hasAudio) {
+      setError("Unggah file audio terlebih dahulu.");
       return;
     }
     setSaving(true);
@@ -473,66 +472,30 @@ export default function MusicStoryStudio({ userId }) {
   }
 
 
-  async function transcribeLyrics() {
-    if (!supabase || !userId) { setError("Login dan koneksi database diperlukan untuk transkripsi."); return; }
-    if (!audioFile && !audioStoragePath) { setError("Unggah file lagu terlebih dahulu."); return; }
-    setTranscribing(true); setError(""); setSaveMessage("");
+  async function prepareGithubTranscription() {
+    if (!supabase || !userId) { setError("Login dan koneksi database diperlukan."); return; }
+    if (!hasAudio) { setError("Unggah file lagu terlebih dahulu."); return; }
+    if (!title.trim()) { setError("Isi judul proyek terlebih dahulu."); return; }
+    setError(""); setSaveMessage("Menyimpan audio dan menyiapkan tautan sementara...");
     try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const accessToken = sessionData?.session?.access_token;
-      if (sessionError || !accessToken) throw new Error("Sesi login tidak ditemukan. Silakan login ulang.");
-
-      let source = audioFile;
-      if (!source) {
-        if (!audioUrl) throw new Error("Audio tersimpan belum siap dibaca. Tunggu sebentar lalu coba lagi.");
-        const audioResponse = await fetch(audioUrl);
-        if (!audioResponse.ok) throw new Error("Gagal membaca audio dari penyimpanan proyek.");
-        const blob = await audioResponse.blob();
-        const savedName = savedProjects.find(item => item.id === projectId)?.audio_file_name || (title || "lagu") + ".mp3";
-        source = new File([blob], savedName, { type: blob.type || "audio/mpeg" });
-      }
-
-      const form = new FormData();
-      form.append("audio", source, source.name || "lagu.mp3");
-      const startResponse = await fetch("/api/gv-music-story/transcribe", {
-        method: "POST",
-        headers: { authorization: "Bearer " + accessToken },
-        body: form
-      });
-      const startData = await startResponse.json().catch(() => ({}));
-      if (!startResponse.ok || !startData.taskId) throw new Error(startData.error || "Gagal memulai transkripsi lirik.");
-
-      setSaveMessage("Audio terkirim. AudioShake sedang mengenali vokal dan menyusun timestamp lirik...");
-      let completed = null;
-      for (let attempt = 0; attempt < 72; attempt += 1) {
-        if (attempt > 0) await new Promise(resolve => window.setTimeout(resolve, 2500));
-        const pollResponse = await fetch("/api/gv-music-story/transcribe?taskId=" + encodeURIComponent(startData.taskId), {
-          headers: { authorization: "Bearer " + accessToken }
-        });
-        const pollData = await pollResponse.json().catch(() => ({}));
-        if (!pollResponse.ok) throw new Error(pollData.error || "Gagal memeriksa hasil transkripsi.");
-        if (pollData.status === "failed") throw new Error(pollData.error || "Transkripsi lirik gagal.");
-        if (pollData.status === "completed" && pollData.lyrics) { completed = pollData; break; }
-        setSaveMessage("AudioShake masih memproses lirik... (" + (attempt + 1) + "/72)");
-      }
-      if (!completed) throw new Error("Proses belum selesai setelah 3 menit. Coba lagi nanti; tugas AudioShake tetap berjalan.");
-      setLyrics(completed.lyrics);
-      setStoryApproved(false);
-      setAnalysisData(previous => ({
-        ...(previous || {}),
-        lyric_transcription: {
-          provider: "AudioShake",
-          language: completed.language || null,
-          cost_credits: completed.cost ?? null,
-          transcript: completed.transcript || null,
-          completed_at: new Date().toISOString()
-        }
-      }));
-      setSaveMessage("Lirik otomatis berhasil dimasukkan (" + completed.lyrics.split(/\\r?\\n/).filter(Boolean).length + " baris). Periksa dan koreksi jika diperlukan, lalu klik Simpan Proyek.");
-    } catch (transcriptionError) {
-      setError("Transkripsi lirik gagal: " + (transcriptionError?.message || "Kesalahan tidak diketahui."));
-    } finally {
-      setTranscribing(false);
+      const savedId = await saveProject();
+      if (!savedId) return;
+      const { data: project, error: projectError } = await supabase
+        .from("gv_music_story_projects")
+        .select("audio_storage_path")
+        .eq("id", savedId)
+        .eq("user_id", userId)
+        .single();
+      if (projectError || !project?.audio_storage_path) throw new Error(projectError?.message || "Audio belum tersimpan di penyimpanan proyek.");
+      const { data: signed, error: signedError } = await supabase.storage
+        .from(BUCKET)
+        .createSignedUrl(project.audio_storage_path, 60 * 60);
+      if (signedError || !signed?.signedUrl) throw new Error(signedError?.message || "Gagal membuat tautan audio sementara.");
+      if (!navigator.clipboard?.writeText) throw new Error("Browser tidak mengizinkan penyalinan otomatis. Coba gunakan Chrome melalui HTTPS.");
+      await navigator.clipboard.writeText(signed.signedUrl);
+      setSaveMessage("Tautan audio sementara sudah disalin. Buka GitHub Actions, pilih workflow Transkripsi Lirik GV Music Story, lalu tempel tautan itu pada kolom audio_url. Hasilnya tersedia sebagai artifact lyrics.txt. Tautan berlaku 1 jam.");
+    } catch (prepareError) {
+      setError("Gagal menyiapkan transkripsi GitHub: " + (prepareError?.message || "Kesalahan tidak diketahui."));
     }
   }
 
@@ -703,15 +666,16 @@ export default function MusicStoryStudio({ userId }) {
               <textarea rows="12" value={lyrics} onChange={event => { setStoryApproved(false); setLyrics(event.target.value); }} placeholder={"Tempel lirik lengkap di sini.\n\nPisahkan setiap baris lirik dengan baris baru."} />
             </label>
             <div className="music-story-action-row">
-              <button type="button" className="music-story-secondary" onClick={transcribeLyrics} disabled={transcribing || !hasAudio}>
-                {transcribing ? "Mengenali lirik..." : "♫ Transkripsikan Lirik Otomatis"}
+              <button type="button" className="music-story-secondary" onClick={prepareGithubTranscription} disabled={saving || !hasAudio}>
+                ♫ Siapkan Transkripsi via GitHub Actions
               </button>
-              <span className="music-story-analysis-note">AudioShake mengenali vokal bernyanyi dan membuat timestamp kata. Hasilnya tetap perlu diperiksa.</span>
+              <a className="music-story-analysis-note" href="https://github.com/untungaqlagibejo/Getaran/actions/workflows/transcribe-gv-music-story.yml" target="_blank" rel="noreferrer">Buka GitHub Actions</a>
             </div>
+            <p className="music-story-analysis-note">Pemrosesan memakai model open-source Bahasa Indonesia di runner CPU GitHub. Setelah workflow selesai, unduh artifact lyrics.txt lalu tempel hasilnya di kolom lirik. Model ini dilatih untuk percakapan, bukan khusus nyanyian; hasil lagu wajib diperiksa. Tidak memakai AudioShake, Whisper, GPU, atau API berbayar.</p>
             <div className="music-story-form-footer">
               <span>{lyricLines.length} baris lirik · {formatDuration(duration)}</span>
               <div className="music-story-action-row">
-                <button type="button" className="music-story-primary" onClick={saveProject} disabled={saving || !ready}>{saving ? "Menyimpan…" : "Simpan Proyek"}</button>
+                <button type="button" className="music-story-primary" onClick={saveProject} disabled={saving || !hasAudio}>{saving ? "Menyimpan…" : "Simpan Proyek"}</button>
                 <button type="button" className="music-story-secondary" onClick={runAnalysis} disabled={saving || analyzing || !ready}>{analyzing ? "Menganalisis…" : "Analisis Audio"}</button>
                 <button type="button" className="music-story-primary" onClick={goNext} disabled={!ready}>Lanjut ke Konsep Cerita <b>→</b></button>
               </div>
