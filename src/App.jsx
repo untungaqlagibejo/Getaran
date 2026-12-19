@@ -1916,7 +1916,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             <button type="button" className="video-result-management-item danger" disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)} onClick={() => deleteVideo(video)}>
               {deletingId === video.id ? "Menghapus..." : "⌫ Hapus video"}
             </button>
-          </div>
+          </div>}
         </div>
         <div className="video-result-info">
           <div className="video-result-actions">
@@ -1925,7 +1925,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
 
-          {isLandscapeResults && video.aspect_ratio === "16:9" && <div className="shorts-folder-panel">
+          {isLandscapeResults && video.aspect_ratio === "16:9" && !video.externalUrl && <div className="shorts-folder-panel">
             {Number(video.output_duration_seconds || 0) < 110
               ? <small>Minimal durasi video induk 1 menit 45 detik agar tujuh Shorts tidak mengulang bagian waktu.</small>
               : <small>Audio dari video induk · satu video latar dipotong manual untuk semua Shorts · subtitle dibuat ulang.</small>}
