@@ -24,7 +24,7 @@ function buildScenePrompt(scene, index, concept, title) {
     "CINEMATIC STORY MUSIC VIDEO — SCENE " + String(index + 1).padStart(2, "0"),
     "Project: " + (title || "Untitled music story"),
     "Scene duration: " + start + " to " + end + " (match this exact segment of the original song).",
-    "GLOBAL STORY CONTINUITY: Create one coherent " + (concept.tone || "emotional drama").toLowerCase() + " short-film narrative. Main character: " + (concept.main_character || "the same lead character throughout") + ". Primary setting: " + (concept.setting || "the established story location") + ". Story premise: " + (concept.premise || "follow the established story").,
+    "GLOBAL STORY CONTINUITY: Create one coherent " + (concept.tone || "emotional drama").toLowerCase() + " short-film narrative. Main character: " + (concept.main_character || "the same lead character throughout") + ". Primary setting: " + (concept.setting || "the established story location") + ". Story premise: " + (concept.premise || "follow the established story") + ".",
     "Keep the same face, age, hairstyle, wardrobe, accessories, body proportions, visual identity, location layout, props, lighting logic, and cinematic color treatment across every scene. Do not redesign characters or relocate the story without an explicit storyboard reason.",
     "NARRATIVE POSITION: " + (scene.music_section || "Song section") + ". This scene must continue naturally from the previous scene and lead naturally into the next; do not create a random montage.",
     "LYRIC CUE: " + (scene.lyric_excerpt || "No specific lyric excerpt; follow the song's emotional progression."),
@@ -35,7 +35,7 @@ function buildScenePrompt(scene, index, concept, title) {
     "MUSIC SYNC: Match visible action, cuts, gestures, and emotional changes to the supplied song segment. Respect the lyric cue and musical section. Do not invent lip-sync or singing when the scene is not explicitly a performance.",
     "FORMAT AND QUALITY: 16:9 widescreen, cinematic live-action look, natural human motion, consistent lighting, detailed environment, stable anatomy, clean composition. No captions, no subtitles, no logos, no watermarks, no split screens.",
     "OUTPUT: One continuous shot/scene for this storyboard time range. Preserve story continuity; avoid abrupt unrelated imagery."
-  ].join("\\n\\n");
+  ].join("\n\n");
 }
 
 function formatDuration(seconds) {
@@ -478,7 +478,7 @@ export default function MusicStoryStudio({ userId }) {
   }
   async function copyAllPrompts() {
     const text = storyboard.map((scene, index) =>
-      "===== ADEGAN " + String(index + 1).padStart(2, "0") + " | " + formatDuration(scene.start_seconds) + "–" + formatDuration(scene.end_seconds) + " =====\\n" + (scene.prompt_text || "(Prompt belum dibuat)")
+      "===== ADEGAN " + String(index + 1).padStart(2, "0") + " | " + formatDuration(scene.start_seconds) + "–" + formatDuration(scene.end_seconds) + " =====\n" + (scene.prompt_text || "(Prompt belum dibuat)")
     ).join("\\n\\n");
     try { await navigator.clipboard.writeText(text); setSaveMessage("Semua prompt berhasil disalin."); }
     catch { setError("Clipboard tidak tersedia. Salin prompt per adegan dari kotak teks."); }
