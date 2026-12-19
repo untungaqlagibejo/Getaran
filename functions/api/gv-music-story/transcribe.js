@@ -18,7 +18,8 @@ async function authenticate(request, env) {
     headers: { apikey: anonKey, authorization }
   });
   if (!response.ok) return null;
-  return response.json();
+  const user = await response.json();
+  return user?.app_metadata?.app_role === "admin" ? user : null;
 }
 
 async function audioShakeRequest(path, apiKey, options = {}) {
