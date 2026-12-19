@@ -16,6 +16,7 @@ on:
     paths:
       - "music-story-worker/**"
       - "render-worker/music_story_render.py"
+      - "render-worker/test_music_story_render.py"
       - "functions/**"
       - "src/**"
       - "package.json"
