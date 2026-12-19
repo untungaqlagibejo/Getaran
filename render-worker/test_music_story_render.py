@@ -21,7 +21,9 @@ class MusicStoryRenderTests(unittest.TestCase):
         self.assertIn("setpts=PTS-STARTPTS,fps=30", graph)
         self.assertNotIn("settb=AVTB", graph)
         self.assertEqual(command.count("-stream_loop"), 8)
-        self.assertIn("192k", command)
+        self.assertIn("1050k", command)
+        self.assertIn("1150k", command)
+        self.assertIn("96k", command)
 
     def test_safe_output_filename_uses_simple_slug(self):
         self.assertEqual(safe_stem("KITA PERNAH SEINDAH ITU"), "kita-pernah-seindah-itu")
