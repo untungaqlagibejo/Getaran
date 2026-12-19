@@ -1,0 +1,32 @@
+name: Validate GV Music Story Analyzer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "music-story-worker/**"
+      - ".github/workflows/validate-music-story.yml"
+  pull_request:
+    paths:
+      - "music-story-worker/**"
+      - ".github/workflows/validate-music-story.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile analyzer
+        run: python -m py_compile music-story-worker/analyze_audio.py music-story-worker/test_analyze_audio.py
+      - name: Run unit tests
+        working-directory: music-story-worker
+        run: python -m unittest -v
