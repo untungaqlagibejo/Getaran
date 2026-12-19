@@ -2347,6 +2347,82 @@ function CafeSessionStudio({ userId }) {
     <footer>GETARAN VIRTUAL <span>•</span> PANGGUNG SESSION</footer>
   </section>;
 }
+function SettingsPanel() {
+  const [drive, setDrive] = useState({ connected: false, google_email: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function refreshDrive() {
+    if (!supabase) return;
+    const { data, error: statusError } = await supabase.functions.invoke("google-drive-oauth-callback", { body: { action: "status" } });
+    if (statusError) setError("Gagal memeriksa koneksi Google Drive: " + statusError.message);
+    else setDrive({ connected: Boolean(data?.connected), google_email: data?.google_email || "" });
+  }
+
+  useEffect(() => {
+    refreshDrive();
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("drive");
+    const detail = params.get("drive_message");
+    if (status === "connected") setMessage("Google Drive berhasil dihubungkan" + (detail ? ": " + detail : "."));
+    else if (status === "error") setError("Koneksi Google Drive gagal: " + (detail || "Silakan coba lagi."));
+    if (status) {
+      window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+      refreshDrive();
+    }
+  }, []);
+
+  async function connectDrive() {
+    setBusy(true); setError(""); setMessage("");
+    const { data, error: invokeError } = await supabase.functions.invoke("google-drive-oauth-callback", { body: { action: "start" } });
+    setBusy(false);
+    if (invokeError || !data?.auth_url) {
+      setError("Gagal memulai koneksi Google Drive: " + (data?.error || invokeError?.message || "Konfigurasi OAuth belum lengkap."));
+      return;
+    }
+    window.location.assign(data.auth_url);
+  }
+
+  async function disconnectDrive() {
+    if (!window.confirm("Putuskan koneksi Google Drive dari GETARAN VIRTUAL?")) return;
+    setBusy(true); setError(""); setMessage("");
+    const { error: invokeError } = await supabase.functions.invoke("google-drive-oauth-callback", { body: { action: "disconnect" } });
+    setBusy(false);
+    if (invokeError) setError("Gagal memutuskan Google Drive: " + invokeError.message);
+    else { setDrive({ connected: false, google_email: "" }); setMessage("Koneksi Google Drive telah diputus."); }
+  }
+
+  return <section className="content">
+    <div className="eyebrow">PREFERENSI WORKSPACE</div>
+    <h1>Pengaturan</h1>
+    <p className="login-intro">Kelola semua koneksi layanan GETARAN dari satu tempat.</p>
+    <div className="feature-card" style={{maxWidth:760,marginTop:22}}>
+      <div className="card-icon blue">▣</div>
+      <div className="card-kicker">INTEGRASI PENYIMPANAN</div>
+      <h3>Google Drive</h3>
+      <p>Gunakan satu akun Google Drive untuk menyimpan hasil akhir GV Music Story.</p>
+      <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",margin:"18px 0"}}>
+        <strong>Status koneksi:</strong>
+        <span style={{padding:"5px 10px",borderRadius:20,background:drive.connected?"#e7f6ec":"#fff3e0",color:drive.connected?"#18723a":"#8a4b08",fontSize:13,fontWeight:700}}>
+          {drive.connected ? "Terhubung" : "Belum terhubung"}
+        </span>
+      </div>
+      {drive.connected && <p><strong>Akun:</strong> {drive.google_email || "Google Drive terhubung"}</p>}
+      <p><strong>Folder tujuan:</strong><br/>GV / Music Story / Video Hasil Render</p>
+      <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:16}}>
+        {drive.connected
+          ? <><button className="login-submit" type="button" onClick={connectDrive} disabled={busy}>{busy?"Memproses…":"Ganti akun Google"}</button><button className="logout-button" type="button" onClick={disconnectDrive} disabled={busy}>{busy?"Memproses…":"Putuskan koneksi"}</button></>
+          : <button className="login-submit" type="button" onClick={connectDrive} disabled={busy}>{busy?"Menghubungkan…":"Hubungkan Google Drive"}</button>}
+        <button className="logout-button" type="button" onClick={refreshDrive} disabled={busy}>Periksa koneksi</button>
+      </div>
+      {message && <p style={{marginTop:14,color:"#18723a"}}>{message}</p>}
+      {error && <p style={{marginTop:14,color:"#b42318"}}>{error}</p>}
+      <p style={{marginTop:18,fontSize:12,opacity:.7}}>Koneksi Drive ini dipakai oleh GV Music Story. Hasil render akan diunggah langsung ke folder tujuan di atas.</p>
+    </div>
+  </section>;
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -2357,7 +2433,7 @@ function App() {
   const [projectToPublish, setProjectToPublish] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.has("drive")) setActivePage("GV Music Story");
+    if (params.has("drive")) setActivePage("Pengaturan");
   }, []);
   useEffect(() => {
     if (!supabase) { setDatabaseStatus("missing-config"); setAuthReady(true); return; }
@@ -2395,7 +2471,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="GV Music Story" ? <MusicStoryStudio userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="GV Music Story" ? <MusicStoryStudio userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">
