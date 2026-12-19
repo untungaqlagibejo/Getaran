@@ -110,6 +110,7 @@ async function analyzeAudioInput(source, remoteUrl = "") {
       }
     }
 
+    const energyMax = Math.max(0.001, ...Array.from(energy));
     const blockSeconds = 5;
     const blockFrames = Math.max(1, Math.round(blockSeconds / stepSeconds));
     const energyProfile = [];
@@ -451,7 +452,7 @@ export default function MusicStoryStudio({ userId }) {
                 <div className="music-story-energy-bars" role="img" aria-label="Profil energi audio per lima detik">
                   {(analysisData.energy_profile || []).map((item, index) => (
                     <span key={index} title={formatDuration(item.start_seconds) + "–" + formatDuration(item.end_seconds)}
-                      style={{ height: Math.max(8, Math.round(item.rms * 100)) + "%" }} />
+                      style={{ height: Math.max(8, Math.round((item.rms / Math.max(0.001, ...analysisData.energy_profile.map(point => point.rms))) * 100)) + "%" }} />
                   ))}
                 </div>
                 <p className="music-story-analysis-note">Tempo dan kandidat ketukan masih berupa perkiraan dari energi audio. Vokal, instrumen, serta timestamp lirik belum dipisahkan otomatis.</p>
@@ -463,7 +464,8 @@ export default function MusicStoryStudio({ userId }) {
             <div className="music-story-form-footer">
               <span>{lyricLines.length} baris lirik · {formatDuration(duration)}</span>
               <div className="music-story-action-row">
-                <button type="button" className="music-story-primary" onClick={saveProject} disabled={saving || !ready}>{saving ? "Menyimpan…" : "Simpan Proyek"}</button>\n                <button type="button" className="music-story-secondary" onClick={runAnalysis} disabled={saving || analyzing || !ready}>{analyzing ? "Menganalisis…" : "Analisis Audio"}</button>
+                <button type="button" className="music-story-primary" onClick={saveProject} disabled={saving || !ready}>{saving ? "Menyimpan…" : "Simpan Proyek"}</button>
+                <button type="button" className="music-story-secondary" onClick={runAnalysis} disabled={saving || analyzing || !ready}>{analyzing ? "Menganalisis…" : "Analisis Audio"}</button>
                 <button type="button" className="music-story-primary" onClick={goNext} disabled={!ready}>Lanjut ke Konsep Cerita <b>→</b></button>
               </div>
             </div>
