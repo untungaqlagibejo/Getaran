@@ -309,7 +309,8 @@ export default function MusicStoryStudio({ userId }) {
       await loadProjects();
       return currentId;
     } catch (saveError) {
-      setError("Gagal menyimpan proyek: " + (saveError?.message || "Kesalahan tidak diketahui."));\n      return null;
+      setError("Gagal menyimpan proyek: " + (saveError?.message || "Kesalahan tidak diketahui."));
+      return null;
     } finally {
       setSaving(false);
     }
