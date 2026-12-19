@@ -48,6 +48,17 @@ class MusicStoryRenderTests(unittest.TestCase):
         self.assertIn("atrim=duration=240.000", graph)
         self.assertEqual(command.count("-stream_loop"), 5)
 
+    def test_five_clip_test_render_uses_first_fifty_seconds_of_audio(self):
+        clips = [f"/tmp/test-clip-{i:02d}.mp4" for i in range(5)]
+        durations = [10.0] * 5
+        command = build_ffmpeg_command(clips, durations, "/tmp/song.mp3", "/tmp/test.mp4", 50.0)
+        graph = command[command.index("-filter_complex") + 1]
+        self.assertEqual(command.count("-stream_loop"), 5)
+        self.assertEqual(graph.count("xfade=transition=fade"), 4)
+        self.assertIn("atrim=duration=50.000", graph)
+        self.assertIn("-t", command)
+        self.assertIn("50.000", command)
+
     def test_safe_output_filename_uses_simple_slug(self):
         self.assertEqual(safe_stem("KITA PERNAH SEINDAH ITU"), "kita-pernah-seindah-itu")
 
