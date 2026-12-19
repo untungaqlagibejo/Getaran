@@ -1,0 +1,35 @@
+import os
+import unittest
+
+os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
+os.environ.setdefault("SUPABASE_SECRET_KEY", "test-key")
+
+from music_story_render import build_ffmpeg_command, safe_stem
+
+
+class MusicStoryRenderTests(unittest.TestCase):
+    def test_eight_scene_timeline_uses_seven_crossfades_and_full_audio(self):
+        scenes = [f"/tmp/scene-{i}.mp4" for i in range(8)]
+        durations = [30.0] * 8
+        command = build_ffmpeg_command(scenes, durations, "/tmp/song.mp3", "/tmp/final.mp4", 240.0)
+        graph = command[command.index("-filter_complex") + 1]
+        self.assertEqual(graph.count("xfade=transition=fade"), 7)
+        self.assertIn("offset=30.000", graph)
+        self.assertIn("offset=210.000", graph)
+        self.assertIn("atrim=duration=240.000", graph)
+        self.assertIn("crop=1920:1080", graph)
+        self.assertEqual(command.count("-stream_loop"), 8)
+        self.assertIn("192k", command)
+
+    def test_safe_output_filename_uses_simple_slug(self):
+        self.assertEqual(safe_stem("KITA PERNAH SEINDAH ITU"), "kita-pernah-indah-itu")
+
+    def test_single_scene_has_no_crossfade(self):
+        command = build_ffmpeg_command(["/tmp/scene.mp4"], [12.0], "/tmp/song.mp3", "/tmp/out.mp4", 12.0)
+        graph = command[command.index("-filter_complex") + 1]
+        self.assertNotIn("xfade=", graph)
+        self.assertIn("atrim=duration=12.000", graph)
+
+
+if __name__ == "__main__":
+    unittest.main()
