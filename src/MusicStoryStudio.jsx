@@ -318,7 +318,6 @@ export default function MusicStoryStudio({ userId }) {
   const [renderOutputUrl, setRenderOutputUrl] = useState("");
   const [renderBusy, setRenderBusy] = useState(false);
   const [driveConnection, setDriveConnection] = useState({ connected: false, google_email: "" });
-  const [driveBusy, setDriveBusy] = useState(false);
 
   const lyricLines = useMemo(
     () => lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
@@ -370,20 +369,6 @@ export default function MusicStoryStudio({ userId }) {
   }
 
   useEffect(() => { refreshDriveConnection(); }, [userId]);
-
-  async function connectGoogleDrive() {
-    setDriveBusy(true);
-    setError("");
-    const { data, error: connectError } = await supabase.functions.invoke("google-drive-oauth-callback", {
-      body: { action: "start" }
-    });
-    setDriveBusy(false);
-    if (connectError || !data?.auth_url) {
-      setError("Gagal memulai koneksi Google Drive: " + (data?.error || connectError?.message || "Periksa konfigurasi OAuth."));
-      return;
-    }
-    window.location.assign(data.auth_url);
-  }
 
   async function disconnectGoogleDrive() {
     if (!window.confirm("Putuskan koneksi Google Drive dari GETARAN VIRTUAL?")) return;
@@ -994,17 +979,7 @@ export default function MusicStoryStudio({ userId }) {
       {activeStep === "render" && storyApproved && (
         <div className="music-story-panel">
           <div className="music-story-panel-title"><span>05 / FINAL RENDER</span><h2>Timeline & Render Final</h2><p>Delapan klip Flow disusun sesuai waktu storyboard. Klip pendek diulang otomatis, transisi silang 0,35 detik dibuat di batas adegan, dan audio asli tetap berjalan utuh.</p></div>
-          <div className="music-story-notice">
-            <strong>Google Drive · Penyimpanan hasil akhir</strong>
-            <p>{driveConnection.connected
-              ? "Terhubung ke " + driveConnection.google_email + ". Video final akan disimpan di GV / Music Story / Video Hasil Render."
-              : "Hubungkan akun Google Drive yang akan menerima MP4 hasil render. Koneksi ini digunakan untuk Music Story."}</p>
-            <div className="music-story-action-row">
-              {driveConnection.connected
-                ? <><span className="music-story-success">Drive terhubung: {driveConnection.google_email}</span><button type="button" className="music-story-secondary" onClick={disconnectGoogleDrive} disabled={driveBusy}>{driveBusy ? "Memproses…" : "Putuskan Drive"}</button></>
-                : <button type="button" className="music-story-primary" onClick={connectGoogleDrive} disabled={driveBusy}>{driveBusy ? "Menghubungkan…" : "Hubungkan Google Drive"}</button>}
-            </div>
-          </div>
+          <div className="music-story-notice"><strong>Penyimpanan hasil akhir</strong><p>{driveConnection.connected ? "Google Drive terhubung: " + driveConnection.google_email + ". Hasil akan disimpan di GV / Music Story / Video Hasil Render." : "Google Drive belum terhubung. Buka Pengaturan → Integrasi untuk menghubungkan akun Drive."}</p></div>
           <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong><span>KLIP</span><strong>{storyboard.filter(scene => scene.clip_storage_path).length} / {storyboard.length}</strong><span>FORMAT</span><strong>1920 × 1080 · 16:9</strong></div>
           <div className="music-story-notice"><strong>Susunan timeline</strong><p>Setiap klip mengisi rentang adegannya masing-masing. Jika durasi video Flow lebih pendek dari adegan, video akan di-loop dan dipotong tepat di batas adegan. Audio lagu asli menjadi satu jalur kontinu dari awal hingga akhir. Render dijalankan di GitHub Actions menggunakan FFmpeg, tanpa GPU dan tanpa layanan berbayar tambahan.</p></div>
           <div className="music-story-panel" style={{marginBottom:16}}>
