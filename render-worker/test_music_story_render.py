@@ -22,7 +22,7 @@ class MusicStoryRenderTests(unittest.TestCase):
         self.assertIn("192k", command)
 
     def test_safe_output_filename_uses_simple_slug(self):
-        self.assertEqual(safe_stem("KITA PERNAH SEINDAH ITU"), "kita-pernah-indah-itu")
+        self.assertEqual(safe_stem("KITA PERNAH SEINDAH ITU"), "kita-pernah-seindah-itu")
 
     def test_single_scene_has_no_crossfade(self):
         command = build_ffmpeg_command(["/tmp/scene.mp4"], [12.0], "/tmp/song.mp3", "/tmp/out.mp4", 12.0)
