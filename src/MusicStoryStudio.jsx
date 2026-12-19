@@ -47,15 +47,17 @@ function formatDuration(seconds) {
 
 
 function buildAutomaticStoryboard(lyrics, duration, concept) {
+  const lead = concept.main_character || "the same lead character throughout";
+  const setting = concept.setting || "the established story location";
   const scenePlans = [
-    { section: "Intro", visual: "Establish the present-day world. " + (concept.opening || "The main character is alone with an object that triggers a memory."), action: "The main character quietly discovers or studies a meaningful keepsake, revealing restrained longing.", camera: "Begin with a wide establishing shot, then make a slow controlled push-in and finish on a meaningful detail.", continuity: "Present-day timeline. Establish the lead character's definitive face, hairstyle, wardrobe, and key keepsake for all later scenes." },
-    { section: "Verse", visual: "Transition into a warm flashback showing the first meaningful encounter between the two lead characters in " + (concept.setting || "the established story location") + ".", action: "The two characters notice each other, exchange a natural smile, and begin a conversation.", camera: "Use a location establishing shot, alternating medium shots, and gentle close-ups of their expressions.", continuity: "Flashback look with warmer light. Keep both lead characters' faces and physical identities identical in every later flashback." },
-    { section: "Pre-Chorus", visual: "Show the couple building a happy relationship through one specific, believable shared moment in " + (concept.setting || "the established setting") + ".", action: "They walk together, laugh naturally, and share a small affectionate gesture.", camera: "Use smooth tracking shots and intimate medium close-ups; avoid montage or unrelated cutaways.", continuity: "Keep the same flashback wardrobe, character identities, and warm visual treatment." },
-    { section: "Chorus", visual: "Show the emotional peak of their happiest period, expressing the meaning of the lyrics through a clear shared action.", action: "The couple pause together, look at one another, and enjoy a quiet moment of closeness.", camera: "Use a graceful wide shot followed by emotionally expressive close-ups, with movement guided by the music.", continuity: "The couple and location must match the established flashback scenes exactly." },
-    { section: "Verse", visual: "Let the relationship begin to change. Show emotional distance through a grounded everyday situation, not exaggerated conflict.", action: "The couple become distracted and distant; one tries to speak while the other looks away.", camera: "Frame them with increasing negative space, using restrained static compositions and slow lateral movement.", continuity: "Preserve the same characters and believable wardrobe. Shift lighting gradually toward cooler, more muted tones." },
-    { section: "Chorus", visual: "Build toward the separation. Show the two characters facing the reality that their relationship is ending.", action: "They meet for a difficult final conversation, exchange a sad look, and slowly part ways.", camera: "Use balanced two-shots, close-ups of restrained emotion, then a wider shot as distance grows between them.", continuity: "This is the emotional climax. Keep faces and wardrobe consistent; avoid melodramatic gestures." },
-    { section: "Bridge", visual: "Return to the present. The main character revisits a meaningful place and begins accepting the past.", action: "The main character looks around, takes a breath, and lets the memory go with a subtle expression of acceptance.", camera: "Use a quiet wide shot, a slow push-in, and a gentle close-up; allow the scene to breathe.", continuity: "Return to the present-day wardrobe, lighting, and visual palette established in Scene 1." },
-    { section: "Outro", visual: "Resolve the story with the main character moving forward into a calm new moment.", action: "The main character gives a small peaceful smile and walks forward, leaving the keepsake behind or putting it away.", camera: "End with a slow pull-back into a composed wide shot; hold the final image naturally.", continuity: "Present-day identity and wardrobe remain unchanged. The ending should feel hopeful but understated." }
+    { section: "Intro", visual: "Establish the world and introduce the lead character in " + setting + ". Show the situation described by the opening: " + (concept.opening || "a meaningful moment that starts the story") + ".", action: "The lead character performs one simple, meaningful action that introduces the central theme.", camera: "Begin with a wide establishing shot, then make a slow controlled push-in toward the character.", continuity: "Establish the definitive face, hairstyle, body proportions, wardrobe, and key visual props for all later scenes." },
+    { section: "Verse", visual: "Show the beginning of the central journey or relationship in " + setting + ".", action: "The lead character takes the first meaningful step connected to the lyric and story premise.", camera: "Use a clear location establishing shot, medium shots, and expressive close-ups.", continuity: "Preserve the exact lead character identity and establish any secondary character who will recur later." },
+    { section: "Pre-Chorus", visual: "Develop the situation and show what the lead character wants, values, or hopes to achieve.", action: "Show a specific interaction or decision that deepens the story without using unrelated montage.", camera: "Use smooth motivated tracking and intimate framing; let the action unfold naturally.", continuity: "Keep character identities, wardrobe logic, props, and location geography consistent." },
+    { section: "Chorus", visual: "Express the main emotional message of the song through one clear, memorable story event.", action: "The lead character experiences the emotional high point of this part of the song.", camera: "Use a composed wide shot followed by emotionally expressive close-ups, with movement guided by the music.", continuity: "The event must follow naturally from the previous scene and preserve established visual details." },
+    { section: "Verse", visual: "Introduce the central obstacle or emotional consequence described by the lyrics. " + (concept.development || ""), action: "The lead character faces a believable setback, conflict, or difficult realization.", camera: "Use restrained compositions and gradual camera movement to communicate the change in emotion.", continuity: "Preserve the same character and setting; change lighting only when motivated by the story." },
+    { section: "Chorus", visual: "Build toward the story climax: " + (concept.climax || "the lead character faces the most important choice") + ".", action: "The lead character confronts the central conflict and makes or faces the defining choice.", camera: "Use purposeful close-ups and a wider frame that reveals the consequence of the climax.", continuity: "This is the narrative peak. Keep faces, wardrobe, props, and geography consistent." },
+    { section: "Bridge", visual: "Show the lead character processing what happened and beginning to change.", action: "A quiet but meaningful realization or action shows the character's inner shift.", camera: "Use a calm wide shot, a slow push-in, and a gentle close-up; allow the moment to breathe.", continuity: "Return to established visual motifs and maintain the same lead character identity." },
+    { section: "Outro", visual: "Resolve the story in a visual way that reflects: " + (concept.ending || "the character's final emotional resolution") + ".", action: "The lead character completes the journey with a final action that gives the story a clear ending.", camera: "End with a slow pull-back into a composed wide shot; hold the final image naturally.", continuity: "Preserve the established character and visual world; the ending must feel earned and conclusive." }
   ];
   const lyricContent = String(lyrics || "").split(/\r?\n/)
     .map(line => line.trim())
@@ -78,6 +80,87 @@ function buildAutomaticStoryboard(lyrics, duration, concept) {
       continuity_notes: plan.continuity
     };
   });
+}
+
+
+function buildAutomaticConcept(lyrics, title, analysisData) {
+  const raw = String(lyrics || "");
+  const text = raw.toLowerCase();
+  const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(line => line && !/^\[.*\]$/.test(line));
+  const has = (...words) => words.some(word => text.includes(word));
+  let theme = "perjalanan hidup dan penerimaan";
+  let tone = "Drama emosional";
+  let premise = "Seseorang menghadapi perubahan besar dalam hidup, belajar memahami dirinya, lalu menemukan keberanian untuk melangkah ke depan.";
+  let conflict = "Keraguan dan keadaan yang tidak sesuai harapan membuat tokoh utama hampir menyerah.";
+  let climax = "Tokoh utama menghadapi kenyataan yang selama ini dihindari dan mengambil keputusan penting.";
+  let ending = "Tokoh utama menerima perjalanan yang telah dilalui dan melangkah ke babak baru dengan harapan.";
+  let opening = "Tokoh utama diperkenalkan dalam kesehariannya. Sebuah tempat atau benda sederhana memicu perjalanan cerita.";
+  if (has("perpisahan","berpisah","kau pergi","engkau pergi","kehilangan","air mata","terluka","luka hati","mantan","tak kembali","tinggalkan")) {
+    theme = "cinta, kehilangan, dan proses melepaskan";
+    tone = "Melankolis";
+    premise = "Seseorang mengenang hubungan yang pernah berarti, menghadapi kenyataan perpisahan, dan perlahan belajar merelakan tanpa menghapus kenangan.";
+    opening = "Tokoh utama menemukan benda atau tempat yang menyimpan kenangan tentang seseorang yang pernah dekat dengannya.";
+    conflict = "Kenangan indah bertabrakan dengan kenyataan bahwa hubungan itu telah berubah. Jarak emosional semakin terasa.";
+    climax = "Tokoh utama bertemu kembali atau mengingat momen terakhir, lalu menyadari bahwa hubungan itu tidak bisa dipaksakan kembali.";
+    ending = "Tokoh utama menyimpan kenangan dengan tenang dan memilih melanjutkan hidup.";
+  } else if (has("rindu","merindukan","kangen","menunggu","tak jumpa","jarak memisahkan")) {
+    theme = "kerinduan dan penantian";
+    tone = "Melankolis";
+    premise = "Seseorang menjalani hari-hari dalam kerinduan kepada sosok yang jauh, melewati penantian dan akhirnya menemukan cara untuk berdamai dengan jarak.";
+    opening = "Tokoh utama menjalani rutinitas sambil terus teringat seseorang yang jauh darinya.";
+    conflict = "Waktu dan jarak membuat penantian semakin berat, sementara kenangan terus hadir dalam keseharian.";
+    climax = "Tokoh utama menghadapi pilihan antara terus menunggu atau menerima keadaan yang belum pasti.";
+    ending = "Tokoh utama menemukan ketenangan, dengan harapan yang tetap hidup tanpa menghentikan langkahnya.";
+  } else if (has("bangkit","mimpi","harapan","jangan menyerah","terus melangkah","berjuang","jatuh","berdiri","masa depan","percaya diri")) {
+    theme = "perjuangan, harapan, dan kebangkitan";
+    tone = "Inspiratif";
+    premise = "Seseorang menghadapi kegagalan dan tekanan hidup, tetapi memilih bangkit, memperjuangkan impian, dan membuktikan bahwa perjalanan belum berakhir.";
+    opening = "Tokoh utama berada di titik terendah setelah sebuah kegagalan atau hambatan besar.";
+    conflict = "Usaha berulang kali menemui rintangan. Tokoh utama sempat kehilangan keyakinan, tetapi menemukan alasan untuk mencoba lagi.";
+    climax = "Tokoh utama mengambil langkah berani dan menghadapi tantangan terbesarnya.";
+    ending = "Tokoh utama belum tentu mendapatkan semua yang diinginkan, tetapi berhasil bangkit dan melanjutkan perjalanan dengan keyakinan baru.";
+  } else if (has("ibu","ayah","bunda","ayahanda","keluarga","rumah","orang tua")) {
+    theme = "keluarga, kasih sayang, dan pengorbanan";
+    tone = "Drama emosional";
+    premise = "Kisah seseorang yang menyadari besarnya kasih sayang dan pengorbanan keluarga setelah melalui perjalanan hidup yang penuh perubahan.";
+    opening = "Tokoh utama kembali ke rumah atau menemukan benda keluarga yang membangkitkan kenangan masa lalu.";
+    conflict = "Kesibukan dan jarak membuat tokoh utama menyadari momen berharga yang pernah terlewatkan.";
+    climax = "Tokoh utama akhirnya mengungkapkan rasa terima kasih dan menghadapi perasaan yang lama dipendam.";
+    ending = "Tokoh utama kembali mendekat kepada keluarga dan menghargai waktu bersama.";
+  } else if (has("cinta","sayang","kasih","peluk","bersamamu","kekasih","bahagia")) {
+    theme = "cinta dan hubungan yang tumbuh";
+    tone = "Romantis hangat";
+    premise = "Dua orang bertemu dan membangun hubungan melalui momen sederhana, menghadapi perbedaan, lalu memilih memahami arti kebersamaan.";
+    opening = "Dua tokoh bertemu dalam situasi sederhana yang kemudian menjadi awal hubungan mereka.";
+    conflict = "Perbedaan dan kesibukan menguji kedekatan mereka, tetapi keduanya belajar saling memahami.";
+    climax = "Kedua tokoh mengungkapkan perasaan dan menentukan arah hubungan mereka.";
+    ending = "Keduanya melanjutkan perjalanan bersama dengan komitmen yang lebih matang.";
+  } else if (has("kenangan","dulu","pernah","masa lalu","masa kecil")) {
+    theme = "kenangan dan perjalanan waktu";
+    tone = "Melankolis";
+    premise = "Tokoh utama kembali menelusuri tempat dan momen dari masa lalu, menyadari perubahan yang terjadi, lalu berdamai dengan perjalanan waktu.";
+    opening = "Sebuah foto, surat, atau tempat lama membawa tokoh utama kembali pada kenangan.";
+    conflict = "Tokoh utama membandingkan masa lalu dengan keadaan sekarang dan menyadari bahwa banyak hal telah berubah.";
+    climax = "Tokoh utama mengunjungi kembali tempat paling berarti dan menerima bahwa waktu tidak dapat diputar kembali.";
+    ending = "Tokoh utama membawa pelajaran dari masa lalu untuk menjalani hari esok.";
+  }
+  const lyricCues = lines.slice(0, 4).join(" / ");
+  const character = "Tokoh utama Indonesia berusia sekitar 25–30 tahun; wajah, gaya rambut, bentuk tubuh, dan kostum utama harus konsisten di seluruh adegan.";
+  const setting = "Kota kecil di Indonesia; rumah, jalan kota, tempat yang memiliki makna bagi tokoh, dan satu lokasi klimaks yang konsisten dengan cerita.";
+  return {
+    premise,
+    main_character: character,
+    setting,
+    tone,
+    opening,
+    development: conflict,
+    climax,
+    ending,
+    detected_theme: theme,
+    lyric_basis: lyricCues,
+    music_duration: analysisData?.duration_seconds || null,
+    tempo_bpm_estimate: analysisData?.tempo_bpm_estimate || null
+  };
 }
 
 
@@ -472,32 +555,7 @@ export default function MusicStoryStudio({ userId }) {
   }
 
 
-  async function prepareGithubTranscription() {
-    if (!supabase || !userId) { setError("Login dan koneksi database diperlukan."); return; }
-    if (!hasAudio) { setError("Unggah file lagu terlebih dahulu."); return; }
-    if (!title.trim()) { setError("Isi judul proyek terlebih dahulu."); return; }
-    setError(""); setSaveMessage("Menyimpan audio dan menyiapkan tautan sementara...");
-    try {
-      const savedId = await saveProject();
-      if (!savedId) return;
-      const { data: project, error: projectError } = await supabase
-        .from("gv_music_story_projects")
-        .select("audio_storage_path")
-        .eq("id", savedId)
-        .eq("user_id", userId)
-        .single();
-      if (projectError || !project?.audio_storage_path) throw new Error(projectError?.message || "Audio belum tersimpan di penyimpanan proyek.");
-      const { data: signed, error: signedError } = await supabase.storage
-        .from(BUCKET)
-        .createSignedUrl(project.audio_storage_path, 60 * 60);
-      if (signedError || !signed?.signedUrl) throw new Error(signedError?.message || "Gagal membuat tautan audio sementara.");
-      if (!navigator.clipboard?.writeText) throw new Error("Browser tidak mengizinkan penyalinan otomatis. Coba gunakan Chrome melalui HTTPS.");
-      await navigator.clipboard.writeText(signed.signedUrl);
-      setSaveMessage("Tautan audio sementara sudah disalin. Buka GitHub Actions, pilih workflow Transkripsi Lirik GV Music Story, lalu tempel tautan itu pada kolom audio_url. Hasilnya tersedia sebagai artifact lyrics.txt. Tautan berlaku 1 jam.");
-    } catch (prepareError) {
-      setError("Gagal menyiapkan transkripsi GitHub: " + (prepareError?.message || "Kesalahan tidak diketahui."));
-    }
-  }
+
 
   async function saveStoryData() {
     if (!projectId) { setError("Simpan proyek Audio & Lirik terlebih dahulu."); setActiveStep("audio"); return; }
@@ -553,6 +611,22 @@ export default function MusicStoryStudio({ userId }) {
   }
 
   function updateConcept(key, value) { setStoryApproved(false); setConcept(p => ({ ...p, [key]: value })); }
+
+  async function generateConceptAutomatically() {
+    if (!lyrics.trim()) { setError("Masukkan lirik lengkap terlebih dahulu di tab Audio & Lirik."); setActiveStep("audio"); return; }
+    if (!projectId) { setError("Simpan proyek Audio & Lirik terlebih dahulu."); setActiveStep("audio"); return; }
+    setStorySaving(true); setError(""); setSaveMessage("");
+    const generated = buildAutomaticConcept(lyrics, title, analysisData);
+    setConcept(generated);
+    setStoryboard([]);
+    setStoryApproved(false);
+    const { error: updateError } = await supabase.from("gv_music_story_projects")
+      .update({ story_concept: JSON.stringify(generated), storyboard_data: [], status: "analyzed", updated_at: new Date().toISOString() })
+      .eq("id", projectId).eq("user_id", userId);
+    if (updateError) setError("Konsep berhasil disusun, tetapi gagal disimpan: " + updateError.message);
+    else { setSaveMessage("Konsep cerita otomatis berhasil dibuat dari tema dan isi lirik. Periksa lalu lanjutkan ke Storyboard."); await loadProjects(); }
+    setStorySaving(false);
+  }
 
   async function generateStoryboardAutomatically() {
     if (!projectId) { setError("Simpan proyek Audio & Lirik terlebih dahulu."); setActiveStep("audio"); return; }
@@ -665,13 +739,6 @@ export default function MusicStoryStudio({ userId }) {
             <label className="music-story-field">Lirik lengkap
               <textarea rows="12" value={lyrics} onChange={event => { setStoryApproved(false); setLyrics(event.target.value); }} placeholder={"Tempel lirik lengkap di sini.\n\nPisahkan setiap baris lirik dengan baris baru."} />
             </label>
-            <div className="music-story-action-row">
-              <button type="button" className="music-story-secondary" onClick={prepareGithubTranscription} disabled={saving || !hasAudio}>
-                ♫ Siapkan Transkripsi via GitHub Actions
-              </button>
-              <a className="music-story-analysis-note" href="https://github.com/untungaqlagibejo/Getaran/actions/workflows/transcribe-gv-music-story.yml" target="_blank" rel="noreferrer">Buka GitHub Actions</a>
-            </div>
-            <p className="music-story-analysis-note">Pemrosesan memakai model open-source Bahasa Indonesia di runner CPU GitHub. Setelah workflow selesai, unduh artifact lyrics.txt lalu tempel hasilnya di kolom lirik. Model ini dilatih untuk percakapan, bukan khusus nyanyian; hasil lagu wajib diperiksa. Tidak memakai AudioShake, Whisper, GPU, atau API berbayar. Catatan: workflow manual baru bisa dijalankan setelah file masuk branch default; saat ini masih berada di branch uji coba.</p>
             <div className="music-story-form-footer">
               <span>{lyricLines.length} baris lirik · {formatDuration(duration)}</span>
               <div className="music-story-action-row">
@@ -688,7 +755,7 @@ export default function MusicStoryStudio({ userId }) {
             <div className="music-story-panel-title"><span>ALUR KERJA</span><h2>Bagaimana prosesnya?</h2></div>
             <ol className="music-story-checklist">
               <li><b>01</b><div><strong>Analisis musik</strong><p>Durasi, tempo, ketukan, energi, dan bagian vokal/instrumental.</p></div></li>
-              <li><b>02</b><div><strong>Susun cerita</strong><p>Alur pembuka, konflik, klimaks, dan penutup mengikuti lagu.</p></div></li>
+              <li><b>02</b><div><strong>Konsep otomatis</strong><p>Konsep cerita disusun dari tema dan isi lirik, lalu bisa diedit.</p></div></li>
               <li><b>03</b><div><strong>Storyboard detail</strong><p>Setiap adegan punya waktu, lirik, emosi, visual, dan gerakan kamera.</p></div></li>
               <li><b>04</b><div><strong>Produksi & sinkronisasi</strong><p>Klip disusun di timeline dan dipadukan dengan audio asli.</p></div></li>
             </ol>
@@ -710,6 +777,8 @@ export default function MusicStoryStudio({ userId }) {
         <div className="music-story-panel">
           <div className="music-story-panel-title"><span>02 / STORY ENGINE</span><h2>Rancang cerita utama</h2><p>Buat satu alur film pendek yang berkembang mengikuti perjalanan lagu.</p></div>
           <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong></div>
+          <div className="music-story-notice"><strong>Konsep dibuat dari lirik</strong><p>Sistem membaca tema dan kata kunci lirik untuk menyusun premis, tokoh, latar, konflik, klimaks, dan penutup. Hasil otomatis adalah draf awal yang bisa Mas edit.</p></div>
+          <div className="music-story-action-row"><button type="button" className="music-story-primary" disabled={storySaving || !projectId || !lyrics.trim()} onClick={generateConceptAutomatically}>{storySaving ? "Menyusun konsep…" : "✦ Generate Konsep Cerita Otomatis"}</button></div>
           <label className="music-story-field">Premis / inti cerita<textarea rows="3" value={concept.premise} onChange={e => updateConcept("premise",e.target.value)} placeholder="Apa inti cerita lagu ini?" /></label>
           <div className="music-story-grid">
             <label className="music-story-field">Tokoh utama<input value={concept.main_character} onChange={e => updateConcept("main_character",e.target.value)} /></label>
