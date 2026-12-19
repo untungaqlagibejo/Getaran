@@ -110,7 +110,6 @@ async function analyzeAudioInput(source, remoteUrl = "") {
       }
     }
 
-    const energyMax = Math.max(0.001, ...Array.from(energy));
     const blockSeconds = 5;
     const blockFrames = Math.max(1, Math.round(blockSeconds / stepSeconds));
     const energyProfile = [];
@@ -363,6 +362,7 @@ export default function MusicStoryStudio({ userId }) {
     try {
       const id = await saveProject();
       if (!id) return;
+      if (!sourceFile && !audioUrl) throw new Error("Tunggu audio tersimpan selesai dimuat, lalu coba lagi.");
       const result = await analyzeAudioInput(sourceFile, sourceFile ? "" : audioUrl);
       const { error: updateError } = await supabase.from("gv_music_story_projects")
         .update({
@@ -383,6 +383,8 @@ export default function MusicStoryStudio({ userId }) {
       setAnalyzing(false);
     }
   }
+
+  const maxEnergyLevel = Math.max(0.001, ...(analysisData?.energy_profile || []).map(item => item.rms));
 
   function goNext() {
     if (!ready) {
@@ -452,7 +454,7 @@ export default function MusicStoryStudio({ userId }) {
                 <div className="music-story-energy-bars" role="img" aria-label="Profil energi audio per lima detik">
                   {(analysisData.energy_profile || []).map((item, index) => (
                     <span key={index} title={formatDuration(item.start_seconds) + "–" + formatDuration(item.end_seconds)}
-                      style={{ height: Math.max(8, Math.round((item.rms / Math.max(0.001, ...analysisData.energy_profile.map(point => point.rms))) * 100)) + "%" }} />
+                      style={{ height: Math.max(8, Math.round((item.rms / maxEnergyLevel) * 100)) + "%" }} />
                   ))}
                 </div>
                 <p className="music-story-analysis-note">Tempo dan kandidat ketukan masih berupa perkiraan dari energi audio. Vokal, instrumen, serta timestamp lirik belum dipisahkan otomatis.</p>
