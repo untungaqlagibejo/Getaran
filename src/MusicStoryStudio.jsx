@@ -1023,7 +1023,7 @@ export default function MusicStoryStudio({ userId }) {
           {renderOutputUrl && <div className="music-story-success"><strong>Video final siap.</strong><p>MP4 16:9 sudah tersimpan. Klik tombol untuk membuka hasil render.</p><button type="button" className="music-story-primary" onClick={()=>window.open(renderOutputUrl,"_blank","noopener,noreferrer")}>Buka Video Final</button></div>}
           <div className="music-story-action-row">
             <button type="button" className="music-story-secondary" onClick={()=>setActiveStep("clips")}>← Kembali ke Prompt Adegan</button>
-            <button type="button" className="music-story-primary" disabled={!driveConnection.connected || !projectId || storyboard.length<5 || storyboard.slice(0,5).some(scene=>!scene.clip_storage_path) || renderBusy || renderStatus==="queued" || renderStatus==="processing"} onClick={startFinalRender}>{renderBusy ? "Menyiapkan render…" : renderStatus==="completed" ? "Render Ulang" : "Mulai Render Final"}</button>
+            <button type="button" className="music-story-primary" disabled={!driveConnection.connected || !projectId || storyboard.length<5 || storyboard.slice(0,5).some(scene=>!scene.clip_storage_path) || renderBusy || renderStatus==="queued" || renderStatus==="processing"} onClick={startFinalRender}>{renderBusy ? "Menyiapkan render…" : renderStatus==="completed" ? "Render Ulang 5 Video" : "Mulai Render Tes (5 Video)"}</button>
           </div>
           {saveMessage && <div className="music-story-success">{saveMessage}</div>}
           {error && <div className="music-story-error">{error}</div>}
