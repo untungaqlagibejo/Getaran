@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import CafeSessionMasterReferences from "./CafeSessionMasterReferences";
+import MusicStoryStudio from "./MusicStoryStudio";
 
 
 function cleanYoutubeTitle(value) {
@@ -65,6 +66,7 @@ function classifyCategory(text) {
 const navigation = [
   { label: "Ringkasan", icon: "⌂" },
   { label: "Produksi Musik", icon: "▣" },
+  { label: "GV Music Story", icon: "♫" },
   { label: "Video 16:9", icon: "▰" },
   { label: "Short 9:16", icon: "▯" },
   { label: "Publikasi", icon: "↗" },
@@ -2383,13 +2385,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item") + (item.label==="Buat Berkas" ? " nav-subitem" : "")} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Produksi Musik" && item.label!=="Video 16:9" && item.label!=="Short 9:16" && item.label!=="Publikasi" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Produksi Musik" && item.label!=="GV Music Story" && item.label!=="Video 16:9" && item.label!=="Short 9:16" && item.label!=="Publikasi" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Ringkasan" ? <section className="content">
+      {activePage==="GV Music Story" ? <MusicStoryStudio userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Ringkasan" ? <section className="content">
         <div className="welcome-row"><div><div className="eyebrow">VIDEO WORKSPACE</div><h1>Selamat datang, <em>{displayName}.</em></h1><p>Ruang kerja pribadi untuk menyiapkan, mengelola, dan menerbitkan video.</p></div><div className="welcome-symbol" aria-hidden="true">✳</div></div>
         <div className="section-heading"><div><span className="eyebrow">PUSAT KENDALI</span><h2>Ringkasan workspace</h2></div><span className="setup-tag"><i /> Tahap pembangunan</span></div>
         <div className="feature-grid">

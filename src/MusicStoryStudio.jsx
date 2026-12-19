@@ -1,0 +1,780 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { supabase } from "./supabaseClient";
+
+const BUCKET = "gv-music-story-assets";
+const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
+
+const STEPS = [
+  { id: "audio", label: "Audio & Lirik", number: "01" },
+  { id: "concept", label: "Konsep Cerita", number: "02" },
+  { id: "storyboard", label: "Storyboard", number: "03" },
+  { id: "clips", label: "Produksi Klip", number: "04" },
+  { id: "render", label: "Final Render", number: "05" }
+];
+
+function safeFileName(name) {
+  return String(name || "lagu-audio").normalize("NFKD")
+    .replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/-+/g, "-").slice(-100);
+}
+
+function buildScenePrompt(scene, index, concept, title) {
+  const start = formatDuration(scene.start_seconds);
+  const end = formatDuration(scene.end_seconds);
+  return [
+    "CINEMATIC STORY MUSIC VIDEO — SCENE " + String(index + 1).padStart(2, "0"),
+    "Project: " + (title || "Untitled music story"),
+    "Scene duration: " + start + " to " + end + " (match this exact segment of the original song).",
+    "GLOBAL STORY CONTINUITY: Create one coherent " + (concept.tone || "emotional drama").toLowerCase() + " short-film narrative. Main character: " + (concept.main_character || "the same lead character throughout") + ". Primary setting: " + (concept.setting || "the established story location") + ". Story premise: " + (concept.premise || "follow the established story") + ".",
+    "STORY ARC: Opening: " + (concept.opening || "establish the story naturally") + ". Development: " + (concept.development || "build the emotional progression") + ". Climax: " + (concept.climax || "follow the song climax") + ". Ending: " + (concept.ending || "resolve the story naturally") + ".",
+    "Keep the same face, age, hairstyle, wardrobe, accessories, body proportions, visual identity, location layout, props, lighting logic, and cinematic color treatment across every scene. Do not redesign characters or relocate the story without an explicit storyboard reason.",
+    "NARRATIVE POSITION: " + (scene.music_section || "Song section") + ". This scene must continue naturally from the previous scene and lead naturally into the next; do not create a random montage.",
+    "LYRIC CUE: " + (scene.lyric_excerpt || "No specific lyric excerpt; follow the song's emotional progression."),
+    "VISUAL: " + (scene.visual_description || "Show the story action clearly and cinematically."),
+    "CHARACTER ACTION: " + (scene.character_action || "Use restrained, believable movement that supports the story."),
+    "CAMERA: " + (scene.camera || "Use motivated cinematic framing and smooth controlled camera movement."),
+    "CONTINUITY NOTES: " + (scene.continuity_notes || "Preserve all established character, costume, prop, and location continuity."),
+    "MUSIC SYNC: Match visible action, cuts, gestures, and emotional changes to the supplied song segment. Respect the lyric cue and musical section. Do not invent lip-sync or singing when the scene is not explicitly a performance.",
+    "FORMAT AND QUALITY: 16:9 widescreen, cinematic live-action look, natural human motion, consistent lighting, detailed environment, stable anatomy, clean composition. No captions, no subtitles, no logos, no watermarks, no split screens.",
+    "OUTPUT: One continuous shot/scene for this storyboard time range. Preserve story continuity; avoid abrupt unrelated imagery."
+  ].join("\n\n");
+}
+
+function formatDuration(seconds) {
+  if (!Number.isFinite(Number(seconds)) || Number(seconds) <= 0) return "—";
+  const value = Math.floor(Number(seconds));
+  return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0");
+}
+
+
+function buildAutomaticStoryboard(lyrics, duration, concept) {
+  const scenePlans = [
+    { section: "Intro", visual: "Establish the present-day world. " + (concept.opening || "The main character is alone with an object that triggers a memory."), action: "The main character quietly discovers or studies a meaningful keepsake, revealing restrained longing.", camera: "Begin with a wide establishing shot, then make a slow controlled push-in and finish on a meaningful detail.", continuity: "Present-day timeline. Establish the lead character's definitive face, hairstyle, wardrobe, and key keepsake for all later scenes." },
+    { section: "Verse", visual: "Transition into a warm flashback showing the first meaningful encounter between the two lead characters in " + (concept.setting || "the established story location") + ".", action: "The two characters notice each other, exchange a natural smile, and begin a conversation.", camera: "Use a location establishing shot, alternating medium shots, and gentle close-ups of their expressions.", continuity: "Flashback look with warmer light. Keep both lead characters' faces and physical identities identical in every later flashback." },
+    { section: "Pre-Chorus", visual: "Show the couple building a happy relationship through one specific, believable shared moment in " + (concept.setting || "the established setting") + ".", action: "They walk together, laugh naturally, and share a small affectionate gesture.", camera: "Use smooth tracking shots and intimate medium close-ups; avoid montage or unrelated cutaways.", continuity: "Keep the same flashback wardrobe, character identities, and warm visual treatment." },
+    { section: "Chorus", visual: "Show the emotional peak of their happiest period, expressing the meaning of the lyrics through a clear shared action.", action: "The couple pause together, look at one another, and enjoy a quiet moment of closeness.", camera: "Use a graceful wide shot followed by emotionally expressive close-ups, with movement guided by the music.", continuity: "The couple and location must match the established flashback scenes exactly." },
+    { section: "Verse", visual: "Let the relationship begin to change. Show emotional distance through a grounded everyday situation, not exaggerated conflict.", action: "The couple become distracted and distant; one tries to speak while the other looks away.", camera: "Frame them with increasing negative space, using restrained static compositions and slow lateral movement.", continuity: "Preserve the same characters and believable wardrobe. Shift lighting gradually toward cooler, more muted tones." },
+    { section: "Chorus", visual: "Build toward the separation. Show the two characters facing the reality that their relationship is ending.", action: "They meet for a difficult final conversation, exchange a sad look, and slowly part ways.", camera: "Use balanced two-shots, close-ups of restrained emotion, then a wider shot as distance grows between them.", continuity: "This is the emotional climax. Keep faces and wardrobe consistent; avoid melodramatic gestures." },
+    { section: "Bridge", visual: "Return to the present. The main character revisits a meaningful place and begins accepting the past.", action: "The main character looks around, takes a breath, and lets the memory go with a subtle expression of acceptance.", camera: "Use a quiet wide shot, a slow push-in, and a gentle close-up; allow the scene to breathe.", continuity: "Return to the present-day wardrobe, lighting, and visual palette established in Scene 1." },
+    { section: "Outro", visual: "Resolve the story with the main character moving forward into a calm new moment.", action: "The main character gives a small peaceful smile and walks forward, leaving the keepsake behind or putting it away.", camera: "End with a slow pull-back into a composed wide shot; hold the final image naturally.", continuity: "Present-day identity and wardrobe remain unchanged. The ending should feel hopeful but understated." }
+  ];
+  const lyricContent = String(lyrics || "").split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => line && !/^\[.*\]$/.test(line));
+  const total = Math.max(1, Number(duration) || 240);
+  const chunkSize = Math.ceil(lyricContent.length / scenePlans.length);
+  return scenePlans.map((plan, index) => {
+    const start = Number((total * index / scenePlans.length).toFixed(2));
+    const end = Number((total * (index + 1) / scenePlans.length).toFixed(2));
+    const excerpt = lyricContent.slice(index * chunkSize, (index + 1) * chunkSize).join(" / ");
+    return {
+      id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + "-" + index),
+      start_seconds: start,
+      end_seconds: end,
+      music_section: plan.section,
+      lyric_excerpt: excerpt || "Ikuti perkembangan emosi musik pada bagian ini.",
+      visual_description: plan.visual + " Story premise: " + (concept.premise || "Follow the established song story.") + " Overall tone: " + (concept.tone || "Drama emosional") + ".",
+      character_action: plan.action,
+      camera: plan.camera,
+      continuity_notes: plan.continuity
+    };
+  });
+}
+
+
+async function analyzeAudioInput(source, remoteUrl = "") {
+  let bytes;
+  if (source) bytes = await source.arrayBuffer();
+  else {
+    if (!remoteUrl) throw new Error("Audio belum tersedia untuk dianalisis.");
+    const response = await fetch(remoteUrl);
+    if (!response.ok) throw new Error("Gagal mengambil audio tersimpan untuk analisis.");
+    bytes = await response.arrayBuffer();
+  }
+
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) throw new Error("Browser ini belum mendukung Web Audio API.");
+  const context = new AudioContextClass();
+  try {
+    const buffer = await context.decodeAudioData(bytes.slice(0));
+    const stepSeconds = 0.05;
+    const frameSize = Math.max(1, Math.floor(buffer.sampleRate * stepSeconds));
+    const frameCount = Math.ceil(buffer.length / frameSize);
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index));
+    const energy = new Float32Array(frameCount);
+
+    for (let frame = 0; frame < frameCount; frame++) {
+      const start = frame * frameSize;
+      const end = Math.min(buffer.length, start + frameSize);
+      let sum = 0;
+      let count = 0;
+      for (const channel of channels) {
+        for (let i = start; i < end; i++) {
+          const sample = channel[i];
+          sum += sample * sample;
+          count++;
+        }
+      }
+      energy[frame] = count ? Math.sqrt(sum / count) : 0;
+    }
+
+    const novelty = new Float32Array(frameCount);
+    let noveltyMean = 0;
+    for (let i = 1; i < frameCount; i++) {
+      novelty[i] = Math.max(0, energy[i] - energy[i - 1]);
+      noveltyMean += novelty[i];
+    }
+    noveltyMean /= Math.max(1, frameCount - 1);
+    let variance = 0;
+    for (let i = 1; i < frameCount; i++) {
+      const centered = novelty[i] - noveltyMean;
+      variance += centered * centered;
+    }
+    const denominatorBase = variance || 1;
+
+    let best = { bpm: 0, lag: 0, score: -1 };
+    for (let bpm = 60; bpm <= 180; bpm++) {
+      const lag = Math.max(1, Math.round(60 / bpm / stepSeconds));
+      if (lag >= frameCount / 2) continue;
+      let covariance = 0;
+      let leftEnergy = 0;
+      let rightEnergy = 0;
+      for (let i = lag; i < frameCount; i++) {
+        const left = novelty[i] - noveltyMean;
+        const right = novelty[i - lag] - noveltyMean;
+        covariance += left * right;
+        leftEnergy += left * left;
+        rightEnergy += right * right;
+      }
+      const score = covariance / Math.sqrt((leftEnergy || 1) * (rightEnergy || 1));
+      if (score > best.score) best = { bpm: Math.round(60 / (lag * stepSeconds)), lag, score };
+    }
+
+    let phase = 0;
+    if (best.lag > 0) {
+      let bestPhaseScore = -Infinity;
+      for (let candidate = 0; candidate < best.lag; candidate++) {
+        let score = 0;
+        for (let i = candidate; i < frameCount; i += best.lag) score += novelty[i];
+        if (score > bestPhaseScore) { bestPhaseScore = score; phase = candidate; }
+      }
+    }
+
+    const beatInterval = best.lag * stepSeconds;
+    const beatGrid = [];
+    if (beatInterval > 0) {
+      for (let time = phase * stepSeconds; time < buffer.duration && beatGrid.length < 300; time += beatInterval) {
+        beatGrid.push(Number(time.toFixed(3)));
+      }
+    }
+
+    const blockSeconds = 5;
+    const blockFrames = Math.max(1, Math.round(blockSeconds / stepSeconds));
+    const energyProfile = [];
+    for (let start = 0; start < frameCount; start += blockFrames) {
+      const end = Math.min(frameCount, start + blockFrames);
+      let sum = 0;
+      for (let i = start; i < end; i++) sum += energy[i];
+      energyProfile.push({
+        start_seconds: Number((start * stepSeconds).toFixed(1)),
+        end_seconds: Number(Math.min(buffer.duration, end * stepSeconds).toFixed(1)),
+        rms: Number((sum / Math.max(1, end - start)).toFixed(5))
+      });
+    }
+
+    return {
+      analysis_version: "gv-music-story-browser-v1",
+      duration_seconds: Number(buffer.duration.toFixed(3)),
+      sample_rate: buffer.sampleRate,
+      tempo_bpm_estimate: best.bpm || null,
+      tempo_correlation_score: Number(Math.max(0, best.score).toFixed(3)),
+      tempo_confidence: best.score >= 0.45 ? "medium" : best.score >= 0.25 ? "low" : "very_low",
+      beat_interval_seconds_estimate: beatInterval ? Number(beatInterval.toFixed(3)) : null,
+      beat_grid_candidates_seconds: beatGrid,
+      energy_profile_seconds_per_block: blockSeconds,
+      energy_profile: energyProfile,
+      limitations: [
+        "Tempo dan kandidat ketukan dihitung dari perubahan energi audio; hasilnya perkiraan, bukan beat/downbeat yang dijamin tepat.",
+        "Belum memisahkan vokal dan instrumen.",
+        "Belum menyelaraskan timestamp lirik secara otomatis.",
+        "Struktur lagu dan emosi adegan masih perlu ditinjau."
+      ]
+    };
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+export default function MusicStoryStudio({ userId }) {
+  const [activeStep, setActiveStep] = useState("audio");
+  const [projectId, setProjectId] = useState("");
+  const [title, setTitle] = useState("");
+  const [audioFile, setAudioFile] = useState(null);
+  const [audioStoragePath, setAudioStoragePath] = useState("");
+  const [audioUrl, setAudioUrl] = useState("");
+  const [duration, setDuration] = useState(0);
+  const [lyrics, setLyrics] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [savedProjects, setSavedProjects] = useState([]);
+  const [loadingProjects, setLoadingProjects] = useState(true);
+  const [analysisData, setAnalysisData] = useState(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [concept, setConcept] = useState({ premise: "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" });
+  const [storyboard, setStoryboard] = useState([]);
+  const [storySaving, setStorySaving] = useState(false);
+  const [storyApproved, setStoryApproved] = useState(false);
+  const [promptBusy, setPromptBusy] = useState(false);
+
+  const lyricLines = useMemo(
+    () => lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
+    [lyrics]
+  );
+  const hasAudio = Boolean(audioFile || audioStoragePath);
+  const storyboardChecks = useMemo(() => {
+    const issues = [];
+    if (!concept.premise.trim()) issues.push("Premis cerita belum diisi.");
+    if (!concept.main_character.trim()) issues.push("Tokoh utama belum diisi.");
+    if (!concept.setting.trim()) issues.push("Lokasi cerita belum diisi.");
+    if (!storyboard.length) issues.push("Belum ada adegan storyboard.");
+    const sorted = [...storyboard].sort((a,b) => Number(a.start_seconds)-Number(b.start_seconds));
+    sorted.forEach((scene,index) => {
+      const start=Number(scene.start_seconds), end=Number(scene.end_seconds);
+      if (!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start) issues.push("Adegan "+(index+1)+": rentang waktu tidak valid.");
+      if (duration>0 && end>duration+0.05) issues.push("Adegan "+(index+1)+": melewati durasi lagu.");
+      if (!String(scene.visual_description||"").trim()) issues.push("Adegan "+(index+1)+": deskripsi visual belum diisi.");
+      if (index>0 && start<Number(sorted[index-1].end_seconds)-0.05) issues.push("Adegan "+(index+1)+": waktunya bertumpuk dengan adegan sebelumnya.");
+    });
+    return issues;
+  }, [concept, storyboard, duration]);
+  const ready = Boolean(hasAudio && lyrics.trim());
+
+  async function loadProjects() {
+    if (!supabase || !userId) { setLoadingProjects(false); return; }
+    setLoadingProjects(true);
+    const { data, error: queryError } = await supabase
+      .from("gv_music_story_projects")
+      .select("id,title,audio_file_name,audio_storage_path,duration_seconds,status,updated_at")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(12);
+    if (queryError) setError("Gagal memuat proyek tersimpan: " + queryError.message);
+    else setSavedProjects(data || []);
+    setLoadingProjects(false);
+  }
+
+  useEffect(() => { loadProjects(); }, [userId]);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    async function resolveAudioUrl() {
+      if (audioFile) {
+        objectUrl = URL.createObjectURL(audioFile);
+        if (active) setAudioUrl(objectUrl);
+        return;
+      }
+      if (audioStoragePath && supabase) {
+        const { data, error: signedError } = await supabase.storage.from(BUCKET)
+          .createSignedUrl(audioStoragePath, 60 * 60);
+        if (!active) return;
+        if (signedError) setError("Audio tersimpan tidak dapat dibuka: " + signedError.message);
+        setAudioUrl(data?.signedUrl || "");
+        return;
+      }
+      if (active) setAudioUrl("");
+    }
+    resolveAudioUrl();
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [audioFile, audioStoragePath]);
+
+  function chooseAudio(event) {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    setError("");
+    setSaveMessage("");
+    if (!file) return;
+    if (!/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name) && !file.type.startsWith("audio/")) {
+      setError("Pilih file audio MP3, WAV, M4A, AAC, OGG, atau FLAC.");
+      return;
+    }
+    if (file.size > MAX_AUDIO_BYTES) {
+      setError("Ukuran file maksimal 100 MB.");
+      return;
+    }
+    setAudioFile(file);
+    setStoryApproved(false);
+    setAnalysisData(null);
+    if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, ""));
+    setDuration(0);
+  }
+
+  async function saveProject() {
+    if (!supabase || !userId) {
+      setError("Koneksi database belum tersedia. Periksa konfigurasi Supabase.");
+      return;
+    }
+    if (!title.trim()) {
+      setError("Isi judul proyek terlebih dahulu.");
+      return;
+    }
+    if (!hasAudio) {
+      setError("Unggah file audio terlebih dahulu.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setSaveMessage("");
+    let currentId = projectId;
+    let previousPath = audioStoragePath;
+    try {
+      const basePayload = {
+        user_id: userId,
+        title: title.trim(),
+        lyrics_text: lyrics,
+        duration_seconds: duration || null,
+        analysis_data: analysisData || {},
+        story_concept: JSON.stringify(concept),
+        storyboard_data: storyboard,
+        status: storyApproved ? "approved" : (analysisData?.tempo_bpm_estimate ? "analyzed" : (audioStoragePath || audioFile ? "uploaded" : "draft"))
+      };
+      if (currentId) {
+        const { error: updateError } = await supabase.from("gv_music_story_projects")
+          .update({ ...basePayload, updated_at: new Date().toISOString() })
+          .eq("id", currentId).eq("user_id", userId);
+        if (updateError) throw updateError;
+      } else {
+        const { data, error: insertError } = await supabase.from("gv_music_story_projects")
+          .insert(basePayload).select("id").single();
+        if (insertError) throw insertError;
+        currentId = data.id;
+        setProjectId(currentId);
+      }
+
+      let nextPath = previousPath;
+      if (audioFile) {
+        const fileName = safeFileName(audioFile.name);
+        nextPath = userId + "/" + currentId + "/" + Date.now() + "-" + fileName;
+        const { error: uploadError } = await supabase.storage.from(BUCKET)
+          .upload(nextPath, audioFile, {
+            contentType: audioFile.type || "audio/mpeg",
+            cacheControl: "3600",
+            upsert: false
+          });
+        if (uploadError) throw uploadError;
+        const { error: audioUpdateError } = await supabase.from("gv_music_story_projects")
+          .update({
+            audio_storage_path: nextPath,
+            audio_file_name: audioFile.name,
+            audio_mime_type: audioFile.type || "audio/mpeg",
+            audio_size_bytes: audioFile.size,
+            duration_seconds: duration || null,
+            status: "uploaded",
+            updated_at: new Date().toISOString()
+          })
+          .eq("id", currentId).eq("user_id", userId);
+        if (audioUpdateError) {
+          await supabase.storage.from(BUCKET).remove([nextPath]);
+          throw audioUpdateError;
+        }
+        setAudioStoragePath(nextPath);
+        setAudioFile(null);
+        if (previousPath && previousPath !== nextPath) {
+          await supabase.storage.from(BUCKET).remove([previousPath]);
+        }
+      }
+      setSaveMessage("Proyek berhasil disimpan.");
+      await loadProjects();
+      return currentId;
+    } catch (saveError) {
+      setError("Gagal menyimpan proyek: " + (saveError?.message || "Kesalahan tidak diketahui."));
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function openProject(id) {
+    if (!supabase || !userId) return;
+    setError("");
+    setSaveMessage("");
+    const { data, error: queryError } = await supabase.from("gv_music_story_projects")
+      .select("*").eq("id", id).eq("user_id", userId).single();
+    if (queryError) {
+      setError("Gagal membuka proyek: " + queryError.message);
+      return;
+    }
+    setProjectId(data.id);
+    setStoryApproved(data.status === "approved");
+    setTitle(data.title || "");
+    setLyrics(data.lyrics_text || "");
+    setDuration(Number(data.duration_seconds) || 0);
+    setAnalysisData(data.analysis_data && Object.keys(data.analysis_data).length ? data.analysis_data : null);
+    try { setConcept(data.story_concept ? JSON.parse(data.story_concept) : { premise: "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" }); } catch { setConcept({ premise: data.story_concept || "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" }); }
+    setStoryboard(Array.isArray(data.storyboard_data) ? data.storyboard_data : []);
+    setAudioStoragePath(data.audio_storage_path || "");
+    setAudioFile(null);
+    setActiveStep("audio");
+    setSaveMessage("Proyek dimuat.");
+  }
+
+  function newProject() {
+    setProjectId("");
+    setStoryApproved(false);
+    setTitle("");
+    setAudioFile(null);
+    setAudioStoragePath("");
+    setDuration(0);
+    setAnalysisData(null);
+    setConcept({ premise: "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" });
+    setStoryboard([]);
+    setLyrics("");
+    setError("");
+    setSaveMessage("");
+    setActiveStep("audio");
+  }
+
+  async function runAnalysis() {
+    if (!ready) {
+      setError("Unggah audio terlebih dahulu sebelum analisis.");
+      return;
+    }
+    setAnalyzing(true);
+    setError("");
+    setSaveMessage("");
+    const sourceFile = audioFile;
+    try {
+      const id = await saveProject();
+      if (!id) return;
+      if (!sourceFile && !audioUrl) throw new Error("Tunggu audio tersimpan selesai dimuat, lalu coba lagi.");
+      const result = await analyzeAudioInput(sourceFile, sourceFile ? "" : audioUrl);
+      const { error: updateError } = await supabase.from("gv_music_story_projects")
+        .update({
+          analysis_data: result,
+          duration_seconds: result.duration_seconds,
+          status: "analyzed",
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", id).eq("user_id", userId);
+      if (updateError) throw updateError;
+      setDuration(result.duration_seconds);
+      setAnalysisData(result);
+      setSaveMessage("Analisis selesai dan hasilnya tersimpan.");
+      await loadProjects();
+    } catch (analysisError) {
+      setError("Analisis audio gagal: " + (analysisError?.message || "Kesalahan tidak diketahui."));
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+
+  async function prepareGithubTranscription() {
+    if (!supabase || !userId) { setError("Login dan koneksi database diperlukan."); return; }
+    if (!hasAudio) { setError("Unggah file lagu terlebih dahulu."); return; }
+    if (!title.trim()) { setError("Isi judul proyek terlebih dahulu."); return; }
+    setError(""); setSaveMessage("Menyimpan audio dan menyiapkan tautan sementara...");
+    try {
+      const savedId = await saveProject();
+      if (!savedId) return;
+      const { data: project, error: projectError } = await supabase
+        .from("gv_music_story_projects")
+        .select("audio_storage_path")
+        .eq("id", savedId)
+        .eq("user_id", userId)
+        .single();
+      if (projectError || !project?.audio_storage_path) throw new Error(projectError?.message || "Audio belum tersimpan di penyimpanan proyek.");
+      const { data: signed, error: signedError } = await supabase.storage
+        .from(BUCKET)
+        .createSignedUrl(project.audio_storage_path, 60 * 60);
+      if (signedError || !signed?.signedUrl) throw new Error(signedError?.message || "Gagal membuat tautan audio sementara.");
+      if (!navigator.clipboard?.writeText) throw new Error("Browser tidak mengizinkan penyalinan otomatis. Coba gunakan Chrome melalui HTTPS.");
+      await navigator.clipboard.writeText(signed.signedUrl);
+      setSaveMessage("Tautan audio sementara sudah disalin. Buka GitHub Actions, pilih workflow Transkripsi Lirik GV Music Story, lalu tempel tautan itu pada kolom audio_url. Hasilnya tersedia sebagai artifact lyrics.txt. Tautan berlaku 1 jam.");
+    } catch (prepareError) {
+      setError("Gagal menyiapkan transkripsi GitHub: " + (prepareError?.message || "Kesalahan tidak diketahui."));
+    }
+  }
+
+  async function saveStoryData() {
+    if (!projectId) { setError("Simpan proyek Audio & Lirik terlebih dahulu."); setActiveStep("audio"); return; }
+    setStorySaving(true); setError(""); setSaveMessage("");
+    const { error: updateError } = await supabase.from("gv_music_story_projects")
+      .update({ story_concept: JSON.stringify(concept), storyboard_data: storyboard, status: "storyboard_ready", updated_at: new Date().toISOString() })
+      .eq("id", projectId).eq("user_id", userId);
+    if (updateError) setError("Gagal menyimpan: " + updateError.message);
+    else setSaveMessage("Konsep dan storyboard berhasil disimpan.");
+    setStorySaving(false); await loadProjects();
+  }
+  async function approveStoryboard() {
+    if (!projectId) { setError("Simpan proyek Audio & Lirik terlebih dahulu."); return; }
+    if (storyboardChecks.length) { setError("Storyboard belum lolos pemeriksaan: " + storyboardChecks[0]); return; }
+    setStorySaving(true); setError(""); setSaveMessage("");
+    const { error: approvalError } = await supabase.from("gv_music_story_projects")
+      .update({ story_concept: JSON.stringify(concept), storyboard_data: storyboard, status: "approved", updated_at: new Date().toISOString() })
+      .eq("id", projectId).eq("user_id", userId);
+    if (approvalError) setError("Gagal menyetujui storyboard: " + approvalError.message);
+    else { setStoryApproved(true); setSaveMessage("Storyboard disetujui. Tahap Produksi Klip sekarang dapat dibuka."); }
+    setStorySaving(false); await loadProjects();
+  }
+
+  function generateScenePrompts() {
+    if (!storyApproved) { setError("Setujui storyboard terlebih dahulu."); return; }
+    setError("");
+    setStoryboard(items => items.map((scene, index) => ({
+      ...scene,
+      prompt_text: buildScenePrompt(scene, index, concept, title)
+    })));
+    setSaveMessage("Prompt untuk seluruh adegan berhasil dibuat. Periksa dan edit sebelum disalin.");
+  }
+  async function saveScenePrompts() {
+    if (!projectId || !supabase) { setError("Proyek belum tersimpan."); return; }
+    setPromptBusy(true); setError(""); setSaveMessage("");
+    const { error: updateError } = await supabase.from("gv_music_story_projects")
+      .update({ storyboard_data: storyboard, updated_at: new Date().toISOString() })
+      .eq("id", projectId).eq("user_id", userId);
+    if (updateError) setError("Gagal menyimpan prompt: " + updateError.message);
+    else { setSaveMessage("Prompt adegan berhasil disimpan."); await loadProjects(); }
+    setPromptBusy(false);
+  }
+  async function copyAllPrompts() {
+    const text = storyboard.map((scene, index) =>
+      "===== ADEGAN " + String(index + 1).padStart(2, "0") + " | " + formatDuration(scene.start_seconds) + "–" + formatDuration(scene.end_seconds) + " =====\n" + (scene.prompt_text || "(Prompt belum dibuat)")
+    ).join("\\n\\n");
+    try { await navigator.clipboard.writeText(text); setSaveMessage("Semua prompt berhasil disalin."); }
+    catch { setError("Clipboard tidak tersedia. Salin prompt per adegan dari kotak teks."); }
+  }
+  async function copyOnePrompt(value) {
+    try { await navigator.clipboard.writeText(value || ""); setSaveMessage("Prompt adegan berhasil disalin."); }
+    catch { setError("Clipboard tidak tersedia di browser ini."); }
+  }
+
+  function updateConcept(key, value) { setStoryApproved(false); setConcept(p => ({ ...p, [key]: value })); }
+
+  async function generateStoryboardAutomatically() {
+    if (!projectId) { setError("Simpan proyek Audio & Lirik terlebih dahulu."); setActiveStep("audio"); return; }
+    if (!concept.premise.trim() || !concept.main_character.trim() || !concept.setting.trim()) {
+      setError("Lengkapi premis, tokoh utama, dan lokasi di Konsep Cerita terlebih dahulu.");
+      setActiveStep("concept");
+      return;
+    }
+    if (!lyrics.trim() || !duration) { setError("Lirik dan durasi audio harus tersedia."); return; }
+    const generated = buildAutomaticStoryboard(lyrics, duration, concept);
+    setStoryApproved(false);
+    setStoryboard(generated);
+    setStorySaving(true);
+    setError("");
+    setSaveMessage("");
+    const { error: updateError } = await supabase.from("gv_music_story_projects")
+      .update({ story_concept: JSON.stringify(concept), storyboard_data: generated, status: "storyboard_ready", updated_at: new Date().toISOString() })
+      .eq("id", projectId).eq("user_id", userId);
+    if (updateError) setError("Storyboard dibuat, tetapi gagal disimpan: " + updateError.message);
+    else { setSaveMessage("Storyboard otomatis berhasil dibuat dan disimpan. Periksa setiap adegan sebelum disetujui."); await loadProjects(); }
+    setStorySaving(false);
+  }
+
+  function addScene() {
+    setStoryApproved(false);
+    const prev = storyboard[storyboard.length - 1];
+    const start = prev ? Number(prev.end_seconds) || 0 : 0;
+    setStoryboard(items => [...items, { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), start_seconds: start, end_seconds: Math.min(Number(duration) || start + 15, start + 15), music_section: "Verse", lyric_excerpt: "", visual_description: "", character_action: "", camera: "", continuity_notes: "" }]);
+  }
+  function updateScene(id, key, value) { setStoryApproved(false); setStoryboard(items => items.map(s => s.id === id ? { ...s, [key]: value } : s)); }
+  function removeScene(id) { setStoryApproved(false); setStoryboard(items => items.filter(s => s.id !== id)); }
+
+  const maxEnergyLevel = Math.max(0.001, ...(analysisData?.energy_profile || []).map(item => item.rms));
+
+  async function goNext() {
+    if (!ready) {
+      setError("Unggah audio dan masukkan lirik terlebih dahulu.");
+      return;
+    }
+    setError("");
+    const id = await saveProject();
+    if (id) setActiveStep("concept");
+  }
+
+  return (
+    <section className="content music-story-page">
+      <div className="music-story-heading">
+        <div>
+          <div className="eyebrow">PRODUKSI VIDEO MUSIK BERBASIS CERITA</div>
+          <h1>GV <em>Music Story</em></h1>
+          <p>Bangun video musik 16:9 sebagai satu cerita utuh mengikuti perjalanan lagu dari awal sampai akhir.</p>
+        </div>
+        <div className="music-story-heading-actions">
+          <button type="button" className="music-story-secondary" onClick={newProject}>＋ Proyek Baru</button>
+          <div className="music-story-format"><strong>16:9</strong><span>FULL SONG</span></div>
+        </div>
+      </div>
+
+      <nav className="music-story-steps" aria-label="Tahapan GV Music Story">
+        {STEPS.map((step, index) => (
+          <button key={step.id} type="button"
+            className={activeStep === step.id ? "music-story-step active" : "music-story-step"}
+            onClick={() => { if ((step.id === "clips" || step.id === "render") && !storyApproved) { setError("Selesaikan dan setujui storyboard terlebih dahulu."); setActiveStep("storyboard"); return; } setError(""); setActiveStep(step.id); }}>
+            <span>{step.number}</span><strong>{step.label}</strong>
+            {index < STEPS.length - 1 && <i aria-hidden="true">›</i>}
+          </button>
+        ))}
+      </nav>
+
+      {activeStep === "audio" && (
+        <div className="music-story-grid">
+          <article className="music-story-panel">
+            <div className="music-story-panel-title"><span>01 / SUMBER MUSIK</span><h2>Masukkan audio dan lirik</h2><p>Gunakan file lagu final. Audio asli akan menjadi acuan durasi video.</p></div>
+            <label className="music-story-field">Judul proyek
+              <input value={title} onChange={event => setTitle(event.target.value)} placeholder="Contoh: Rindu yang Tertinggal" />
+            </label>
+            <div className="music-story-upload">
+              <div className="music-story-upload-icon">♫</div>
+              <strong>{audioFile ? audioFile.name : savedProjects.find(item => item.id === projectId)?.audio_file_name || (audioStoragePath ? "Audio tersimpan di proyek" : "Unggah file lagu")}</strong>
+              <span>{audioFile ? (audioFile.size / (1024 * 1024)).toFixed(1) + " MB" : "MP3, WAV, M4A, AAC, OGG, atau FLAC · Maks. 100 MB"}</span>
+              <label className="music-story-file-button">Pilih Audio<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" onChange={chooseAudio} /></label>
+            </div>
+            {audioUrl && (
+              <div className="music-story-audio-preview">
+                <audio controls src={audioUrl} onLoadedMetadata={event => {
+                  const seconds = Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0;
+                  if (seconds > 0) setDuration(seconds);
+                }} />
+                <span>Durasi terdeteksi: {formatDuration(duration)}</span>
+              </div>
+            )}
+            {analysisData && (
+              <div className="music-story-analysis">
+                <div className="music-story-analysis-head"><strong>Hasil analisis awal</strong><span>PERKIRAAN OTOMATIS</span></div>
+                <div className="music-story-analysis-stats">
+                  <div><b>{analysisData.tempo_bpm_estimate || "—"}</b><span>BPM perkiraan</span></div>
+                  <div><b>{formatDuration(analysisData.duration_seconds)}</b><span>Durasi audio</span></div>
+                  <div><b>{analysisData.tempo_confidence || "—"}</b><span>Keyakinan tempo</span></div>
+                </div>
+                <div className="music-story-energy-label">Profil energi lagu · blok 5 detik</div>
+                <div className="music-story-energy-bars" role="img" aria-label="Profil energi audio per lima detik">
+                  {(analysisData.energy_profile || []).map((item, index) => (
+                    <span key={index} title={formatDuration(item.start_seconds) + "–" + formatDuration(item.end_seconds)}
+                      style={{ height: Math.max(8, Math.round((item.rms / maxEnergyLevel) * 100)) + "%" }} />
+                  ))}
+                </div>
+                <p className="music-story-analysis-note">Tempo dan kandidat ketukan masih berupa perkiraan dari energi audio. Vokal, instrumen, serta timestamp lirik belum dipisahkan otomatis.</p>
+              </div>
+            )}
+            <label className="music-story-field">Lirik lengkap
+              <textarea rows="12" value={lyrics} onChange={event => { setStoryApproved(false); setLyrics(event.target.value); }} placeholder={"Tempel lirik lengkap di sini.\n\nPisahkan setiap baris lirik dengan baris baru."} />
+            </label>
+            <div className="music-story-action-row">
+              <button type="button" className="music-story-secondary" onClick={prepareGithubTranscription} disabled={saving || !hasAudio}>
+                ♫ Siapkan Transkripsi via GitHub Actions
+              </button>
+              <a className="music-story-analysis-note" href="https://github.com/untungaqlagibejo/Getaran/actions/workflows/transcribe-gv-music-story.yml" target="_blank" rel="noreferrer">Buka GitHub Actions</a>
+            </div>
+            <p className="music-story-analysis-note">Pemrosesan memakai model open-source Bahasa Indonesia di runner CPU GitHub. Setelah workflow selesai, unduh artifact lyrics.txt lalu tempel hasilnya di kolom lirik. Model ini dilatih untuk percakapan, bukan khusus nyanyian; hasil lagu wajib diperiksa. Tidak memakai AudioShake, Whisper, GPU, atau API berbayar. Catatan: workflow manual baru bisa dijalankan setelah file masuk branch default; saat ini masih berada di branch uji coba.</p>
+            <div className="music-story-form-footer">
+              <span>{lyricLines.length} baris lirik · {formatDuration(duration)}</span>
+              <div className="music-story-action-row">
+                <button type="button" className="music-story-primary" onClick={saveProject} disabled={saving || !hasAudio}>{saving ? "Menyimpan…" : "Simpan Proyek"}</button>
+                <button type="button" className="music-story-secondary" onClick={runAnalysis} disabled={saving || analyzing || !ready}>{analyzing ? "Menganalisis…" : "Analisis Audio"}</button>
+                <button type="button" className="music-story-primary" onClick={goNext} disabled={!ready}>Lanjut ke Konsep Cerita <b>→</b></button>
+              </div>
+            </div>
+            {saveMessage && <div className="music-story-success">{saveMessage}</div>}
+            {error && <div className="music-story-error">{error}</div>}
+          </article>
+
+          <aside className="music-story-panel music-story-side">
+            <div className="music-story-panel-title"><span>ALUR KERJA</span><h2>Bagaimana prosesnya?</h2></div>
+            <ol className="music-story-checklist">
+              <li><b>01</b><div><strong>Analisis musik</strong><p>Durasi, tempo, ketukan, energi, dan bagian vokal/instrumental.</p></div></li>
+              <li><b>02</b><div><strong>Susun cerita</strong><p>Alur pembuka, konflik, klimaks, dan penutup mengikuti lagu.</p></div></li>
+              <li><b>03</b><div><strong>Storyboard detail</strong><p>Setiap adegan punya waktu, lirik, emosi, visual, dan gerakan kamera.</p></div></li>
+              <li><b>04</b><div><strong>Produksi & sinkronisasi</strong><p>Klip disusun di timeline dan dipadukan dengan audio asli.</p></div></li>
+            </ol>
+            <div className="music-story-notice"><strong>Catatan tahap ini</strong><p>Proyek, audio, lirik, dan hasil analisis awal tersimpan secara privat. Analisis ini memperkirakan tempo serta profil energi; sinkronisasi vokal dan timestamp lirik menyusul.</p></div>
+            <div className="music-story-project-list">
+              <div className="music-story-project-list-head"><strong>Proyek tersimpan</strong><button type="button" onClick={loadProjects}>↻</button></div>
+              {loadingProjects ? <p>Memuat proyek…</p> : savedProjects.length === 0 ? <p>Belum ada proyek tersimpan.</p> : savedProjects.map(item => (
+                <button type="button" key={item.id} className={item.id === projectId ? "music-story-project-item selected" : "music-story-project-item"} onClick={() => openProject(item.id)}>
+                  <strong>{item.title}</strong><span>{item.audio_file_name || "Audio belum diunggah"} · {formatDuration(item.duration_seconds)}</span>
+                </button>
+              ))}
+            </div>
+          </aside>
+        </div>
+      )}
+
+
+      {activeStep === "concept" && (
+        <div className="music-story-panel">
+          <div className="music-story-panel-title"><span>02 / STORY ENGINE</span><h2>Rancang cerita utama</h2><p>Buat satu alur film pendek yang berkembang mengikuti perjalanan lagu.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong></div>
+          <label className="music-story-field">Premis / inti cerita<textarea rows="3" value={concept.premise} onChange={e => updateConcept("premise",e.target.value)} placeholder="Apa inti cerita lagu ini?" /></label>
+          <div className="music-story-grid">
+            <label className="music-story-field">Tokoh utama<input value={concept.main_character} onChange={e => updateConcept("main_character",e.target.value)} /></label>
+            <label className="music-story-field">Lokasi / latar<input value={concept.setting} onChange={e => updateConcept("setting",e.target.value)} /></label>
+          </div>
+          <label className="music-story-field">Nuansa cerita<select value={concept.tone} onChange={e => updateConcept("tone",e.target.value)}>{["Drama emosional","Romantis hangat","Melankolis","Inspiratif","Komedi ringan","Sinema realistis"].map(x=><option key={x}>{x}</option>)}</select></label>
+          <div className="music-story-grid">
+            {["opening","development","climax","ending"].map((k,i)=><label className="music-story-field" key={k}>{["Pembuka","Perkembangan konflik","Klimaks","Penutup"][i]}<textarea rows="3" value={concept[k]} onChange={e=>updateConcept(k,e.target.value)} placeholder={["Bagaimana cerita dimulai?","Apa yang berkembang?","Momen emosional terkuat?","Bagaimana cerita berakhir?"][i]} /></label>)}
+          </div>
+          <div className="music-story-action-row"><button className="music-story-primary" type="button" disabled={storySaving||!projectId} onClick={saveStoryData}>{storySaving?"Menyimpan…":"Simpan Konsep"}</button><button className="music-story-secondary" type="button" onClick={()=>setActiveStep("storyboard")}>Lanjut ke Storyboard →</button></div>
+          {!projectId&&<p className="music-story-analysis-note">Simpan proyek Audio & Lirik terlebih dahulu.</p>}
+          {saveMessage&&<div className="music-story-success">{saveMessage}</div>}{error&&<div className="music-story-error">{error}</div>}
+        </div>
+      )}
+      {activeStep === "storyboard" && (
+        <div className="music-story-panel">
+          <div className="music-story-panel-title"><span>03 / SCENE TIMELINE</span><h2>Storyboard per adegan</h2><p>Klik Generate Storyboard Otomatis untuk mengisi seluruh adegan dari durasi, lirik, dan konsep cerita. Hasilnya bisa diedit dan perlu diperiksa sebelum disetujui.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title}</strong><span>DURASI LAGU</span><strong>{formatDuration(duration)}</strong><span>ADEGAN</span><strong>{storyboard.length}</strong></div>
+          {storyboard.map((s,i)=><article className="music-story-panel" key={s.id} style={{marginBottom:16}}>
+            <div className="music-story-panel-title"><span>ADEGAN {String(i+1).padStart(2,"0")}</span><button type="button" className="music-story-secondary" onClick={()=>removeScene(s.id)}>Hapus adegan</button></div>
+            <div className="music-story-grid">
+              <label className="music-story-field">Mulai (detik)<input type="number" min="0" step="0.1" value={s.start_seconds} onChange={e=>updateScene(s.id,"start_seconds",e.target.value)} /></label>
+              <label className="music-story-field">Selesai (detik)<input type="number" min="0" step="0.1" value={s.end_seconds} onChange={e=>updateScene(s.id,"end_seconds",e.target.value)} /></label>
+              <label className="music-story-field">Bagian lagu<select value={s.music_section} onChange={e=>updateScene(s.id,"music_section",e.target.value)}>{["Intro","Verse","Pre-Chorus","Chorus","Interlude","Bridge","Outro"].map(x=><option key={x}>{x}</option>)}</select></label>
+              <label className="music-story-field">Potongan lirik<input value={s.lyric_excerpt} onChange={e=>updateScene(s.id,"lyric_excerpt",e.target.value)} /></label>
+            </div>
+            <label className="music-story-field">Deskripsi visual<textarea rows="2" value={s.visual_description} onChange={e=>updateScene(s.id,"visual_description",e.target.value)} /></label>
+            <div className="music-story-grid"><label className="music-story-field">Aksi tokoh<textarea rows="2" value={s.character_action} onChange={e=>updateScene(s.id,"character_action",e.target.value)} /></label><label className="music-story-field">Kamera & gerakan<textarea rows="2" value={s.camera} onChange={e=>updateScene(s.id,"camera",e.target.value)} /></label></div>
+            <label className="music-story-field">Catatan kontinuitas<textarea rows="2" value={s.continuity_notes} onChange={e=>updateScene(s.id,"continuity_notes",e.target.value)} /></label>
+          </article>)}
+          <div className="music-story-action-row"><button type="button" className="music-story-primary" disabled={storySaving||!projectId||!lyrics.trim()||!duration} onClick={generateStoryboardAutomatically}>{storySaving?"Membuat & menyimpan…":"✦ Generate Storyboard Otomatis"}</button><button type="button" className="music-story-secondary" onClick={addScene}>＋ Tambah Adegan Manual</button><button type="button" className="music-story-secondary" disabled={storySaving||!projectId} onClick={saveStoryData}>{storySaving?"Menyimpan…":"Simpan Storyboard"}</button><button type="button" className="music-story-primary" disabled={storySaving||!projectId||storyboardChecks.length>0} onClick={approveStoryboard}>{storySaving?"Memproses…":"Setujui Storyboard"}</button></div>
+          <div className={storyboardChecks.length ? "music-story-notice" : "music-story-success"}><strong>{storyApproved ? "Storyboard telah disetujui" : storyboardChecks.length ? "Perlu diperbaiki sebelum persetujuan" : "Storyboard siap disetujui"}</strong>{storyboardChecks.length ? <ul>{storyboardChecks.map((issue,i)=><li key={i}>{issue}</li>)}</ul> : <p>Waktu adegan valid, tidak bertumpuk, dan setiap adegan memiliki deskripsi visual.</p>}</div>
+          {!projectId&&<p className="music-story-analysis-note">Simpan proyek Audio & Lirik terlebih dahulu.</p>}
+          {saveMessage&&<div className="music-story-success">{saveMessage}</div>}{error&&<div className="music-story-error">{error}</div>}
+        </div>
+      )}
+      {activeStep === "clips" && storyApproved && (
+        <div className="music-story-panel">
+          <div className="music-story-panel-title"><span>04 / PROMPT STUDIO</span><h2>Prompt video per adegan</h2><p>Prompt dibuat dari storyboard dan aturan kontinuitas cerita. Periksa serta sesuaikan setiap prompt sebelum menyalinnya ke Flow.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>ADEGAN</span><strong>{storyboard.length}</strong><span>FORMAT</span><strong>16:9</strong></div>
+          <div className="music-story-notice"><strong>Aturan produksi</strong><p>Semua prompt mempertahankan tokoh, pakaian, lokasi, properti, dan gaya visual yang sama. Setiap adegan mengikuti rentang waktu lagu serta cue liriknya. Prompt berbahasa Inggris agar siap ditempel ke Flow; label dan storyboard tetap dapat Mas edit dalam bahasa Indonesia.</p></div>
+          <div className="music-story-action-row">
+            <button type="button" className="music-story-primary" onClick={generateScenePrompts}>✦ Buat Prompt Semua Adegan</button>
+            <button type="button" className="music-story-secondary" onClick={saveScenePrompts} disabled={promptBusy || !storyboard.some(s => s.prompt_text)}>{promptBusy ? "Menyimpan…" : "Simpan Prompt"}</button>
+            <button type="button" className="music-story-secondary" onClick={copyAllPrompts} disabled={!storyboard.some(s => s.prompt_text)}>Salin Semua Prompt</button>
+          </div>
+          {storyboard.map((scene,index) => (
+            <article className="music-story-panel" key={scene.id} style={{marginBottom:16}}>
+              <div className="music-story-panel-title"><span>ADEGAN {String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span><button type="button" className="music-story-secondary" disabled={!scene.prompt_text} onClick={()=>copyOnePrompt(scene.prompt_text)}>Salin Prompt</button></div>
+              <div className="music-story-source-summary"><span>BAGIAN LAGU</span><strong>{scene.music_section || "—"}</strong><span>CUE LIRIK</span><strong>{scene.lyric_excerpt || "Tidak ditentukan"}</strong></div>
+              <label className="music-story-field">Prompt Flow — dapat diedit
+                <textarea rows="12" value={scene.prompt_text || ""} onChange={e=>setStoryboard(items=>items.map((item,i)=>i===index?{...item,prompt_text:e.target.value}:item))} placeholder="Klik Buat Prompt Semua Adegan untuk menyusun prompt otomatis." />
+              </label>
+            </article>
+          ))}
+          <div className="music-story-action-row"><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>← Kembali ke Storyboard</button><button type="button" className="music-story-primary" onClick={saveScenePrompts} disabled={promptBusy || !storyboard.some(s => s.prompt_text)}>{promptBusy ? "Menyimpan…" : "Simpan Perubahan Prompt"}</button></div>
+          {saveMessage&&<div className="music-story-success">{saveMessage}</div>}{error&&<div className="music-story-error">{error}</div>}
+          <p className="music-story-analysis-note">Tahap ini hanya menyiapkan teks prompt. Tidak menjalankan Flow, tidak membuat klip, dan tidak memakai kredit.</p>
+        </div>
+      )}
+      {activeStep === "render" && storyApproved && (
+        <div className="music-story-panel music-story-placeholder"><div className="music-story-placeholder-icon">▶</div><div className="eyebrow">TAHAP 05</div><h2>Final Render</h2><p>Final render akan menggabungkan klip adegan dengan audio asli sesuai timeline lagu. Tahap render belum diaktifkan.</p><div className="music-story-source-summary"><span>PROYEK</span><strong>{title||"Belum diberi judul"}</strong><span>JUMLAH ADEGAN</span><strong>{storyboard.length}</strong></div><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("clips")}>← Kembali ke Prompt Adegan</button></div>
+      )}
+      {(activeStep === "clips" || activeStep === "render") && !storyApproved && <div className="music-story-panel"><h2>Storyboard belum disetujui</h2><p>Periksa storyboard dan setujui terlebih dahulu sebelum masuk tahap produksi.</p><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>Buka Storyboard</button></div>}
+      <footer>GETARAN VIRTUAL <span>•</span> GV MUSIC STORY</footer>
+    </section>
+  );
+}

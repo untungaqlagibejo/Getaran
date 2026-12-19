@@ -5,10 +5,18 @@ on:
     branches: [main]
     paths:
       - "music-story-worker/**"
+      - "functions/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/validate-music-story.yml"
   pull_request:
     paths:
       - "music-story-worker/**"
+      - "functions/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/validate-music-story.yml"
 
 permissions:
@@ -25,8 +33,21 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile analyzer
-        run: python -m py_compile music-story-worker/analyze_audio.py music-story-worker/test_analyze_audio.py
+      - name: Compile analyzer and transcription experiment
+        run: python -m py_compile music-story-worker/analyze_audio.py music-story-worker/test_analyze_audio.py music-story-worker/transcribe_indonesian.py
       - name: Run unit tests
         working-directory: music-story-worker
         run: python -m unittest -v
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: npm install
+      - name: Build GETARAN VIRTUAL
+        run: npm run build
