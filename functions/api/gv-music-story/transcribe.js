@@ -105,6 +105,11 @@ export async function onRequestGet({ request, env }) {
     if (!/^[a-zA-Z0-9_-]{6,160}$/.test(taskId)) return json({ error: "ID tugas tidak valid." }, 400);
 
     const task = await audioShakeRequest("/tasks/" + encodeURIComponent(taskId), apiKey);
+    let taskMetadata = {};
+    try { taskMetadata = JSON.parse(task.metadata || "{}"); } catch { taskMetadata = {}; }
+    if (taskMetadata.owner !== user.id || taskMetadata.product !== "GETARAN_VIRTUAL_GV_MUSIC_STORY") {
+      return json({ error: "Tugas transkripsi tidak ditemukan untuk akun ini." }, 404);
+    }
     const target = (task.targets || []).find(item => item.model === "transcription") || (task.targets || [])[0];
     if (!target) return json({ status: "processing" });
     if (target.status === "error" || target.error) {
