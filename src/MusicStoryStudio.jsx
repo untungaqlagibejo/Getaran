@@ -370,17 +370,6 @@ export default function MusicStoryStudio({ userId }) {
 
   useEffect(() => { refreshDriveConnection(); }, [userId]);
 
-  async function disconnectGoogleDrive() {
-    if (!window.confirm("Putuskan koneksi Google Drive dari GETARAN VIRTUAL?")) return;
-    setDriveBusy(true);
-    const { error: disconnectError } = await supabase.functions.invoke("google-drive-oauth-callback", {
-      body: { action: "disconnect" }
-    });
-    setDriveBusy(false);
-    if (disconnectError) setError("Gagal memutus koneksi Google Drive: " + disconnectError.message);
-    else setDriveConnection({ connected: false, google_email: "" });
-  }
-
   useEffect(() => {
     let active = true;
     let objectUrl = "";
