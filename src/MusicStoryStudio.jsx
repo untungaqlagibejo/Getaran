@@ -1002,9 +1002,9 @@ export default function MusicStoryStudio({ userId }) {
               </div>
             ))}
           </div>
-          {storyboard.map((scene,index) => (
+          {storyboard.slice(0,5).map((scene,index) => (
             <article className="music-story-panel" key={scene.id} style={{marginBottom:16}}>
-              <div className="music-story-panel-title"><span>ADEGAN {String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span><strong>{scene.clip_storage_path ? "Video tersimpan" : "Video belum diunggah"}</strong></div>
+              <div className="music-story-panel-title"><span>VIDEO TES {String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span><strong>{scene.clip_storage_path ? "Video tersimpan" : "Video belum diunggah"}</strong></div>
               <div className="music-story-source-summary"><span>BAGIAN LAGU</span><strong>{scene.music_section || "—"}</strong><span>NAMA FILE</span><strong>{scene.clip_file_name || "Belum ada file"}</strong></div>
               <label className="music-story-file-button">{clipBusy[scene.id] ? "Mengunggah…" : scene.clip_storage_path ? "Ganti Video Klip" : "Pilih Video Klip"}
                 <input type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.webm,.m4v" disabled={Boolean(clipBusy[scene.id]) || renderStatus === "queued" || renderStatus === "processing"} onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file) uploadSceneClip(scene.id,file); }} />
