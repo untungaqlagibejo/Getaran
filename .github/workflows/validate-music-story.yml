@@ -14,6 +14,7 @@ on:
   pull_request:
     paths:
       - "music-story-worker/**"
+      - "render-worker/music_story_render.py"
       - "functions/**"
       - "src/**"
       - "package.json"
