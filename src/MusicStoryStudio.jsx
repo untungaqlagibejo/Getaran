@@ -85,12 +85,12 @@ function buildFlowParts(scene,sceneIndex,concept,title) {
     const referenceRule="REFERENCE INPUT: For EVERY clip, use the same approved MASTER CHARACTER, MASTER LOCATION, and MASTER VISUAL STYLE reference images. These master images remain the visual references for the entire music video. Do NOT use a previous generated video as an input or continuation reference. Each clip is generated independently from the master images and this clip's prompt.";
     const progression=["Begin the scene naturally and establish the action.","Continue the same uninterrupted event; advance the character action slightly.","Develop the same event with a natural emotional or physical progression.","Move toward the scene's key visual beat without changing location or identity.","Complete this scene's action and create a stable ending frame that can lead into the next scene."][Math.min(partIndex,4)];
     const prompt=[
-      "FLOW CONTINUOUS MUSIC VIDEO — SCENE "+String(sceneIndex+1).padStart(2,"0")+" / PART "+String(partIndex+1).padStart(2,"0"),
+      "FLOW MUSIC VIDEO — CLIP "+String(sceneIndex+1).padStart(2,"0")+",
       "Project: "+(title||"Music Story")+". Segment time: "+formatDuration(partStart)+" to "+formatDuration(partEnd)+". Generate exactly "+seconds+" seconds.",
       referenceRule,
       "GLOBAL LOCK: "+(concept.main_character||"same lead character")+". Location: "+(concept.setting||"same established location")+". Story premise: "+(concept.premise||"continue the approved story")+". Tone: "+(concept.tone||"emotional drama")+".",
-      "SCENE STORY: "+(scene.visual_description||"Continue the approved storyboard scene.")+" Character action: "+(scene.character_action||"natural meaningful movement")+".",
-      "PART PROGRESSION: "+progression,
+      "STORY MOMENT: "+(scene.visual_description||"Continue the approved storyboard scene.")+" Character action: "+(scene.character_action||"natural meaningful movement")+".",
+      "CLIP ACTION: "+progression,
       "LYRIC AND MUSIC CUE: "+(scene.lyric_excerpt||"Follow the emotional movement of the original song")+". Music section: "+(scene.music_section||"Song section")+".",
       "CAMERA: "+(scene.camera||"Smooth motivated cinematic camera movement")+". CONTINUITY: "+(scene.continuity_notes||"No identity, wardrobe, prop, or location changes")+".",
       "16:9 cinematic live action, realistic motion, stable anatomy, no captions, no subtitles, no logos, no watermark, no split screen. This is one independent 10-second clip in the same music-video story. Follow the master reference images and this clip's prompt; do not use any previous video as reference."
@@ -938,10 +938,10 @@ export default function MusicStoryStudio({ userId }) {
       )}
       {activeStep === "storyboard" && (
         <div className="music-story-panel">
-          <div className="music-story-panel-title"><span>03 / SCENE TIMELINE</span><h2>Storyboard per adegan</h2><p>Klik Generate Storyboard Otomatis untuk mengisi seluruh adegan dari durasi, lirik, dan konsep cerita. Hasilnya bisa diedit dan perlu diperiksa sebelum disetujui.</p></div>
-          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title}</strong><span>DURASI LAGU</span><strong>{formatDuration(duration)}</strong><span>ADEGAN</span><strong>{storyboard.length}</strong></div>
+          <div className="music-story-panel-title"><span>03 / SCENE TIMELINE</span><h2>Timeline klip 10 detik</h2><p>Generate otomatis membuat satu klip untuk setiap 10 detik musik, mengikuti durasi, lirik, dan konsep cerita. Hasilnya bisa diedit dan perlu diperiksa sebelum disetujui.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title}</strong><span>DURASI LAGU</span><strong>{formatDuration(duration)}</strong><span>JUMLAH KLIP</span><strong>{storyboard.length}</strong></div>
           {storyboard.map((s,i)=><article className="music-story-panel" key={s.id} style={{marginBottom:16}}>
-            <div className="music-story-panel-title"><span>ADEGAN {String(i+1).padStart(2,"0")}</span><button type="button" className="music-story-secondary" onClick={()=>removeScene(s.id)}>Hapus adegan</button></div>
+            <div className="music-story-panel-title"><span>KLIP {String(i+1).padStart(2,"0")}</span><button type="button" className="music-story-secondary" onClick={()=>removeScene(s.id)}>Hapus adegan</button></div>
             <div className="music-story-grid">
               <label className="music-story-field">Mulai (detik)<input type="number" min="0" step="0.1" value={s.start_seconds} onChange={e=>updateScene(s.id,"start_seconds",e.target.value)} /></label>
               <label className="music-story-field">Selesai (detik)<input type="number" min="0" step="0.1" value={s.end_seconds} onChange={e=>updateScene(s.id,"end_seconds",e.target.value)} /></label>
@@ -974,7 +974,7 @@ export default function MusicStoryStudio({ userId }) {
           </div>
           {storyboard.map((scene,index) => (
             <article className="music-story-panel" key={scene.id} style={{marginBottom:16}}>
-              <div className="music-story-panel-title"><span>ADEGAN {String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span><button type="button" className="music-story-secondary" disabled={!scene.prompt_text} onClick={()=>copyOnePrompt(scene.prompt_text)}>Salin Prompt</button></div>
+              <div className="music-story-panel-title"><span>KLIP {String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span><button type="button" className="music-story-secondary" disabled={!scene.prompt_text} onClick={()=>copyOnePrompt(scene.prompt_text)}>Salin Prompt</button></div>
               <div className="music-story-source-summary"><span>BAGIAN LAGU</span><strong>{scene.music_section || "—"}</strong><span>CUE LIRIK</span><strong>{scene.lyric_excerpt || "Tidak ditentukan"}</strong></div>
               {(scene.flow_parts||[]).length ? scene.flow_parts.map((part,partIndex)=><label className="music-story-field" key={part.part_number}>Prompt Flow bagian {part.part_number} · {formatDuration(part.start_seconds)}–{formatDuration(part.end_seconds)} ({part.duration_seconds} detik)<textarea rows="8" value={part.prompt_text||""} onChange={e=>setStoryboard(items=>items.map((item,i)=>i===index?{...item,flow_parts:item.flow_parts.map((p,j)=>j===partIndex?{...p,prompt_text:e.target.value}:p),prompt_text:item.flow_parts.map((p,j)=>j===partIndex?e.target.value:p.prompt_text).join("\n\n===== NEXT FLOW PART =====\n\n")}:item))}/><button type="button" className="music-story-secondary" onClick={()=>copyOnePrompt(part.prompt_text)}>Salin bagian {part.part_number}</button></label>) : <p className="music-story-analysis-note">Klik Buat Prompt Semua Adegan untuk membuat prompt berkelanjutan.</p>}
             </article>
@@ -991,7 +991,7 @@ export default function MusicStoryStudio({ userId }) {
           <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>DURASI</span><strong>{formatDuration(duration)}</strong><span>KLIP TERUNGGAH</span><strong>{storyboard.filter(scene => scene.clip_storage_path).length} / {storyboard.length}</strong><span>FORMAT</span><strong>1920 × 1080 · 16:9</strong></div>
           <div className="music-story-notice"><strong>Susunan timeline</strong><p>Setiap klip 10 detik mengisi rentang waktunya sendiri. Klip terakhir dipotong sesuai durasi lagu. Audio asli menjadi satu jalur kontinu dari awal hingga akhir. Render dijalankan di GitHub Actions menggunakan FFmpeg, tanpa GPU dan tanpa layanan berbayar tambahan.</p></div>
           <div className="music-story-panel" style={{marginBottom:16}}>
-            <div className="music-story-panel-title"><span>PREVIEW TIMELINE</span><strong>{storyboard.length} ADEGAN</strong></div>
+            <div className="music-story-panel-title"><span>PREVIEW TIMELINE</span><strong>{storyboard.length} KLIP</strong></div>
             {storyboard.map((scene,index) => (
               <div className="music-story-source-summary" key={scene.id} style={{marginBottom:8}}>
                 <span>{String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span>
@@ -1005,7 +1005,7 @@ export default function MusicStoryStudio({ userId }) {
             <article className="music-story-panel" key={scene.id} style={{marginBottom:16}}>
               <div className="music-story-panel-title"><span>ADEGAN {String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span><strong>{scene.clip_storage_path ? "Video tersimpan" : "Video belum diunggah"}</strong></div>
               <div className="music-story-source-summary"><span>BAGIAN LAGU</span><strong>{scene.music_section || "—"}</strong><span>NAMA FILE</span><strong>{scene.clip_file_name || "Belum ada file"}</strong></div>
-              <label className="music-story-file-button">{clipBusy[scene.id] ? "Mengunggah…" : scene.clip_storage_path ? "Ganti Video Adegan" : "Pilih Video Adegan"}
+              <label className="music-story-file-button">{clipBusy[scene.id] ? "Mengunggah…" : scene.clip_storage_path ? "Ganti Video Klip" : "Pilih Video Klip"}
                 <input type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.webm,.m4v" disabled={Boolean(clipBusy[scene.id]) || renderStatus === "queued" || renderStatus === "processing"} onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file) uploadSceneClip(scene.id,file); }} />
               </label>
               {scene.clip_storage_path && <button type="button" className="music-story-secondary" onClick={async()=>{const url=await openSceneClip(scene);if(url)window.open(url,"_blank","noopener,noreferrer");}}>Pratinjau Video</button>}
