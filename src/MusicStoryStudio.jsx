@@ -417,7 +417,7 @@ export default function MusicStoryStudio({ userId }) {
     if (!projectId) { setError("Simpan proyek Audio & Lirik terlebih dahulu."); setActiveStep("audio"); return; }
     setStorySaving(true); setError(""); setSaveMessage("");
     const { error: updateError } = await supabase.from("gv_music_story_projects")
-      .update({ story_concept: JSON.stringify(concept), storyboard_data: storyboard, updated_at: new Date().toISOString() })
+      .update({ story_concept: JSON.stringify(concept), storyboard_data: storyboard, status: "storyboard_ready", updated_at: new Date().toISOString() })
       .eq("id", projectId).eq("user_id", userId);
     if (updateError) setError("Gagal menyimpan: " + updateError.message);
     else setSaveMessage("Konsep dan storyboard berhasil disimpan.");
@@ -474,7 +474,7 @@ export default function MusicStoryStudio({ userId }) {
         {STEPS.map((step, index) => (
           <button key={step.id} type="button"
             className={activeStep === step.id ? "music-story-step active" : "music-story-step"}
-            onClick={() => { setError(""); setActiveStep(step.id); }}>
+            onClick={() => { if ((step.id === "clips" || step.id === "render") && !storyApproved) { setError("Selesaikan dan setujui storyboard terlebih dahulu."); setActiveStep("storyboard"); return; } setError(""); setActiveStep(step.id); }}>
             <span>{step.number}</span><strong>{step.label}</strong>
             {index < STEPS.length - 1 && <i aria-hidden="true">›</i>}
           </button>
@@ -592,14 +592,16 @@ export default function MusicStoryStudio({ userId }) {
             <div className="music-story-grid"><label className="music-story-field">Aksi tokoh<textarea rows="2" value={s.character_action} onChange={e=>updateScene(s.id,"character_action",e.target.value)} /></label><label className="music-story-field">Kamera & gerakan<textarea rows="2" value={s.camera} onChange={e=>updateScene(s.id,"camera",e.target.value)} /></label></div>
             <label className="music-story-field">Catatan kontinuitas<textarea rows="2" value={s.continuity_notes} onChange={e=>updateScene(s.id,"continuity_notes",e.target.value)} /></label>
           </article>)}
-          <div className="music-story-action-row"><button type="button" className="music-story-secondary" onClick={addScene}>＋ Tambah Adegan</button><button type="button" className="music-story-primary" disabled={storySaving||!projectId} onClick={saveStoryData}>{storySaving?"Menyimpan…":"Simpan Storyboard"}</button></div>
+          <div className="music-story-action-row"><button type="button" className="music-story-secondary" onClick={addScene}>＋ Tambah Adegan</button><button type="button" className="music-story-secondary" disabled={storySaving||!projectId} onClick={saveStoryData}>{storySaving?"Menyimpan…":"Simpan Storyboard"}</button><button type="button" className="music-story-primary" disabled={storySaving||!projectId||storyboardChecks.length>0} onClick={approveStoryboard}>{storySaving?"Memproses…":"Setujui Storyboard"}</button></div>
+          <div className={storyboardChecks.length ? "music-story-notice" : "music-story-success"}><strong>{storyApproved ? "Storyboard telah disetujui" : storyboardChecks.length ? "Perlu diperbaiki sebelum persetujuan" : "Storyboard siap disetujui"}</strong>{storyboardChecks.length ? <ul>{storyboardChecks.map((issue,i)=><li key={i}>{issue}</li>)}</ul> : <p>Waktu adegan valid, tidak bertumpuk, dan setiap adegan memiliki deskripsi visual.</p>}</div>
           {!projectId&&<p className="music-story-analysis-note">Simpan proyek Audio & Lirik terlebih dahulu.</p>}
           {saveMessage&&<div className="music-story-success">{saveMessage}</div>}{error&&<div className="music-story-error">{error}</div>}
         </div>
       )}
-      {(activeStep === "clips" || activeStep === "render") && (
+      {(activeStep === "clips" || activeStep === "render") && storyApproved && (
         <div className="music-story-panel music-story-placeholder"><div className="music-story-placeholder-icon">{activeStep==="clips"?"▰":"▶"}</div><div className="eyebrow">TAHAP {STEPS.find(s=>s.id===activeStep)?.number}</div><h2>{STEPS.find(s=>s.id===activeStep)?.label}</h2><p>{activeStep==="clips"?"Produksi klip menunggu storyboard ditinjau dan disetujui. Belum ada kredit generator yang digunakan.":"Final render akan menggabungkan adegan dengan audio asli tanpa menggeser sinkronisasi."}</p><div className="music-story-source-summary"><span>PROYEK</span><strong>{title||"Belum diberi judul"}</strong><span>JUMLAH ADEGAN</span><strong>{storyboard.length}</strong></div><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>← Kembali ke Storyboard</button></div>
       )}
+      {(activeStep === "clips" || activeStep === "render") && !storyApproved && <div className="music-story-panel"><h2>Storyboard belum disetujui</h2><p>Periksa storyboard dan setujui terlebih dahulu sebelum masuk tahap produksi.</p><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>Buka Storyboard</button></div>}
       <footer>GETARAN VIRTUAL <span>•</span> GV MUSIC STORY</footer>
     </section>
   );
