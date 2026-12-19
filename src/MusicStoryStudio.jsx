@@ -23,6 +23,130 @@ function formatDuration(seconds) {
   return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0");
 }
 
+
+async function analyzeAudioInput(source, remoteUrl = "") {
+  let bytes;
+  if (source) bytes = await source.arrayBuffer();
+  else {
+    if (!remoteUrl) throw new Error("Audio belum tersedia untuk dianalisis.");
+    const response = await fetch(remoteUrl);
+    if (!response.ok) throw new Error("Gagal mengambil audio tersimpan untuk analisis.");
+    bytes = await response.arrayBuffer();
+  }
+
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) throw new Error("Browser ini belum mendukung Web Audio API.");
+  const context = new AudioContextClass();
+  try {
+    const buffer = await context.decodeAudioData(bytes.slice(0));
+    const stepSeconds = 0.05;
+    const frameSize = Math.max(1, Math.floor(buffer.sampleRate * stepSeconds));
+    const frameCount = Math.ceil(buffer.length / frameSize);
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index));
+    const energy = new Float32Array(frameCount);
+
+    for (let frame = 0; frame < frameCount; frame++) {
+      const start = frame * frameSize;
+      const end = Math.min(buffer.length, start + frameSize);
+      let sum = 0;
+      let count = 0;
+      for (const channel of channels) {
+        for (let i = start; i < end; i++) {
+          const sample = channel[i];
+          sum += sample * sample;
+          count++;
+        }
+      }
+      energy[frame] = count ? Math.sqrt(sum / count) : 0;
+    }
+
+    const novelty = new Float32Array(frameCount);
+    let noveltyMean = 0;
+    for (let i = 1; i < frameCount; i++) {
+      novelty[i] = Math.max(0, energy[i] - energy[i - 1]);
+      noveltyMean += novelty[i];
+    }
+    noveltyMean /= Math.max(1, frameCount - 1);
+    let variance = 0;
+    for (let i = 1; i < frameCount; i++) {
+      const centered = novelty[i] - noveltyMean;
+      variance += centered * centered;
+    }
+    const denominatorBase = variance || 1;
+
+    let best = { bpm: 0, lag: 0, score: -1 };
+    for (let bpm = 60; bpm <= 180; bpm++) {
+      const lag = Math.max(1, Math.round(60 / bpm / stepSeconds));
+      if (lag >= frameCount / 2) continue;
+      let covariance = 0;
+      let leftEnergy = 0;
+      let rightEnergy = 0;
+      for (let i = lag; i < frameCount; i++) {
+        const left = novelty[i] - noveltyMean;
+        const right = novelty[i - lag] - noveltyMean;
+        covariance += left * right;
+        leftEnergy += left * left;
+        rightEnergy += right * right;
+      }
+      const score = covariance / Math.sqrt((leftEnergy || 1) * (rightEnergy || 1));
+      if (score > best.score) best = { bpm: Math.round(60 / (lag * stepSeconds)), lag, score };
+    }
+
+    let phase = 0;
+    if (best.lag > 0) {
+      let bestPhaseScore = -Infinity;
+      for (let candidate = 0; candidate < best.lag; candidate++) {
+        let score = 0;
+        for (let i = candidate; i < frameCount; i += best.lag) score += novelty[i];
+        if (score > bestPhaseScore) { bestPhaseScore = score; phase = candidate; }
+      }
+    }
+
+    const beatInterval = best.lag * stepSeconds;
+    const beatGrid = [];
+    if (beatInterval > 0) {
+      for (let time = phase * stepSeconds; time < buffer.duration && beatGrid.length < 300; time += beatInterval) {
+        beatGrid.push(Number(time.toFixed(3)));
+      }
+    }
+
+    const blockSeconds = 5;
+    const blockFrames = Math.max(1, Math.round(blockSeconds / stepSeconds));
+    const energyProfile = [];
+    for (let start = 0; start < frameCount; start += blockFrames) {
+      const end = Math.min(frameCount, start + blockFrames);
+      let sum = 0;
+      for (let i = start; i < end; i++) sum += energy[i];
+      energyProfile.push({
+        start_seconds: Number((start * stepSeconds).toFixed(1)),
+        end_seconds: Number(Math.min(buffer.duration, end * stepSeconds).toFixed(1)),
+        rms: Number((sum / Math.max(1, end - start)).toFixed(5))
+      });
+    }
+
+    return {
+      analysis_version: "gv-music-story-browser-v1",
+      duration_seconds: Number(buffer.duration.toFixed(3)),
+      sample_rate: buffer.sampleRate,
+      tempo_bpm_estimate: best.bpm || null,
+      tempo_correlation_score: Number(Math.max(0, best.score).toFixed(3)),
+      tempo_confidence: best.score >= 0.45 ? "medium" : best.score >= 0.25 ? "low" : "very_low",
+      beat_interval_seconds_estimate: beatInterval ? Number(beatInterval.toFixed(3)) : null,
+      beat_grid_candidates_seconds: beatGrid,
+      energy_profile_seconds_per_block: blockSeconds,
+      energy_profile: energyProfile,
+      limitations: [
+        "Tempo dan kandidat ketukan dihitung dari perubahan energi audio; hasilnya perkiraan, bukan beat/downbeat yang dijamin tepat.",
+        "Belum memisahkan vokal dan instrumen.",
+        "Belum menyelaraskan timestamp lirik secara otomatis.",
+        "Struktur lagu dan emosi adegan masih perlu ditinjau."
+      ]
+    };
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
 export default function MusicStoryStudio({ userId }) {
   const [activeStep, setActiveStep] = useState("audio");
   const [projectId, setProjectId] = useState("");
@@ -37,6 +161,8 @@ export default function MusicStoryStudio({ userId }) {
   const [saveMessage, setSaveMessage] = useState("");
   const [savedProjects, setSavedProjects] = useState([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
+  const [analysisData, setAnalysisData] = useState(null);
+  const [analyzing, setAnalyzing] = useState(false);
 
   const lyricLines = useMemo(
     () => lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
@@ -130,7 +256,8 @@ export default function MusicStoryStudio({ userId }) {
         title: title.trim(),
         lyrics_text: lyrics,
         duration_seconds: duration || null,
-        status: audioStoragePath || audioFile ? "uploaded" : "draft"
+        analysis_data: analysisData || {},
+        status: analysisData?.tempo_bpm_estimate ? "analyzed" : (audioStoragePath || audioFile ? "uploaded" : "draft")
       };
       if (currentId) {
         const { error: updateError } = await supabase.from("gv_music_story_projects")
@@ -180,7 +307,7 @@ export default function MusicStoryStudio({ userId }) {
       setSaveMessage("Proyek berhasil disimpan.");
       await loadProjects();
     } catch (saveError) {
-      setError("Gagal menyimpan proyek: " + (saveError?.message || "Kesalahan tidak diketahui."));
+      setError("Gagal menyimpan proyek: " + (saveError?.message || "Kesalahan tidak diketahui."));\n      return null;
     } finally {
       setSaving(false);
     }
@@ -216,6 +343,39 @@ export default function MusicStoryStudio({ userId }) {
     setError("");
     setSaveMessage("");
     setActiveStep("audio");
+  }
+
+  async function runAnalysis() {
+    if (!ready) {
+      setError("Unggah audio terlebih dahulu sebelum analisis.");
+      return;
+    }
+    setAnalyzing(true);
+    setError("");
+    setSaveMessage("");
+    const sourceFile = audioFile;
+    try {
+      const id = await saveProject();
+      if (!id) return;
+      const result = await analyzeAudioInput(sourceFile, sourceFile ? "" : audioUrl);
+      const { error: updateError } = await supabase.from("gv_music_story_projects")
+        .update({
+          analysis_data: result,
+          duration_seconds: result.duration_seconds,
+          status: "analyzed",
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", id).eq("user_id", userId);
+      if (updateError) throw updateError;
+      setDuration(result.duration_seconds);
+      setAnalysisData(result);
+      setSaveMessage("Analisis selesai dan hasilnya tersimpan.");
+      await loadProjects();
+    } catch (analysisError) {
+      setError("Analisis audio gagal: " + (analysisError?.message || "Kesalahan tidak diketahui."));
+    } finally {
+      setAnalyzing(false);
+    }
   }
 
   function goNext() {
@@ -274,13 +434,31 @@ export default function MusicStoryStudio({ userId }) {
                 <span>Durasi terdeteksi: {formatDuration(duration)}</span>
               </div>
             )}
+            {analysisData && (
+              <div className="music-story-analysis">
+                <div className="music-story-analysis-head"><strong>Hasil analisis awal</strong><span>PERKIRAAN OTOMATIS</span></div>
+                <div className="music-story-analysis-stats">
+                  <div><b>{analysisData.tempo_bpm_estimate || "—"}</b><span>BPM perkiraan</span></div>
+                  <div><b>{formatDuration(analysisData.duration_seconds)}</b><span>Durasi audio</span></div>
+                  <div><b>{analysisData.tempo_confidence || "—"}</b><span>Keyakinan tempo</span></div>
+                </div>
+                <div className="music-story-energy-label">Profil energi lagu · blok 5 detik</div>
+                <div className="music-story-energy-bars" role="img" aria-label="Profil energi audio per lima detik">
+                  {(analysisData.energy_profile || []).map((item, index) => (
+                    <span key={index} title={formatDuration(item.start_seconds) + "–" + formatDuration(item.end_seconds)}
+                      style={{ height: Math.max(8, Math.round(item.rms * 100)) + "%" }} />
+                  ))}
+                </div>
+                <p className="music-story-analysis-note">Tempo dan kandidat ketukan masih berupa perkiraan dari energi audio. Vokal, instrumen, serta timestamp lirik belum dipisahkan otomatis.</p>
+              </div>
+            )}
             <label className="music-story-field">Lirik lengkap
               <textarea rows="12" value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder={"Tempel lirik lengkap di sini.\n\nPisahkan setiap baris lirik dengan baris baru."} />
             </label>
             <div className="music-story-form-footer">
               <span>{lyricLines.length} baris lirik · {formatDuration(duration)}</span>
               <div className="music-story-action-row">
-                <button type="button" className="music-story-primary" onClick={saveProject} disabled={saving || !ready}>{saving ? "Menyimpan…" : "Simpan Proyek"}</button>
+                <button type="button" className="music-story-primary" onClick={saveProject} disabled={saving || !ready}>{saving ? "Menyimpan…" : "Simpan Proyek"}</button>\n                <button type="button" className="music-story-secondary" onClick={runAnalysis} disabled={saving || analyzing || !ready}>{analyzing ? "Menganalisis…" : "Analisis Audio"}</button>
                 <button type="button" className="music-story-primary" onClick={goNext} disabled={!ready}>Lanjut ke Konsep Cerita <b>→</b></button>
               </div>
             </div>
@@ -296,7 +474,7 @@ export default function MusicStoryStudio({ userId }) {
               <li><b>03</b><div><strong>Storyboard detail</strong><p>Setiap adegan punya waktu, lirik, emosi, visual, dan gerakan kamera.</p></div></li>
               <li><b>04</b><div><strong>Produksi & sinkronisasi</strong><p>Klip disusun di timeline dan dipadukan dengan audio asli.</p></div></li>
             </ol>
-            <div className="music-story-notice"><strong>Catatan tahap ini</strong><p>Proyek, audio, dan lirik sudah dapat disimpan secara privat. Analisis musik dan penyelarasan timestamp akan menjadi tahap berikutnya.</p></div>
+            <div className="music-story-notice"><strong>Catatan tahap ini</strong><p>Proyek, audio, lirik, dan hasil analisis awal tersimpan secara privat. Analisis ini memperkirakan tempo serta profil energi; sinkronisasi vokal dan timestamp lirik menyusul.</p></div>
             <div className="music-story-project-list">
               <div className="music-story-project-list-head"><strong>Proyek tersimpan</strong><button type="button" onClick={loadProjects}>↻</button></div>
               {loadingProjects ? <p>Memuat proyek…</p> : savedProjects.length === 0 ? <p>Belum ada proyek tersimpan.</p> : savedProjects.map(item => (
