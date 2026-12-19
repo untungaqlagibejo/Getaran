@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabaseClient";
 
-// Final MP4 output is rendered by the isolated GitHub Actions music-story worker.\nconst BUCKET = "gv-music-story-assets";
+// Final MP4 output is rendered by the isolated GitHub Actions music-story worker.
+const BUCKET = "gv-music-story-assets";
 const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
 
 const STEPS = [
