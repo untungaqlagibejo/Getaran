@@ -752,3 +752,18 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 .music-story-secondary{border:1px solid #4a405f;background:#211e2d;color:#c9bcff}
 @media(max-width:900px){.music-story-grid{grid-template-columns:1fr}.music-story-side{position:static}}
 @media(max-width:600px){.music-story-heading{align-items:flex-start}.music-story-format{width:60px;height:60px}.music-story-panel{padding:16px}.music-story-form-footer{align-items:flex-start;flex-direction:column}.music-story-source-summary{grid-template-columns:1fr}.music-story-step{padding:0 8px}.music-story-step strong{font-size:9px}}
+
+
+.music-story-heading-actions{display:flex;align-items:center;gap:12px}
+.music-story-action-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.music-story-success{margin-top:12px;padding:10px 12px;border:1px solid #315c4b;border-radius:7px;background:#172b25;color:#9ee0bd;font-size:10px}
+.music-story-project-list{margin-top:18px;padding-top:15px;border-top:1px solid #30394a}
+.music-story-project-list-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+.music-story-project-list-head strong{font-size:10px;color:#e0e4ed}
+.music-story-project-list-head button{border:1px solid #424b5f;border-radius:6px;background:#222a38;color:#c8d0df;padding:4px 8px;cursor:pointer}
+.music-story-project-list>p{font-size:9px;color:#8791a5}
+.music-story-project-item{display:flex;width:100%;flex-direction:column;gap:4px;text-align:left;padding:10px;margin-top:6px;border:1px solid #30394a;border-radius:7px;background:#141a26;color:#e0e4ed;cursor:pointer}
+.music-story-project-item.selected{border-color:#8c78d7;background:#28233a}
+.music-story-project-item strong{font-size:10px;overflow-wrap:anywhere}
+.music-story-project-item span{font-size:8px;color:#8993a8}
+@media(max-width:600px){.music-story-heading-actions{align-items:flex-end;flex-direction:column}.music-story-action-row{width:100%;flex-direction:column;align-items:stretch}.music-story-action-row button{width:100%}}
