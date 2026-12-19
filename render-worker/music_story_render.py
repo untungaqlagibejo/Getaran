@@ -258,8 +258,8 @@ def render(project_id):
     if not user_id or not audio_path or not scenes:
         raise RuntimeError("Audio, pengguna, atau storyboard proyek belum lengkap.")
     scenes = sorted(scenes, key=lambda scene: float(scene.get("start_seconds", 0)))
-    if len(scenes) != 8:
-        raise RuntimeError(f"Render membutuhkan seluruh adegan storyboard; ditemukan {len(scenes)} adegan.")
+    if not scenes:
+        raise RuntimeError("Storyboard tidak memiliki adegan untuk dirender.")
     if any(not scene.get("clip_storage_path") for scene in scenes):
         raise RuntimeError("Masih ada adegan yang belum memiliki klip Flow.")
     timeline = []
@@ -295,14 +295,14 @@ def render(project_id):
                 download_object(BUCKET_INPUT, scene["clip_storage_path"], path)
                 clip_files.append(path)
                 update_project(project_id, render_progress=5 + int((index + 1) / len(scenes) * 20))
-                print(f"[SOURCE] Scene {index + 1}/8 downloaded: {path.stat().st_size} bytes", flush=True)
+                print(f"[SOURCE] Scene {index + 1}/{len(scenes)} downloaded: {path.stat().st_size} bytes", flush=True)
 
             audio_duration = probe_duration(audio_file)
             if audio_duration + 0.5 < total_duration:
                 raise RuntimeError(f"Audio hanya {audio_duration:.2f}s, lebih pendek dari timeline {total_duration:.2f}s.")
             output_file = folder / "final.mp4"
             command = build_ffmpeg_command(clip_files, timeline, audio_file, output_file, total_duration)
-            print("[FFMPEG] Starting 1920x1080 render with 8 looping clips and original continuous audio.", flush=True)
+            print(f"[FFMPEG] Starting 1920x1080 render with {len(scenes)} looping scene clips and original continuous audio.", flush=True)
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
             for line in process.stdout:
                 line = line.strip()
