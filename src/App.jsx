@@ -1314,11 +1314,14 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         thumbnailMap = Object.fromEntries(signedThumbnails);
       }
       const rows = await Promise.all(projects.map(async project => {
+        const isDriveOutput = project.output_bucket === "google-drive";
+        if (isDriveOutput) return { ...project, videoUrl: "", externalUrl: project.output_path || "",
+          thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "" };
         const { data: signed, error: signedError } = await supabase.storage
           .from(project.output_bucket || "gv-rendered-videos")
           .createSignedUrl(project.output_path, 60 * 60);
         return { ...project, videoUrl: signedError ? "" : signed?.signedUrl || "",
-          thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "" };
+          externalUrl: "", thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "" };
       }));
       if (isLandscapeResults) {
         const parents = rows.filter(project => (project.project_settings || {}).workflow_type !== "kata_bijak_short"
@@ -1874,20 +1877,21 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       </div> :
       <div className={isLandscapeResults ? "video-results-grid landscape-family-list" : "video-results-grid"}>{visibleVideos.map((video, index) => <article className={"video-result-card " + (String(video.aspect_ratio || "").includes("16:9") ? "is-landscape" : "is-portrait")} key={video.id}>
         <div className={isLandscapeResults ? "video-result-main" : undefined}>
-        <a className="video-result-cover" href={video.videoUrl || undefined} target={video.videoUrl ? "_blank" : undefined}
-          rel="noreferrer" aria-label="Tonton video">
+        <a className="video-result-cover" href={video.externalUrl || video.videoUrl || undefined} target={(video.externalUrl || video.videoUrl) ? "_blank" : undefined}
+          rel="noreferrer" aria-label={video.externalUrl ? "Buka video di Google Drive" : "Tonton video"}>
           {video.thumbnailUrl
             ? <img src={video.thumbnailUrl} alt="Thumbnail video" />
-            : video.videoUrl              ? <video src={video.videoUrl} muted playsInline preload="metadata" />
-              : <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span></div>}
+            : video.videoUrl ? <video src={video.videoUrl} muted playsInline preload="metadata" />
+              : <div className="video-result-placeholder"><span>{video.externalUrl ? "TERSIMPAN DI GOOGLE DRIVE" : "GETARAN VIRTUAL"}</span></div>}
           <span className="video-result-status is-completed">SELESAI</span>
-          {video.videoUrl && <span className="video-result-play">▶</span>}
+          {(video.videoUrl || video.externalUrl) && <span className="video-result-play">{video.externalUrl ? "↗" : "▶"}</span>}
         </a>
-        {video.videoUrl && <button className="video-result-download video-result-subtitle-edit" type="button"
+        {video.externalUrl && <a className="video-result-download" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
+        {!video.externalUrl && video.videoUrl && <button className="video-result-download video-result-subtitle-edit" type="button"
           onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
-          {video.videoUrl && <button className="video-result-download" type="button"
+          {!video.externalUrl && video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
-            <button className="shorts-create-button" type="button"
+            {!video.externalUrl && <button className="shorts-create-button" type="button"
               disabled={shortsBusyId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status) || (video.project_settings?.shorts_batch_status === "completed" && (video.shorts?.length || 0) === 7) || Number(video.output_duration_seconds || 0) < 110}              onClick={() => openShortsCropModal(video)}>
               {shortsBusyId === video.id ? "Menyiapkan..." :
                 video.project_settings?.shorts_batch_status === "queued" || video.project_settings?.shorts_batch_status === "processing"
@@ -1895,8 +1899,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
                   : video.project_settings?.shorts_batch_status === "completed" && (video.shorts?.length || 0) === 7 ? "✓ 7 Shorts selesai"
                   : video.project_settings?.shorts_batch_status === "failed" ? "↻ Coba Lagi Buat 7 Shorts"
                   : "▶ Buat 7 Shorts"}
-            </button>
-          <div className="video-result-management-actions">
+            </button>}
+          {!video.externalUrl && <div className="video-result-management-actions">
             <label className="video-result-management-item" htmlFor={"thumbnail-upload-" + video.id}>
               {uploadingThumbnailId === video.id ? "Mengunggah..." : "▧ Upload Thumbnail"}
             </label>
@@ -1952,7 +1956,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
               </div>)}
             </div>}
           </div>}
-          {isLandscapeResults && <button type="button"
+          {isLandscapeResults && !video.externalUrl && <button type="button"
             disabled={deletingId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)}
             title={["queued", "processing"].includes(video.project_settings?.shorts_batch_status) ? "Tunggu proses pembuatan Shorts selesai sebelum menghapus." : "Hapus video 16:9 beserta semua Shorts"}
             onClick={() => deleteVideo(video)}
