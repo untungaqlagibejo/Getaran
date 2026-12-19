@@ -17,6 +17,27 @@ function safeFileName(name) {
     .replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/-+/g, "-").slice(-100);
 }
 
+function buildScenePrompt(scene, index, concept, title) {
+  const start = formatDuration(scene.start_seconds);
+  const end = formatDuration(scene.end_seconds);
+  return [
+    "CINEMATIC STORY MUSIC VIDEO — SCENE " + String(index + 1).padStart(2, "0"),
+    "Project: " + (title || "Untitled music story"),
+    "Scene duration: " + start + " to " + end + " (match this exact segment of the original song).",
+    "GLOBAL STORY CONTINUITY: Create one coherent " + (concept.tone || "emotional drama").toLowerCase() + " short-film narrative. Main character: " + (concept.main_character || "the same lead character throughout") + ". Primary setting: " + (concept.setting || "the established story location") + ". Story premise: " + (concept.premise || "follow the established story").,
+    "Keep the same face, age, hairstyle, wardrobe, accessories, body proportions, visual identity, location layout, props, lighting logic, and cinematic color treatment across every scene. Do not redesign characters or relocate the story without an explicit storyboard reason.",
+    "NARRATIVE POSITION: " + (scene.music_section || "Song section") + ". This scene must continue naturally from the previous scene and lead naturally into the next; do not create a random montage.",
+    "LYRIC CUE: " + (scene.lyric_excerpt || "No specific lyric excerpt; follow the song's emotional progression."),
+    "VISUAL: " + (scene.visual_description || "Show the story action clearly and cinematically."),
+    "CHARACTER ACTION: " + (scene.character_action || "Use restrained, believable movement that supports the story."),
+    "CAMERA: " + (scene.camera || "Use motivated cinematic framing and smooth controlled camera movement."),
+    "CONTINUITY NOTES: " + (scene.continuity_notes || "Preserve all established character, costume, prop, and location continuity."),
+    "MUSIC SYNC: Match visible action, cuts, gestures, and emotional changes to the supplied song segment. Respect the lyric cue and musical section. Do not invent lip-sync or singing when the scene is not explicitly a performance.",
+    "FORMAT AND QUALITY: 16:9 widescreen, cinematic live-action look, natural human motion, consistent lighting, detailed environment, stable anatomy, clean composition. No captions, no subtitles, no logos, no watermarks, no split screens.",
+    "OUTPUT: One continuous shot/scene for this storyboard time range. Preserve story continuity; avoid abrupt unrelated imagery."
+  ].join("\\n\\n");
+}
+
 function formatDuration(seconds) {
   if (!Number.isFinite(Number(seconds)) || Number(seconds) <= 0) return "—";
   const value = Math.floor(Number(seconds));
@@ -166,7 +187,7 @@ export default function MusicStoryStudio({ userId }) {
   const [concept, setConcept] = useState({ premise: "", main_character: "", setting: "", tone: "Drama emosional", opening: "", development: "", climax: "", ending: "" });
   const [storyboard, setStoryboard] = useState([]);
   const [storySaving, setStorySaving] = useState(false);
-  const [storyApproved, setStoryApproved] = useState(false);
+  const [storyApproved, setStoryApproved] = useState(false);\n  const [promptBusy, setPromptBusy] = useState(false);
 
   const lyricLines = useMemo(
     () => lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
@@ -436,6 +457,37 @@ export default function MusicStoryStudio({ userId }) {
     setStorySaving(false); await loadProjects();
   }
 
+  function generateScenePrompts() {
+    if (!storyApproved) { setError("Setujui storyboard terlebih dahulu."); return; }
+    setError("");
+    setStoryboard(items => items.map((scene, index) => ({
+      ...scene,
+      prompt_text: buildScenePrompt(scene, index, concept, title)
+    })));
+    setSaveMessage("Prompt untuk seluruh adegan berhasil dibuat. Periksa dan edit sebelum disalin.");
+  }
+  async function saveScenePrompts() {
+    if (!projectId || !supabase) { setError("Proyek belum tersimpan."); return; }
+    setPromptBusy(true); setError(""); setSaveMessage("");
+    const { error: updateError } = await supabase.from("gv_music_story_projects")
+      .update({ storyboard_data: storyboard, updated_at: new Date().toISOString() })
+      .eq("id", projectId).eq("user_id", userId);
+    if (updateError) setError("Gagal menyimpan prompt: " + updateError.message);
+    else { setSaveMessage("Prompt adegan berhasil disimpan."); await loadProjects(); }
+    setPromptBusy(false);
+  }
+  async function copyAllPrompts() {
+    const text = storyboard.map((scene, index) =>
+      "===== ADEGAN " + String(index + 1).padStart(2, "0") + " | " + formatDuration(scene.start_seconds) + "–" + formatDuration(scene.end_seconds) + " =====\\n" + (scene.prompt_text || "(Prompt belum dibuat)")
+    ).join("\\n\\n");
+    try { await navigator.clipboard.writeText(text); setSaveMessage("Semua prompt berhasil disalin."); }
+    catch { setError("Clipboard tidak tersedia. Salin prompt per adegan dari kotak teks."); }
+  }
+  async function copyOnePrompt(value) {
+    try { await navigator.clipboard.writeText(value || ""); setSaveMessage("Prompt adegan berhasil disalin."); }
+    catch { setError("Clipboard tidak tersedia di browser ini."); }
+  }
+
   function updateConcept(key, value) { setStoryApproved(false); setConcept(p => ({ ...p, [key]: value })); }
   function addScene() {
     setStoryApproved(false);
@@ -600,8 +652,32 @@ export default function MusicStoryStudio({ userId }) {
           {saveMessage&&<div className="music-story-success">{saveMessage}</div>}{error&&<div className="music-story-error">{error}</div>}
         </div>
       )}
-      {(activeStep === "clips" || activeStep === "render") && storyApproved && (
-        <div className="music-story-panel music-story-placeholder"><div className="music-story-placeholder-icon">{activeStep==="clips"?"▰":"▶"}</div><div className="eyebrow">TAHAP {STEPS.find(s=>s.id===activeStep)?.number}</div><h2>{STEPS.find(s=>s.id===activeStep)?.label}</h2><p>{activeStep==="clips"?"Produksi klip menunggu storyboard ditinjau dan disetujui. Belum ada kredit generator yang digunakan.":"Final render akan menggabungkan adegan dengan audio asli tanpa menggeser sinkronisasi."}</p><div className="music-story-source-summary"><span>PROYEK</span><strong>{title||"Belum diberi judul"}</strong><span>JUMLAH ADEGAN</span><strong>{storyboard.length}</strong></div><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>← Kembali ke Storyboard</button></div>
+      {activeStep === "clips" && storyApproved && (
+        <div className="music-story-panel">
+          <div className="music-story-panel-title"><span>04 / PROMPT STUDIO</span><h2>Prompt video per adegan</h2><p>Prompt dibuat dari storyboard dan aturan kontinuitas cerita. Periksa serta sesuaikan setiap prompt sebelum menyalinnya ke Flow.</p></div>
+          <div className="music-story-source-summary"><span>PROYEK</span><strong>{title || "Belum diberi judul"}</strong><span>ADEGAN</span><strong>{storyboard.length}</strong><span>FORMAT</span><strong>16:9</strong></div>
+          <div className="music-story-notice"><strong>Aturan produksi</strong><p>Semua prompt mempertahankan tokoh, pakaian, lokasi, properti, dan gaya visual yang sama. Setiap adegan mengikuti rentang waktu lagu serta cue liriknya. Prompt berbahasa Inggris agar siap ditempel ke Flow; label dan storyboard tetap dapat Mas edit dalam bahasa Indonesia.</p></div>
+          <div className="music-story-action-row">
+            <button type="button" className="music-story-primary" onClick={generateScenePrompts}>✦ Buat Prompt Semua Adegan</button>
+            <button type="button" className="music-story-secondary" onClick={saveScenePrompts} disabled={promptBusy || !storyboard.some(s => s.prompt_text)}>{promptBusy ? "Menyimpan…" : "Simpan Prompt"}</button>
+            <button type="button" className="music-story-secondary" onClick={copyAllPrompts} disabled={!storyboard.some(s => s.prompt_text)}>Salin Semua Prompt</button>
+          </div>
+          {storyboard.map((scene,index) => (
+            <article className="music-story-panel" key={scene.id} style={{marginBottom:16}}>
+              <div className="music-story-panel-title"><span>ADEGAN {String(index+1).padStart(2,"0")} · {formatDuration(scene.start_seconds)}–{formatDuration(scene.end_seconds)}</span><button type="button" className="music-story-secondary" disabled={!scene.prompt_text} onClick={()=>copyOnePrompt(scene.prompt_text)}>Salin Prompt</button></div>
+              <div className="music-story-source-summary"><span>BAGIAN LAGU</span><strong>{scene.music_section || "—"}</strong><span>CUE LIRIK</span><strong>{scene.lyric_excerpt || "Tidak ditentukan"}</strong></div>
+              <label className="music-story-field">Prompt Flow — dapat diedit
+                <textarea rows="12" value={scene.prompt_text || ""} onChange={e=>setStoryboard(items=>items.map((item,i)=>i===index?{...item,prompt_text:e.target.value}:item))} placeholder="Klik Buat Prompt Semua Adegan untuk menyusun prompt otomatis." />
+              </label>
+            </article>
+          ))}
+          <div className="music-story-action-row"><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>← Kembali ke Storyboard</button><button type="button" className="music-story-primary" onClick={saveScenePrompts} disabled={promptBusy || !storyboard.some(s => s.prompt_text)}>{promptBusy ? "Menyimpan…" : "Simpan Perubahan Prompt"}</button></div>
+          {saveMessage&&<div className="music-story-success">{saveMessage}</div>}{error&&<div className="music-story-error">{error}</div>}
+          <p className="music-story-analysis-note">Tahap ini hanya menyiapkan teks prompt. Tidak menjalankan Flow, tidak membuat klip, dan tidak memakai kredit.</p>
+        </div>
+      )}
+      {activeStep === "render" && storyApproved && (
+        <div className="music-story-panel music-story-placeholder"><div className="music-story-placeholder-icon">▶</div><div className="eyebrow">TAHAP 05</div><h2>Final Render</h2><p>Final render akan menggabungkan klip adegan dengan audio asli sesuai timeline lagu. Tahap render belum diaktifkan.</p><div className="music-story-source-summary"><span>PROYEK</span><strong>{title||"Belum diberi judul"}</strong><span>JUMLAH ADEGAN</span><strong>{storyboard.length}</strong></div><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("clips")}>← Kembali ke Prompt Adegan</button></div>
       )}
       {(activeStep === "clips" || activeStep === "render") && !storyApproved && <div className="music-story-panel"><h2>Storyboard belum disetujui</h2><p>Periksa storyboard dan setujui terlebih dahulu sebelum masuk tahap produksi.</p><button type="button" className="music-story-secondary" onClick={()=>setActiveStep("storyboard")}>Buka Storyboard</button></div>}
       <footer>GETARAN VIRTUAL <span>•</span> GV MUSIC STORY</footer>
