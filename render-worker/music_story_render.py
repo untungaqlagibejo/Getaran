@@ -71,46 +71,85 @@ def probe_duration(path):
     return duration
 
 
-def upload_tus(bucket, object_path, source):
-    project_host = urlparse(SUPABASE_URL).hostname
-    project_ref = project_host.split(".")[0]
-    endpoint = f"https://{project_ref}.storage.supabase.co/storage/v1/upload/resumable"
+def drive_api(method, url, access_token, **kwargs):
+    headers = kwargs.pop("headers", {})
+    headers["Authorization"] = f"Bearer {access_token}"
+    response = HTTP.request(method, url, headers=headers, timeout=kwargs.pop("timeout", 180), **kwargs)
+    if not response.ok and response.status_code != 308:
+        raise RuntimeError(f"Google Drive API gagal ({response.status_code}): {response.text[:1200]}")
+    return response
+
+
+def ensure_drive_folder(name, parent_id, access_token):
+    escaped_name = name.replace("\\", "\\\\").replace("'", "\\'")
+    query = f"name = '{escaped_name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    if parent_id:
+        query += f" and '{parent_id}' in parents"
+    response = drive_api("GET", "https://www.googleapis.com/drive/v3/files", access_token,
+                         params={"q": query, "pageSize": 100, "fields": "files(id,name)"})
+    rows = response.json().get("files", [])
+    if rows:
+        return rows[0]["id"]
+    metadata = {"name": name, "mimeType": "application/vnd.google-apps.folder"}
+    if parent_id:
+        metadata["parents"] = [parent_id]
+    created = drive_api("POST", "https://www.googleapis.com/drive/v3/files", access_token,
+                        headers={"Content-Type": "application/json"}, json=metadata).json()
+    if not created.get("id"):
+        raise RuntimeError(f"Gagal membuat folder Google Drive: {name}")
+    return created["id"]
+
+
+def get_drive_access_token(project_id):
+    endpoint = SUPABASE_URL + "/functions/v1/music-story-drive-worker-token"
+    response = HTTP.post(endpoint,
+        headers={"Authorization": f"Bearer {SERVICE_KEY}", "apikey": SERVICE_KEY, "Content-Type": "application/json"},
+        json={"project_id": project_id}, timeout=60)
+    if not response.ok:
+        raise RuntimeError(f"Gagal mengambil token Google Drive: HTTP {response.status_code} {response.text[:800]}")
+    token = response.json().get("access_token")
+    if not token:
+        raise RuntimeError("Token akses Google Drive tidak diterima.")
+    return token
+
+
+def upload_drive(project_id, title, source):
+    access_token = get_drive_access_token(project_id)
+    folder_id = None
+    for folder_name in ["GV", "Music Story", "Video Hasil Render"]:
+        folder_id = ensure_drive_folder(folder_name, folder_id, access_token)
     size = os.path.getsize(source)
-
-    def b64(value):
-        import base64
-        return base64.b64encode(value.encode("utf-8")).decode("ascii")
-
-    metadata = ",".join([
-        f"bucketName {b64(bucket)}",
-        f"objectName {b64(object_path)}",
-        f"contentType {b64('video/mp4')}",
-        f"cacheControl {b64('3600')}",
-    ])
-    headers = {
-        **HEADERS, "Tus-Resumable": "1.0.0", "Upload-Length": str(size),
-        "Upload-Metadata": metadata, "x-upsert": "true",
-        "Content-Type": "application/offset+octet-stream",
-    }
-    response = HTTP.post(endpoint, headers=headers, data=b"", timeout=120)
-    if response.status_code != 201 or not response.headers.get("Location"):
-        raise RuntimeError(f"Gagal memulai upload MP4: HTTP {response.status_code} {response.text[:800]}")
-    upload_url = urljoin(endpoint, response.headers["Location"])
-    offset = 0
+    filename = safe_stem(title) + ".mp4"
+    metadata = {"name": filename, "mimeType": "video/mp4", "parents": [folder_id]}
+    initiate = drive_api("POST", "https://www.googleapis.com/upload/drive/v3/files", access_token,
+        params={"uploadType": "resumable", "fields": "id,name,webViewLink"},
+        headers={"Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "video/mp4",
+                 "X-Upload-Content-Length": str(size)}, json=metadata, timeout=120)
+    upload_url = initiate.headers.get("Location")
+    if not upload_url:
+        raise RuntimeError("Google Drive tidak memberikan alamat upload resumable.")
+    offset, chunk_size = 0, 8 * 1024 * 1024
     with open(source, "rb") as stream:
         while offset < size:
-            chunk = stream.read(min(6 * 1024 * 1024, size - offset))
-            result = HTTP.patch(upload_url, headers={
-                **HEADERS, "Tus-Resumable": "1.0.0", "Upload-Offset": str(offset),
-                "Content-Type": "application/offset+octet-stream", "x-upsert": "true",
-            }, data=chunk, timeout=300)
-            if result.status_code != 204:
-                raise RuntimeError(f"Upload MP4 gagal pada byte {offset}: HTTP {result.status_code} {result.text[:800]}")
-            offset = int(result.headers.get("Upload-Offset", offset + len(chunk)))
-            print(f"[UPLOAD] {offset}/{size} bytes ({offset / size:.0%})", flush=True)
-    if offset != size:
-        raise RuntimeError(f"Upload belum lengkap: {offset}/{size} bytes.")
-
+            chunk = stream.read(min(chunk_size, size - offset))
+            last = offset + len(chunk) - 1
+            result = HTTP.put(upload_url, headers={"Content-Length": str(len(chunk)),
+                "Content-Range": f"bytes {offset}-{last}/{size}", "Content-Type": "video/mp4"},
+                data=chunk, timeout=300)
+            if result.status_code in (200, 201):
+                uploaded = result.json()
+                file_id = uploaded.get("id")
+                web_url = uploaded.get("webViewLink") or (f"https://drive.google.com/file/d/{file_id}/view" if file_id else "")
+                if not file_id or not web_url:
+                    raise RuntimeError("Upload selesai tetapi Google Drive tidak mengembalikan identitas file.")
+                print(f"[DRIVE] Upload selesai: {uploaded.get('name', filename)} ({size} bytes)", flush=True)
+                return file_id, web_url
+            if result.status_code != 308:
+                raise RuntimeError(f"Upload Google Drive gagal pada byte {offset}: HTTP {result.status_code} {result.text[:800]}")
+            range_header = result.headers.get("Range", "")
+            offset = int(range_header.rsplit("-", 1)[1]) + 1 if range_header.startswith("bytes=0-") else last + 1
+            print(f"[DRIVE] {offset}/{size} bytes ({offset / size:.0%})", flush=True)
+    raise RuntimeError("Upload Google Drive berakhir tanpa konfirmasi file final.")
 
 def safe_stem(title):
     words = re.findall(r"[A-Za-z0-9]+", title or "music-story")
@@ -243,16 +282,12 @@ def render(project_id):
                 raise RuntimeError(f"Durasi hasil {rendered_duration:.2f}s tidak sesuai timeline {total_duration:.2f}s.")
             size = output_file.stat().st_size
             print(f"[OUTPUT] {rendered_duration:.2f}s, {size / (1024 * 1024):.1f} MiB", flush=True)
-            # Supabase project upload cap is 50 MiB; keep margin for the TUS endpoint.
-            if size > 45 * 1024 * 1024:
-                raise RuntimeError(f"MP4 hasil terlalu besar ({size / (1024 * 1024):.1f} MiB). Target kompresi belum memenuhi batas aman 45 MiB.")
-            update_project(project_id, render_progress=93)
-            output_path = f"{user_id}/music-story/{project_id}/{safe_stem(project.get('title'))}.mp4"
-            upload_tus(BUCKET_OUTPUT, output_path, output_file)
+            update_project(project_id, render_progress=90)
+            file_id, web_url = upload_drive(project_id, project.get("title"), output_file)
             update_project(project_id, render_status="completed", render_progress=100,
-                           render_output_bucket=BUCKET_OUTPUT, render_output_path=output_path,
+                           render_output_bucket="google-drive", render_output_path=web_url,
                            render_error=None, render_completed_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-            print(f"[DONE] GV Music Story project={project_id} output={BUCKET_OUTPUT}/{output_path}", flush=True)
+            print(f"[DONE] GV Music Story project={project_id} Google Drive file={file_id} url={web_url}", flush=True)
     except Exception as error:
         update_project(project_id, render_status="failed", render_error=str(error)[:3500])
         raise
