@@ -155,9 +155,10 @@ def build_ffmpeg_command(scene_paths, scene_durations, audio_path, output_path, 
         "-filter_complex", ";".join(filters),
         "-map", f"[{current}]", "-map", "[aout]",
         "-t", f"{total_duration:.3f}",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+        "-c:v", "libx264", "-preset", "medium", "-b:v", "1050k",
+        "-maxrate", "1150k", "-bufsize", "2300k",
         "-pix_fmt", "yuv420p", "-r", str(FPS),
-        "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-c:a", "aac", "-b:a", "96k", "-ar", "48000",
         "-movflags", "+faststart", str(output_path),
     ]
     return command
@@ -242,6 +243,9 @@ def render(project_id):
                 raise RuntimeError(f"Durasi hasil {rendered_duration:.2f}s tidak sesuai timeline {total_duration:.2f}s.")
             size = output_file.stat().st_size
             print(f"[OUTPUT] {rendered_duration:.2f}s, {size / (1024 * 1024):.1f} MiB", flush=True)
+            # Supabase project upload cap is 50 MiB; keep margin for the TUS endpoint.
+            if size > 45 * 1024 * 1024:
+                raise RuntimeError(f"MP4 hasil terlalu besar ({size / (1024 * 1024):.1f} MiB). Target kompresi belum memenuhi batas aman 45 MiB.")
             update_project(project_id, render_progress=93)
             output_path = f"{user_id}/music-story/{project_id}/{safe_stem(project.get('title'))}.mp4"
             upload_tus(BUCKET_OUTPUT, output_path, output_file)
