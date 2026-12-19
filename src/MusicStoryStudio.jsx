@@ -228,6 +228,7 @@ export default function MusicStoryStudio({ userId }) {
       return;
     }
     setAudioFile(file);
+    setAnalysisData(null);
     if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, ""));
     setDuration(0);
   }
@@ -306,6 +307,7 @@ export default function MusicStoryStudio({ userId }) {
       }
       setSaveMessage("Proyek berhasil disimpan.");
       await loadProjects();
+      return currentId;
     } catch (saveError) {
       setError("Gagal menyimpan proyek: " + (saveError?.message || "Kesalahan tidak diketahui."));\n      return null;
     } finally {
@@ -327,6 +329,7 @@ export default function MusicStoryStudio({ userId }) {
     setTitle(data.title || "");
     setLyrics(data.lyrics_text || "");
     setDuration(Number(data.duration_seconds) || 0);
+    setAnalysisData(data.analysis_data && Object.keys(data.analysis_data).length ? data.analysis_data : null);
     setAudioStoragePath(data.audio_storage_path || "");
     setAudioFile(null);
     setActiveStep("audio");
@@ -339,6 +342,7 @@ export default function MusicStoryStudio({ userId }) {
     setAudioFile(null);
     setAudioStoragePath("");
     setDuration(0);
+    setAnalysisData(null);
     setLyrics("");
     setError("");
     setSaveMessage("");
