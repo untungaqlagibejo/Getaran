@@ -2514,6 +2514,69 @@ function SettingsPanel() {
   </section>;
 }
 
+
+function RingkasanMusicTrending() {
+  const [items, setItems] = useState([]);
+  const [visible, setVisible] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [fetchedAt, setFetchedAt] = useState("");
+
+  async function showTrending() {
+    if (visible) { setVisible(false); return; }
+    setVisible(true);
+    if (items.length) return;
+    setLoading(true);
+    setError("");
+    const { data, error: invokeError } = await supabase.functions.invoke("youtube-top-music", { body: {} });
+    setLoading(false);
+    if (invokeError || data?.error) {
+      setError(data?.error || invokeError?.message || "Data musik belum dapat dimuat.");
+      return;
+    }
+    setItems(Array.isArray(data?.items) ? data.items : []);
+    setNote(data?.note || "");
+    setFetchedAt(data?.fetchedAt || "");
+  }
+
+  const formatViews = value => new Intl.NumberFormat("id-ID").format(Number(value || 0));
+  const formatDate = value => value ? new Date(value).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "";
+
+  return <section className="content">
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:16,flexWrap:"wrap",marginBottom:18}}>
+      <div>
+        <div className="eyebrow">YOUTUBE · INDONESIA</div>
+        <h1 style={{marginBottom:6}}>5 Musik Terpopuler dalam 3 Hari Ini</h1>
+        <p className="login-intro" style={{margin:0}}>Video musik biasa, bukan Shorts · Diurutkan berdasarkan jumlah penayangan.</p>
+      </div>
+      <button className="login-submit" type="button" onClick={showTrending} disabled={loading} style={{width:"auto",minWidth:116}}>
+        {loading ? "Memuat…" : visible ? "Sembunyikan" : "Tampilkan"}
+      </button>
+    </div>
+    {visible && <div style={{border:"1px solid var(--border, #e5e7eb)",borderRadius:14,padding:18,background:"var(--surface, #fff)"}}>
+      {loading && <p>Memuat data musik YouTube Indonesia…</p>}
+      {error && <div style={{padding:14,borderRadius:10,background:"rgba(180,35,24,.07)",color:"var(--text, #7f1d1d)"}}>
+        <strong>Data belum tersedia.</strong><p style={{margin:"8px 0 0"}}>{error}</p>
+      </div>}
+      {!loading && !error && items.length === 0 && <p>Belum ditemukan video musik yang memenuhi kriteria dalam 3 hari terakhir.</p>}
+      {!loading && items.map((item,index) => <div key={item.id} style={{display:"grid",gridTemplateColumns:"32px 112px minmax(0,1fr)",gap:12,alignItems:"center",padding:"12px 0",borderBottom:index===items.length-1?"none":"1px solid var(--border, #e5e7eb)"}}>
+        <strong style={{fontSize:20,textAlign:"center"}}>{index+1}</strong>
+        <a href={item.url} target="_blank" rel="noreferrer" style={{display:"block"}}>
+          {item.thumbnail ? <img src={item.thumbnail} alt="" style={{width:112,aspectRatio:"16/9",objectFit:"cover",borderRadius:8,display:"block"}}/> : <div style={{width:112,aspectRatio:"16/9",background:"#ddd",borderRadius:8}}/>}
+        </a>
+        <div style={{minWidth:0}}>
+          <a href={item.url} target="_blank" rel="noreferrer" style={{fontWeight:650,color:"inherit",textDecoration:"none"}}>{item.title}</a>
+          <div style={{fontSize:13,opacity:.72,marginTop:5}}>{item.channelTitle}</div>
+          <div style={{fontSize:13,marginTop:4}}><strong>{formatViews(item.views)} penayangan</strong> · {formatDate(item.publishedAt)}</div>
+        </div>
+      </div>)}
+      {note && !error && <p style={{fontSize:12,opacity:.7,marginTop:12}}>{note}</p>}
+      {fetchedAt && !error && <p style={{fontSize:11,opacity:.6,margin:"6px 0 0"}}>Data diambil: {formatDate(fetchedAt)}</p>}
+    </div>}
+  </section>;
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -2562,7 +2625,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Penyanyi Cewek" ? <PenyanyiCewek userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> : activePage==="Ringkasan" ? <section className="content"></section> :
+      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Penyanyi Cewek" ? <PenyanyiCewek userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> : activePage==="Ringkasan" ? <RingkasanMusicTrending/> :
         <section className="content"><div className="eyebrow">DALAM PENGEMBANGAN</div><h1>{activePage}</h1><p className="login-intro">Menu ini akan kita bangun pada tahap berikutnya.</p></section>}
     </main></div>;
 }
