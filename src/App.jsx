@@ -2554,7 +2554,7 @@ function RingkasanMusicTrending() {
         {loading ? "Memuat…" : visible ? "Sembunyikan" : "Tampilkan"}
       </button>
     </div>
-    {visible && <div style={{border:"1px solid var(--border, #e5e7eb)",borderRadius:14,padding:18,background:"var(--surface, #fff)"}}>
+    {visible && <div style={{border:"1px solid #e5e7eb",borderRadius:14,padding:18,background:"#ffffff",color:"#111111"}}>
       {loading && <p>Memuat data musik YouTube Indonesia…</p>}
       {error && <div style={{padding:14,borderRadius:10,background:"rgba(180,35,24,.07)",color:"var(--text, #7f1d1d)"}}>
         <strong>Data belum tersedia.</strong><p style={{margin:"8px 0 0"}}>{error}</p>
@@ -2566,13 +2566,13 @@ function RingkasanMusicTrending() {
           {item.thumbnail ? <img src={item.thumbnail} alt="" style={{width:112,aspectRatio:"16/9",objectFit:"cover",borderRadius:8,display:"block"}}/> : <div style={{width:112,aspectRatio:"16/9",background:"#ddd",borderRadius:8}}/>}
         </a>
         <div style={{minWidth:0}}>
-          <a href={item.url} target="_blank" rel="noreferrer" style={{fontWeight:650,color:"inherit",textDecoration:"none"}}>{item.title}</a>
-          <div style={{fontSize:13,opacity:.72,marginTop:5}}>{item.channelTitle}</div>
-          <div style={{fontSize:13,marginTop:4}}><strong>{formatViews(item.views)} penayangan</strong> · {formatDate(item.publishedAt)}</div>
+          <a href={item.url} target="_blank" rel="noreferrer" style={{fontWeight:650,color:"#111111",textDecoration:"none"}}>{item.title}</a>
+          <div style={{fontSize:13,color:"#333333",marginTop:5}}>{item.channelTitle}</div>
+          <div style={{fontSize:13,color:"#111111",marginTop:4}}><strong>{formatViews(item.views)} penayangan</strong> · {formatDate(item.publishedAt)}</div>
         </div>
       </div>)}
-      {note && !error && <p style={{fontSize:12,opacity:.7,marginTop:12}}>{note}</p>}
-      {fetchedAt && !error && <p style={{fontSize:11,opacity:.6,margin:"6px 0 0"}}>Data diambil: {formatDate(fetchedAt)}</p>}
+      {note && !error && <p style={{fontSize:12,color:"#333333",marginTop:12}}>{note}</p>}
+      {fetchedAt && !error && <p style={{fontSize:11,color:"#444444",margin:"6px 0 0"}}>Data diambil: {formatDate(fetchedAt)}</p>}
     </div>}
   </section>;
 }
