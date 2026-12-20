@@ -29,6 +29,28 @@ function splitLyrics(lyrics, count) {
   lines.forEach((line, index) => result[Math.min(count - 1, Math.floor(index * count / lines.length))].push(line));
   return result.map(group => group.join(" "));
 }
+function buildAutomaticStory(title, lyrics) {
+  const text = [title, lyrics].filter(Boolean).join(" ").toLowerCase();
+  const themes = [
+    { test: /perpisah|berpisah|kehilangan|ditinggal|mantan|tak bersama|berakhir/, name: "perpisahan dan kehilangan", start: "Kisah dibuka dengan kenangan kebersamaan yang masih terasa dekat.", middle: "Tokoh utama menghadapi kenyataan bahwa hubungan telah berubah dan harus menjalani hari tanpa orang yang dicintai.", end: "Cerita bergerak menuju penerimaan, melepaskan masa lalu, dan melanjutkan hidup." },
+    { test: /rindu|merindu|menunggu|jarak|kembali|pulang/, name: "kerinduan dan penantian", start: "Kisah dimulai dengan tokoh utama yang teringat seseorang dari kejauhan.", middle: "Kerinduan tumbuh melalui tempat, benda, dan momen yang mengingatkan pada orang tersebut.", end: "Cerita ditutup dengan harapan untuk bertemu kembali atau ketegaran menerima jarak." },
+    { test: /cinta|sayang|kasih|kekasih|bersama|bahagia|janji/, name: "cinta dan kebersamaan", start: "Kisah dibuka dengan pertemuan atau momen sederhana yang mendekatkan dua tokoh.", middle: "Kebersamaan berkembang melalui perhatian kecil dan momen hangat dalam hubungan.", end: "Cerita mencapai puncak pada komitmen untuk menjaga cinta dan kenangan bersama." },
+    { test: /luka|kecewa|bohong|palsu|khianat|air mata|terluka/, name: "luka dan pengkhianatan", start: "Kisah dimulai dari hubungan yang tampak dekat, tetapi menyimpan kegelisahan.", middle: "Petunjuk kekecewaan terungkap dan tokoh utama bergulat dengan rasa sakit serta kepercayaan yang runtuh.", end: "Cerita berakhir dengan keputusan untuk menghargai diri sendiri dan bangkit dari luka." },
+    { test: /mimpi|harapan|berjuang|perjuang|jatuh|bangkit|usaha|masa depan/, name: "perjuangan dan harapan", start: "Kisah dibuka dengan tokoh utama yang memiliki tujuan dan harapan.", middle: "Rintangan datang, tokoh utama mengalami keraguan tetapi terus berusaha.", end: "Cerita ditutup dengan langkah maju, keberanian, dan harapan terhadap masa depan." }
+  ];
+  const theme = themes.find(item => item.test.test(text)) || {
+    name: "perjalanan emosional kehidupan",
+    start: "Kisah dibuka dengan suasana yang memperkenalkan tokoh utama dan keadaan hidupnya.",
+    middle: "Peristiwa dan kenangan berkembang mengikuti makna lirik, memperlihatkan perubahan perasaan tokoh utama.",
+    end: "Cerita ditutup dengan kesimpulan emosional yang selaras dengan pesan lagu."
+  };
+  const song = String(title || "").trim();
+  const lyricBasis = String(lyrics || "").trim() ? "Adegan harus mengambil makna dari lirik asli, bukan menggambarkan kata demi kata secara harfiah." : "Karena lirik belum diisi, adegan mengikuti tema judul dan dapat disempurnakan setelah lirik ditambahkan.";
+  return (song ? 'Video musik "' + song + '" mengangkat tema ' + theme.name + ". " : "Video musik mengangkat tema " + theme.name + ". ") +
+    theme.start + " " + theme.middle + " " + theme.end + " " + lyricBasis +
+    " Gunakan alur sinematik yang runtut: pembukaan, perkembangan konflik atau emosi, puncak perasaan, lalu penutup. Jaga kesinambungan lokasi, waktu, properti, dan karakter antar-klip.";
+}
+
 function buildAutomaticCharacter(title, lyrics, storyConcept) {
   const source = [title, lyrics, storyConcept].filter(Boolean).join(" ").toLowerCase();
   const hasRomance = /cinta|sayang|kekasih|rindu|bersama|perpisahan|mantan|hati|hubungan|kenangan|pasangan|kita/.test(source);
@@ -84,6 +106,7 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
     "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari suasana dan makna lirik.") + "\n\n" +
     "KONTEKS LIRIK / MAKNA ADEGAN: " + (lyricText || "Bangun visual yang sesuai dengan suasana musik dan kesinambungan cerita.") + "\n\n" +
     identity + "\n\n" +
+    "ARAH ALUR ADEGAN: " + (scene.storyBeat || "Lanjutkan alur cerita secara runtut dari klip sebelumnya.") + "\n\n" +
     "ADEGAN: gambarkan makna lirik secara visual, emosional, dan natural. Tampilkan satu aksi utama yang sederhana dan dapat selesai dalam " + scene.seconds + " detik. Gerakan tubuh dan ekspresi realistis, kamera bergerak halus, pencahayaan sinematik.\n\n" +
     "KONTINUITAS: pertahankan identitas karakter, gaya visual, palet warna, dan dunia cerita dari klip sebelumnya. Jangan menambahkan teks, subtitle, logo, watermark, atau karakter baru yang tidak diperlukan. Satu adegan kontinu, tanpa montage atau pergantian lokasi mendadak.";
 }
@@ -159,21 +182,32 @@ export default function BuatVideo({ userId }) {
     finally { setBusy(false); }
   }
 
+  function generateStoryConcept() {
+    const generated = buildAutomaticStory(title, lyrics);
+    setStoryConcept(generated);
+    setNotice("Konsep cerita otomatis dibuat dari judul dan lirik. Masih bisa diedit sebelum membuat storyboard.");
+    setError("");
+  }
+
   async function generateStoryboard() {
     if (!readyToPlan) return;
+    const activeStory = storyConcept.trim() || buildAutomaticStory(title, lyrics);
+    if (!storyConcept.trim()) setStoryConcept(activeStory);
     const count = Math.ceil(duration / 10);
     const lyricParts = splitLyrics(lyrics, count);
     const next = Array.from({ length: count }, (_, index) => {
       const start = index * 10;
       const seconds = Math.min(10, Math.max(0.001, duration - start));
-      const scene = { number: index + 1, start_seconds: start, end_seconds: Math.min(duration, start + 10), seconds, lyric: lyricParts[index] || "", prompt: "", videoPath: "", videoName: "" };
-      scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric, storyConcept);
+      const progress = count <= 1 ? 1 : index / (count - 1);
+      const storyBeat = progress < 0.2 ? "PEMBUKAAN: perkenalkan suasana, lokasi, dan keadaan tokoh secara jelas." : progress < 0.75 ? "PERKEMBANGAN: lanjutkan peristiwa dan emosi dari adegan sebelumnya; tunjukkan perubahan secara bertahap." : "PENUTUP: arahkan cerita menuju puncak emosi dan akhir yang terasa tuntas.";
+      const scene = { number: index + 1, start_seconds: start, end_seconds: Math.min(duration, start + 10), seconds, lyric: lyricParts[index] || "", storyBeat, prompt: "", videoPath: "", videoName: "" };
+      scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric, activeStory);
       return scene;
     });
     setScenes(next); setError(""); setNotice("Storyboard dibuat: " + count + " adegan. Periksa prompt, lalu salin ke Flow.");
     if (projectId) {
       const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character) };
-      const { error: saveError } = await supabase.from("gv_music_story_projects").update({ lyrics_text: lyrics, story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.", analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 }, storyboard_data: next, status: "storyboard_ready" }).eq("id", projectId).eq("user_id", userId);
+      const { error: saveError } = await supabase.from("gv_music_story_projects").update({ lyrics_text: lyrics, story_concept: activeStory, analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 }, storyboard_data: next, status: "storyboard_ready" }).eq("id", projectId).eq("user_id", userId);
       if (saveError) setError("Storyboard dibuat, tetapi belum tersimpan: " + saveError.message);
     }
   }
@@ -303,8 +337,10 @@ export default function BuatVideo({ userId }) {
 
     <div style={{ ...panelStyle, marginTop: 16 }}>
       <div className="card-kicker">03 / CERITA & LIRIK</div><h3>Dasar pembuatan adegan</h3>
-      <label>Konsep cerita visual (opsional)<textarea value={storyConcept} onChange={e => setStoryConcept(e.target.value)} rows={3} placeholder="Contoh: kisah pria yang mengenang hubungan yang telah berakhir, dari kenangan hangat hingga menerima perpisahan." style={{ ...inputStyle, resize: "vertical" }}/></label>
-      <label>Lirik lagu<textarea value={lyrics} onChange={e => setLyrics(e.target.value)} rows={7} placeholder="Tempel lirik lagu di sini. Sistem membagi teks ke dalam rentang adegan agar prompt mengikuti isi lagu." style={{ ...inputStyle, resize: "vertical" }}/></label>
+      <p style={{ fontSize: 13, opacity: .75 }}>Sistem menyusun konsep dan alur adegan dari judul serta lirik. Hasil otomatis tetap bisa Mas edit; tidak memakai API AI berbayar.</p>
+      <label>Konsep cerita visual<textarea value={storyConcept} onChange={e => setStoryConcept(e.target.value)} rows={4} placeholder="Konsep cerita akan dibuat otomatis dari judul dan lirik, atau bisa ditulis sendiri." style={{ ...inputStyle, resize: "vertical" }}/></label>
+      <button type="button" onClick={generateStoryConcept} disabled={!title.trim() && !lyrics.trim()} style={{ ...buttonStyle, marginTop: 8, opacity: title.trim() || lyrics.trim() ? 1 : .5 }}>Buat Cerita Otomatis</button>
+      <label style={{ display: "block", marginTop: 12 }}>Lirik lagu<textarea value={lyrics} onChange={e => setLyrics(e.target.value)} rows={7} placeholder="Tempel lirik lagu di sini. Sistem membagi teks ke dalam rentang adegan agar prompt mengikuti isi lagu." style={{ ...inputStyle, resize: "vertical" }}/></label>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
       <button type="button" onClick={generateStoryboard} disabled={!readyToPlan} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan ? 1 : .5 }}>Buat {sceneCount || 0} Prompt Adegan Flow</button>
       <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Prompt disusun otomatis dari potongan lirik, identitas karakter, dan gaya visual. AI berbayar tidak digunakan pada tahap ini.</p>
