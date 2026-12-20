@@ -98,6 +98,44 @@ function getBodyPrompt(character) {
 }
 const UNIVERSAL_PROMPT_RULE = "ATURAN UNIVERSAL ORIENTASI OBJEK: Untuk setiap adegan dan semua jenis prompt visual, arahkan setiap objek/properti secara alami kepada karakter yang sedang melihat atau menggunakannya, bukan kepada kamera atau penonton. Foto yang dipegang harus menghadap karakter; kamera boleh melihat sisi belakang atau samping foto. Layar laptop, ponsel, tablet, dan monitor harus menghadap karakter yang mengoperasikannya; kamera mengamati dari sudut samping atau belakang bahu, bukan dengan memutar layar ke kamera. Buku, surat, cermin, kamera, alat kerja, kemudi, gagang pintu, serta benda lainnya harus memiliki sisi aktif, halaman, layar, tombol, pegangan, dan posisi yang benar terhadap karakter. Jaga anatomi, posisi tangan, arah pandang, perspektif, dan hubungan fisik tetap masuk akal. Jangan membalik atau memutar objek secara tidak wajar demi memperlihatkan isi atau bagian depannya kepada kamera. Kamera adalah pengamat, bukan alasan untuk mengubah cara karakter menggunakan benda.";
 
+function buildSceneDirection(index, count, lyricText, storyConcept) {
+  const directions = [
+    "Establishing shot lokasi cerita. Karakter berjalan perlahan memasuki ruang, memperlihatkan suasana dan tujuan adegan.",
+    "Medium shot karakter berhenti sejenak, mengamati lingkungan sekitar dengan ekspresi yang sesuai lirik.",
+    "Side tracking shot karakter berjalan menyusuri lokasi; gerakan tubuh natural, tanpa membawa atau memegang benda yang tidak disebutkan.",
+    "Karakter duduk sendiri dan menunduk sejenak, lalu menarik napas dalam. Fokus pada bahasa tubuh, bukan properti.",
+    "Close-up ekspresi wajah saat karakter mengingat sesuatu; tangan tetap rileks dan tidak memegang foto atau benda.",
+    "Over-shoulder shot karakter memandang keluar jendela, dengan latar lingkungan terlihat alami.",
+    "Karakter melakukan aktivitas sederhana yang sesuai lokasi, misalnya merapikan meja atau membuka tirai; jangan menambahkan properti simbolis tanpa alasan cerita.",
+    "Wide shot karakter berada di ruang terbuka, berjalan melewati area dan berhenti untuk mengamati pemandangan.",
+    "Karakter menyentuh permukaan lingkungan seperti pagar atau dinding sambil berjalan, bukan memegang foto.",
+    "Medium close-up karakter menoleh perlahan ke arah sumber suara atau cahaya di dalam adegan.",
+    "Karakter berdiri di dekat kursi kosong atau ruang yang menyiratkan ketidakhadiran seseorang; jangan menambahkan foto.",
+    "Tracking shot dari belakang saat karakter melangkah menjauh menyusuri jalan atau koridor.",
+    "Karakter duduk di tepi tempat tidur atau bangku, menatap ke bawah lalu mengangkat pandangan dengan emosi tertahan.",
+    "Detail shot tangan karakter melakukan gerakan alami pada lingkungan, misalnya menggenggam ujung pakaian atau menyentuh pagar; tanpa properti tambahan.",
+    "Karakter berjalan melewati tempat yang memiliki makna dalam cerita, memperlihatkan perubahan ekspresi secara bertahap.",
+    "Wide shot memperlihatkan karakter berhenti di bawah cahaya alami, dengan komposisi ruang yang berbeda dari adegan sebelumnya.",
+    "Karakter membuka pintu atau melangkah ke area lain secara wajar, sebagai perpindahan cerita yang halus.",
+    "Side profile karakter memandang kejauhan; kamera bergerak perlahan untuk menangkap ekspresi dan suasana.",
+    "Karakter melakukan tindakan kecil yang menunjukkan keputusan baru, seperti berdiri dari duduk lalu mulai berjalan.",
+    "Karakter berjalan dengan langkah lebih mantap melewati lokasi, menunjukkan perubahan emosi dibanding bagian awal.",
+    "Close-up wajah karakter yang mulai tenang; tidak ada gestur memegang benda kecuali diminta lirik.",
+    "Karakter berhenti, memejamkan mata sebentar, lalu membuka mata dan menghela napas secara natural.",
+    "Wide shot karakter melanjutkan perjalanan menuju area yang lebih terang atau terbuka, memberi kesan resolusi cerita.",
+    "Final shot karakter menjauh atau berdiri tenang dalam komposisi penutup; akhiri dengan visual yang terasa tuntas."
+  ];
+  const lyric = String(lyricText || "").toLowerCase();
+  const story = String(storyConcept || "").toLowerCase();
+  const explicitlyRequestsPhoto = /foto|fotografi|gambar|potret|album foto/.test(lyric) || /foto|fotografi|gambar|potret|album foto/.test(story);
+  const direction = directions[Math.min(index, directions.length - 1)] || directions[directions.length - 1];
+  const propRule = explicitlyRequestsPhoto
+    ? "Foto hanya boleh muncul bila memang relevan dengan lirik adegan ini; jika muncul, sisi bergambar wajib menghadap karakter yang melihatnya."
+    : "JANGAN tampilkan foto, album, bingkai foto, atau karakter memegang foto. Jangan menjadikan foto sebagai properti default. Gunakan aksi tubuh dan lingkungan sebagai penceritaan.";
+  return "VARIASI AKSI ADEGAN " + (index + 1) + " DARI " + count + ": " + direction + " " + propRule +
+    " Aksi, komposisi kamera, dan aktivitas harus berbeda dari adegan sebelumnya; jangan mengulang pose atau properti yang sama.";
+}
+
 function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
   const portraitPrompt = getPortraitPrompt(character);
   const bodyPrompt = getBodyPrompt(character);
@@ -113,6 +151,7 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
     "KONTEKS LIRIK / MAKNA ADEGAN: " + (lyricText || "Bangun visual yang sesuai dengan suasana musik dan kesinambungan cerita.") + "\n\n" +
     identity + "\n\n" +
     "ARAH ALUR ADEGAN: " + (scene.storyBeat || "Lanjutkan alur cerita secara runtut dari klip sebelumnya.") + "\n\n" +
+    "AKSI VISUAL KHUSUS ADEGAN: " + (scene.sceneDirection || buildSceneDirection(scene.number - 1, scene.totalScenes || 1, lyricText, storyConcept)) + "\n\n" +
     UNIVERSAL_PROMPT_RULE + "\\n\\n" +
     "ARAHAN PERILAKU KARAKTER: karakter berinteraksi secara natural dengan benda dan lingkungan dalam cerita, tidak berpose untuk kamera. Arah pandangan mengikuti aktivitas yang sedang dilakukan.\n\n" +
     "ADEGAN: gambarkan makna lirik secara visual, emosional, dan natural. Tampilkan satu aksi utama yang sederhana dan dapat selesai dalam " + scene.seconds + " detik. Gerakan tubuh dan ekspresi realistis, kamera bergerak halus, pencahayaan sinematik.\n\n" +
@@ -208,7 +247,7 @@ export default function BuatVideo({ userId }) {
       const seconds = Math.min(10, Math.max(0.001, duration - start));
       const progress = count <= 1 ? 1 : index / (count - 1);
       const storyBeat = progress < 0.2 ? "PEMBUKAAN: perkenalkan suasana, lokasi, dan keadaan tokoh secara jelas." : progress < 0.75 ? "PERKEMBANGAN: lanjutkan peristiwa dan emosi dari adegan sebelumnya; tunjukkan perubahan secara bertahap." : "PENUTUP: arahkan cerita menuju puncak emosi dan akhir yang terasa tuntas.";
-      const scene = { number: index + 1, start_seconds: start, end_seconds: Math.min(duration, start + 10), seconds, lyric: lyricParts[index] || "", storyBeat, prompt: "", videoPath: "", videoName: "" };
+      const scene = { number: index + 1, totalScenes: count, start_seconds: start, end_seconds: Math.min(duration, start + 10), seconds, lyric: lyricParts[index] || "", storyBeat, sceneDirection: buildSceneDirection(index, count, lyricParts[index] || "", activeStory), prompt: "", videoPath: "", videoName: "" };
       scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric, activeStory);
       return scene;
     });
