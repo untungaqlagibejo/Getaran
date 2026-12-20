@@ -101,6 +101,7 @@ function ReuploadAudioEditor() {
   const [portraitPreview, setPortraitPreview] = useState("");
   const [bodyPreview, setBodyPreview] = useState("");
   const [sceneTitle, setSceneTitle] = useState("");
+  const [musicDuration, setMusicDuration] = useState(0);
   const [sceneLyrics, setSceneLyrics] = useState("");
   const [sceneEnvironment, setSceneEnvironment] = useState("");
   const [sceneStyle, setSceneStyle] = useState("cinematic realistis");
@@ -109,10 +110,30 @@ function ReuploadAudioEditor() {
   const [sceneNotice, setSceneNotice] = useState("");
   const [sceneError, setSceneError] = useState("");
 
-  function makeSceneEnvironment(story) {
-    const t = (sceneTitle + " " + story).toLowerCase();
-    if (/kota|jalan|perjuang|mimpi|masa depan/.test(t)) return "LOKASI UTAMA: plaza pedestrian kota yang tenang. Jalur pedestrian membentang dari depan ke belakang; pohon besar dan bangku besi di sisi kiri; lampu jalan hitam di sisi kanan; gedung kota jauh di belakang. Semua elemen, bentuk, jumlah, dan posisi relatif wajib sama pada setiap klip. Waktu sore menjelang senja, cahaya hangat alami.";
-    return "LOKASI UTAMA: taman kota di tepi danau. Danau selalu di sisi kanan; pohon besar dan bangku kayu di sisi kiri; jalan setapak melengkung di depan bangku menuju tepian danau; pagar rendah dan lampu taman mengikuti tepian. Semua elemen, bentuk, jumlah, dan posisi relatif wajib sama pada setiap klip. Waktu sore menjelang malam, cahaya keemasan lembut.";
+  useEffect(() => {
+    if (!musicUpload) { setMusicDuration(0); setSceneTitle(""); return; }
+    const baseName = musicUpload.name.replace(/\\.[^.]+$/, "").replace(/-potongan$/i, "").trim();
+    setSceneTitle(baseName);
+    const url = URL.createObjectURL(musicUpload);
+    const audio = new Audio();
+    audio.preload = "metadata";
+    audio.src = url;
+    audio.onloadedmetadata = () => { setMusicDuration(Number.isFinite(audio.duration) ? audio.duration : 0); URL.revokeObjectURL(url); };
+    audio.onerror = () => { setMusicDuration(0); URL.revokeObjectURL(url); };
+    return () => { audio.onloadedmetadata = null; audio.onerror = null; URL.revokeObjectURL(url); };
+  }, [musicUpload]);
+
+  const formatSceneDuration = value => {
+    const seconds = Math.max(0, Math.floor(value || 0));
+    return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0") + " (" + seconds + " detik)";
+  };
+
+  function makeSceneEnvironment(sourceText) {
+    const t = String(sourceText || "").toLowerCase();
+    if (/kota|jalan|perjuang|mimpi|masa depan|negeri|perantau/.test(t)) return "LOKASI UTAMA: jalan pedestrian kota Indonesia saat senja. Jalur pedestrian membentang dari depan ke belakang; pohon peneduh dan bangku besi selalu di sisi kiri; lampu jalan hitam selalu di sisi kanan; gedung kota berada jauh di belakang. Posisi dan jumlah seluruh elemen wajib sama di semua klip. Cahaya senja hangat dan suasana sedikit melankolis.";
+    if (/pantai|laut|ombak|nelayan|pelabuhan/.test(t)) return "LOKASI UTAMA: pantai tenang menjelang matahari terbenam. Garis laut berada di belakang; pasir terbuka di depan; satu pohon kelapa dan bangku kayu berada di sisi kiri; perahu kecil tertambat jauh di sisi kanan. Posisi seluruh elemen wajib sama di semua klip. Cahaya senja lembut.";
+    if (/desa|kampung|sawah|rumah|pulang/.test(t)) return "LOKASI UTAMA: jalan kecil di desa Jawa saat sore. Rumah-rumah sederhana berada jauh di belakang; hamparan sawah di sisi kanan; pohon rindang dan bangku kayu di sisi kiri; jalan setapak membentang ke arah depan. Tata letak wajib sama di semua klip. Cahaya sore alami.";
+    return "LOKASI UTAMA: taman kota di tepi danau saat sore. Danau selalu di sisi kanan; pohon besar dan bangku kayu di sisi kiri; jalan setapak melengkung di depan bangku menuju tepian danau; pagar rendah dan lampu taman mengikuti tepian. Semua elemen, bentuk, jumlah, dan posisi relatif wajib sama pada setiap klip. Cahaya keemasan lembut.";
   }
   async function createScenePrompts() {
     if (!musicUpload) { setSceneError("Upload Musik terlebih dahulu pada bagian 3."); return; }
@@ -354,7 +375,11 @@ function ReuploadAudioEditor() {
           <strong>♫ Upload Musik</strong>
           <p style={{fontSize:13,color:"#64748b",margin:"6px 0 12px"}}>Pilih file musik MP3.</p>
           <input type="file" accept=".mp3,audio/mpeg" onChange={e=>setMusicUpload(e.target.files?.[0] || null)} />
-          {musicUpload && <p style={{fontSize:13,marginBottom:0,overflowWrap:"anywhere"}}>Terpilih: <strong>{musicUpload.name}</strong></p>}
+          {musicUpload && <div style={{fontSize:13,marginTop:8,overflowWrap:"anywhere"}}>
+            <p style={{margin:"4px 0"}}>Terpilih: <strong>{musicUpload.name}</strong></p>
+            {musicDuration > 0 ? <p style={{margin:"4px 0"}}>Durasi lagu: <strong>{formatSceneDuration(musicDuration)}</strong></p> : <p style={{margin:"4px 0",color:"#64748b"}}>Membaca durasi lagu...</p>}
+            {musicDuration > 0 && <p style={{margin:"4px 0"}}>Kebutuhan video Flow: <strong>{Math.ceil(musicDuration / 10)} klip</strong> (maksimal 10 detik per klip)</p>}
+          </div>}
         </label>
         <label style={{display:"block",padding:16,border:"1px solid #e2e8f0",borderRadius:12}}>
           <strong>Upload Karakter — Potret</strong>
@@ -378,7 +403,7 @@ function ReuploadAudioEditor() {
       <h2>4. Dasar pembuatan adegan</h2>
       <p className="login-intro" style={{marginTop:0}}>Konsep mengikuti menu 🎬 Buat Video: susun cerita, kunci lingkungan, pilih gaya visual, lalu buat prompt Flow maksimal 10 detik per klip.</p>
       <label style={{display:"block",marginTop:12}}>Judul musik<input value={sceneTitle} onChange={e=>setSceneTitle(e.target.value)} placeholder="Otomatis memakai nama file musik" style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
-      <label style={{display:"block",marginTop:12}}>Lirik lagu (paste di sini)<textarea rows={9} value={sceneLyrics} onChange={e=>setSceneLyrics(e.target.value)} placeholder="Paste seluruh lirik lagu di sini. Sistem akan menggunakan isi lirik sebagai sumber cerita dan adegan Flow." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <label style={{display:"block",marginTop:12}}>Lirik lagu (paste di sini)<textarea rows={9} value={sceneLyrics} onChange={e=>{const lyrics=e.target.value;setSceneLyrics(lyrics);if(!sceneEnvironment.trim() || sceneEnvironment===makeSceneEnvironment(sceneLyrics)) setSceneEnvironment(lyrics.trim()?makeSceneEnvironment(lyrics):"");}} placeholder="Paste seluruh lirik lagu di sini. Sistem akan menggunakan isi lirik sebagai sumber cerita dan adegan Flow." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
       <p style={{fontSize:12,color:"#64748b"}}>Cerita dan urutan adegan akan disusun berdasarkan isi lirik yang Mas paste, bukan ditebak dari judul lagu.</p>
       <label style={{display:"block",marginTop:14}}>Identitas latar tetap (kunci lingkungan)<textarea rows={5} value={sceneEnvironment} onChange={e=>setSceneEnvironment(e.target.value)} placeholder="Lokasi utama, tata letak, penanda latar, waktu, dan cuaca yang harus sama di semua klip." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
       <p style={{fontSize:12,color:"#64748b"}}>Deskripsi latar yang sama dimasukkan ke setiap prompt. Elemen lingkungan tidak boleh berubah posisi atau berganti antar-klip.</p>
