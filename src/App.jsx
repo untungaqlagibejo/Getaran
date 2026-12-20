@@ -1703,6 +1703,24 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     } finally { setDeletingId(""); }
   }
 
+  async function deleteMusicStoryResult(video) {
+    if (!window.confirm('Hapus hasil "' + (video.title || "Music Story") + '" dari daftar Video 16:9? File MP4 di Google Drive tidak ikut terhapus dan tetap ada di Drive.')) return;
+    setDeletingId(video.id);
+    setError("");
+    try {
+      const projectId = video.source_project_id;
+      const { error: deleteError } = await supabase.from("gv_music_story_projects")
+        .delete().eq("id", projectId).eq("user_id", userId);
+      if (deleteError) throw deleteError;
+      setVideos(current => current.filter(item => item.id !== video.id));
+      setShortsMessage("Hasil dihapus dari daftar Video 16:9. File MP4 tetap tersimpan di Google Drive.");
+    } catch (deleteError) {
+      setError("Gagal menghapus hasil: " + (deleteError?.message || "Silakan coba lagi."));
+    } finally {
+      setDeletingId("");
+    }
+  }
+
   async function deleteVideo(video) {
     const shortCount = video.shorts?.length || video.project_settings?.shorts_child_ids?.length || 0;
     if (!window.confirm("Hapus video 16:9 ini beserta " + shortCount + " Shorts yang terhubung? Semua file video dan catatan produksinya akan dihapus permanen.")) return;
@@ -1943,6 +1961,9 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           {video.videoUrl && <span className="video-result-play">▶</span>}
         </a>}
         {video.externalUrl && <a className="video-result-download" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
+        {video.project_settings?.workflow_type === "music_story" && <button className="video-result-download" type="button"
+          disabled={deletingId === video.id}
+          onClick={() => deleteMusicStoryResult(video)}>{deletingId === video.id ? "Menghapus..." : "Hapus dari daftar"}</button>}
         {!video.externalUrl && video.videoUrl && <button className="video-result-download video-result-subtitle-edit" type="button"
           onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
           {!video.externalUrl && video.videoUrl && <button className="video-result-download" type="button"
