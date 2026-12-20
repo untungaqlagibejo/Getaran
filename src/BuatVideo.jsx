@@ -1,0 +1,255 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { supabase } from "./supabaseClient";
+
+const BUCKET = "gv-music-story-assets";
+const ACCEPT_AUDIO = ".mp3,.wav,.m4a,.aac,.ogg";
+const ACCEPT_VIDEO = ".mp4,.mov,.m4v,.webm";
+const ACCEPT_IMAGE = ".jpg,.jpeg,.png,.webp";
+
+function safeName(value) {
+  return String(value || "file").normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/-+/g, "-").slice(0, 90);
+}
+function clock(seconds) {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+function readAudioDuration(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () => { const duration = audio.duration; URL.revokeObjectURL(url); Number.isFinite(duration) ? resolve(duration) : reject(new Error("Durasi musik tidak terbaca.")); };
+    audio.onerror = () => { URL.revokeObjectURL(url); reject(new Error("File musik tidak dapat dibaca browser.")); };
+    audio.src = url;
+  });
+}
+function splitLyrics(lyrics, count) {
+  const lines = String(lyrics || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  if (!lines.length) return Array.from({ length: count }, () => "");
+  const result = Array.from({ length: count }, () => []);
+  lines.forEach((line, index) => result[Math.min(count - 1, Math.floor(index * count / lines.length))].push(line));
+  return result.map(group => group.join(" "));
+}
+function makePrompt(scene, character, visualStyle, lyricText) {
+  const identity = character.name
+    ? "KARAKTER WAJIB: gunakan karakter bernama " + character.name + ". " + [character.age, character.gender, character.face, character.hair, character.skin, character.body, character.outfit, character.notes].filter(Boolean).join(". ") + "."
+    : "KARAKTER: bila adegan membutuhkan manusia, gunakan satu karakter yang sama dan jangan mengubah identitasnya antar-klip.";
+  const reference = character.referencePath
+    ? "LAMPIRKAN FOTO REFERENSI KARAKTER yang sama pada setiap generasi Flow. Foto tersebut adalah sumber utama identitas wajah dan penampilan. Pertahankan wajah, bentuk mata, hidung, rahang, warna kulit, rambut, proporsi tubuh, dan pakaian. Jangan mengganti aktor atau membuat versi wajah baru."
+    : "Belum ada foto referensi karakter. Hasil konsistensi wajah tidak dapat dijamin hanya dengan teks.";
+  return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK, horizontal 16:9, gaya " + (visualStyle || "cinematic realistis") + ".\n\n" +
+    "KONTEKS LIRIK / MAKNA ADEGAN: " + (lyricText || "Bangun visual yang sesuai dengan suasana musik dan kesinambungan cerita.") + "\n\n" +
+    identity + "\n" + reference + "\n\n" +
+    "ADEGAN: gambarkan makna lirik secara visual, emosional, dan natural. Tampilkan satu aksi utama yang sederhana dan dapat selesai dalam " + scene.seconds + " detik. Gerakan tubuh dan ekspresi realistis, kamera bergerak halus, pencahayaan sinematik.\n\n" +
+    "KONTINUITAS: pertahankan identitas karakter, gaya visual, palet warna, dan dunia cerita dari klip sebelumnya. Jangan menambahkan teks, subtitle, logo, watermark, atau karakter baru yang tidak diperlukan. Satu adegan kontinu, tanpa montage atau pergantian lokasi mendadak.";
+}
+
+export default function BuatVideo({ userId }) {
+  const [title, setTitle] = useState("");
+  const [music, setMusic] = useState(null);
+  const [duration, setDuration] = useState(0);
+  const [lyrics, setLyrics] = useState("");
+  const [visualStyle, setVisualStyle] = useState("cinematic realistis");
+  const [character, setCharacter] = useState({ name: "", age: "", gender: "Pria", face: "", hair: "", skin: "", body: "", outfit: "", notes: "", referenceFile: null, referencePath: "" });
+  const [projectId, setProjectId] = useState("");
+  const [musicPath, setMusicPath] = useState("");
+  const [scenes, setScenes] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [savedProjects, setSavedProjects] = useState([]);
+  const [previewUrl, setPreviewUrl] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    supabase.from("gv_music_story_projects").select("id,title,duration_seconds,status,created_at")
+      .eq("user_id", userId).order("created_at", { ascending: false }).limit(20)
+      .then(({ data, error: e }) => { if (active && !e) setSavedProjects(data || []); });
+    return () => { active = false; };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!character.referenceFile) { setPreviewUrl(""); return; }
+    const url = URL.createObjectURL(character.referenceFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [character.referenceFile]);
+
+  const sceneCount = duration > 0 ? Math.ceil(duration / 10) : 0;
+  const readyToPlan = Boolean(music && duration > 0);
+  const readyToRender = scenes.length > 0 && scenes.every(scene => Boolean(scene.videoPath));
+
+  async function chooseMusic(file) {
+    setMusic(file || null); setDuration(0); setScenes([]); setError(""); setNotice("");
+    if (!file) return;
+    try {
+      const seconds = await readAudioDuration(file);
+      setDuration(seconds);
+      if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, ""));
+    } catch (e) { setError(e.message); }
+  }
+
+  async function uploadFile(file, folder, id) {
+    const path = userId + "/" + id + "/" + folder + "/" + Date.now() + "-" + safeName(file.name);
+    const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type || undefined });
+    if (uploadError) throw uploadError;
+    return path;
+  }
+
+  async function createProject() {
+    if (!music || !duration) { setError("Unggah file musik terlebih dahulu."); return; }
+    setBusy(true); setError(""); setNotice("Menyimpan musik dan proyek...");
+    const id = projectId || crypto.randomUUID();
+    try {
+      const audioPath = musicPath || await uploadFile(music, "audio", id);
+      let referencePath = character.referencePath;
+      if (character.referenceFile) referencePath = await uploadFile(character.referenceFile, "character-reference", id);
+      const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, referencePath };
+      const payload = {
+        id, user_id: userId, title: title.trim() || music.name, audio_storage_path: audioPath,
+        audio_file_name: music.name, audio_mime_type: music.type || "audio/mpeg", audio_size_bytes: music.size,
+        duration_seconds: duration, lyrics_text: lyrics, story_concept: "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
+        analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 },
+        storyboard_data: scenes, status: scenes.length ? "storyboard_ready" : "uploaded"
+      };
+      const { error: dbError } = await supabase.from("gv_music_story_projects").upsert(payload, { onConflict: "id" });
+      if (dbError) throw dbError;
+      setProjectId(id); setMusicPath(audioPath); setCharacter(current => ({ ...current, referencePath }));
+      setNotice("Proyek tersimpan. " + (referencePath ? "Foto referensi karakter juga tersimpan." : "Masih bisa menambahkan foto referensi karakter."));
+      const { data } = await supabase.from("gv_music_story_projects").select("id,title,duration_seconds,status,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
+      setSavedProjects(data || []);
+    } catch (e) { setError("Gagal menyimpan proyek: " + e.message); setNotice(""); }
+    finally { setBusy(false); }
+  }
+
+  async function generateStoryboard() {
+    if (!readyToPlan) return;
+    const count = Math.ceil(duration / 10);
+    const lyricParts = splitLyrics(lyrics, count);
+    const next = Array.from({ length: count }, (_, index) => {
+      const start = index * 10;
+      const seconds = Math.min(10, Math.max(1, duration - start));
+      const scene = { number: index + 1, start_seconds: start, end_seconds: Math.min(duration, start + 10), seconds, lyric: lyricParts[index] || "", prompt: "", videoPath: "", videoName: "" };
+      scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric);
+      return scene;
+    });
+    setScenes(next); setError(""); setNotice("Storyboard dibuat: " + count + " adegan. Periksa prompt, lalu salin ke Flow.");
+    if (projectId) {
+      const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, referencePath: character.referencePath };
+      const { error: saveError } = await supabase.from("gv_music_story_projects").update({ lyrics_text: lyrics, analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 }, storyboard_data: next, status: "storyboard_ready" }).eq("id", projectId).eq("user_id", userId);
+      if (saveError) setError("Storyboard dibuat, tetapi belum tersimpan: " + saveError.message);
+    }
+  }
+
+  async function uploadSceneVideo(index, file) {
+    if (!projectId) { setError("Simpan proyek terlebih dahulu sebelum mengunggah hasil Flow."); return; }
+    if (!file) return;
+    setBusy(true); setError(""); setNotice("Mengunggah video adegan " + (index + 1) + "...");
+    try {
+      const path = await uploadFile(file, "flow-clips", projectId);
+      const next = scenes.map((scene, i) => i === index ? { ...scene, videoPath: path, videoName: file.name } : scene);
+      setScenes(next);
+      const { error: dbError } = await supabase.from("gv_music_story_projects").update({ storyboard_data: next, status: next.every(scene => scene.videoPath) ? "approved" : "producing" }).eq("id", projectId).eq("user_id", userId);
+      if (dbError) throw dbError;
+      setNotice("Video adegan " + (index + 1) + " berhasil diunggah.");
+    } catch (e) { setError("Gagal mengunggah video: " + e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function loadProject(id) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
+      if (dbError) throw dbError;
+      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setLyrics(data.lyrics_text || "");
+      setMusicPath(data.audio_storage_path || ""); setMusic(null);
+      const profile = data.analysis_data?.character || {};
+      setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", referenceFile: null, referencePath: profile.referencePath || "" });
+      setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
+      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data : []);
+      setNotice("Proyek dimuat. Untuk melanjutkan unggah video, pilih adegan yang masih kosong.");
+    } catch (e) { setError("Gagal memuat proyek: " + e.message); }
+    finally { setBusy(false); }
+  }
+
+  const profileSummary = useMemo(() => [character.name, character.gender, character.age, character.hair, character.outfit].filter(Boolean).join(" • "), [character]);
+  const inputStyle = { width: "100%", boxSizing: "border-box", padding: "11px 12px", border: "1px solid var(--border)", borderRadius: 9, background: "var(--panel, #fff)", color: "inherit", marginTop: 6 };
+  const panelStyle = { border: "1px solid var(--border)", borderRadius: 14, padding: 18, background: "var(--card, rgba(255,255,255,.025))" };
+  const buttonStyle = { border: 0, borderRadius: 9, padding: "11px 15px", cursor: "pointer", fontWeight: 700, background: "#176b52", color: "#fff" };
+
+  return <section className="content" style={{ maxWidth: 1180 }}>
+    <div className="eyebrow">FLOW VIDEO • STORYBOARD • KARAKTER KONSISTEN</div>
+    <h1>Buat Video</h1>
+    <p className="login-intro">Unggah musik, siapkan identitas karakter, buat prompt adegan maksimal 10 detik untuk Flow, lalu unggah hasil klip untuk disusun.</p>
+
+    {savedProjects.length > 0 && <div style={{ ...panelStyle, marginTop: 18 }}>
+      <strong>Proyek tersimpan</strong>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+        {savedProjects.map(item => <button key={item.id} type="button" onClick={() => loadProject(item.id)} style={{ ...buttonStyle, background: "#344054" }}>{item.title} · {clock(Number(item.duration_seconds || 0))}</button>)}
+      </div>
+    </div>}
+
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(290px,1fr))", gap: 16, marginTop: 18 }}>
+      <div style={panelStyle}>
+        <div className="card-kicker">01 / MUSIK</div><h3>Upload file musik</h3>
+        <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Judul proyek video" style={inputStyle}/>
+        <input type="file" accept={ACCEPT_AUDIO} onChange={e => chooseMusic(e.target.files?.[0])} style={inputStyle}/>
+        {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><audio controls src={URL.createObjectURL(music)} style={{ width: "100%", marginTop: 8 }}/></div>}
+        {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div></div>}
+        <button type="button" onClick={createProject} disabled={!music || busy} style={{ ...buttonStyle, marginTop: 12, opacity: !music || busy ? .55 : 1 }}>{busy ? "Menyimpan..." : projectId ? "Simpan Perubahan Proyek" : "Simpan Proyek & Musik"}</button>
+      </div>
+
+      <div style={panelStyle}>
+        <div className="card-kicker">02 / IDENTITAS KARAKTER</div><h3>Manajemen Karakter</h3>
+        <p style={{ fontSize: 13, opacity: .75 }}>Isi identitas sekali dan gunakan foto referensi yang sama pada setiap adegan Flow.</p>
+        <label>Nama karakter<input value={character.name} onChange={e => setCharacter({ ...character, name: e.target.value })} placeholder="Contoh: Arga" style={inputStyle}/></label>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
+          <label>Gender<select value={character.gender} onChange={e => setCharacter({ ...character, gender: e.target.value })} style={inputStyle}><option>Pria</option><option>Wanita</option><option>Pasangan</option></select></label>
+          <label>Usia<input value={character.age} onChange={e => setCharacter({ ...character, age: e.target.value })} placeholder="25 tahun" style={inputStyle}/></label>
+        </div>
+        {[
+          ["face","Ciri wajah","Contoh: oval, rahang tegas, mata..."],
+          ["hair","Rambut","Contoh: hitam, pendek, sedikit bergelombang"],
+          ["skin","Warna kulit","Contoh: sawo matang terang"],
+          ["body","Bentuk tubuh","Contoh: proporsional, tinggi sedang"],
+          ["outfit","Pakaian utama","Contoh: kemeja hitam dan celana gelap"],
+          ["notes","Ciri tambahan","Aksesori atau detail yang harus tetap"]
+        ].map(([key,label,placeholder]) => <label key={key} style={{ display: "block", marginTop: 8 }}>{label}<input value={character[key]} onChange={e => setCharacter({ ...character, [key]: e.target.value })} placeholder={placeholder} style={inputStyle}/></label>)}
+        <label style={{ display: "block", marginTop: 10 }}>Foto referensi karakter<input type="file" accept={ACCEPT_IMAGE} onChange={e => setCharacter({ ...character, referenceFile: e.target.files?.[0] || null })} style={inputStyle}/></label>
+        {previewUrl && <img src={previewUrl} alt="Referensi karakter" style={{ width: 120, height: 150, objectFit: "cover", borderRadius: 10, marginTop: 10 }}/>}
+        {character.referencePath && <p style={{ fontSize: 12, color: "#16803d" }}>Foto referensi sudah tersimpan pada proyek.</p>}
+        {profileSummary && <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>{profileSummary}</p>}
+      </div>
+    </div>
+
+    <div style={{ ...panelStyle, marginTop: 16 }}>
+      <div className="card-kicker">03 / CERITA & LIRIK</div><h3>Dasar pembuatan adegan</h3>
+      <label>Lirik lagu<textarea value={lyrics} onChange={e => setLyrics(e.target.value)} rows={7} placeholder="Tempel lirik lagu di sini. Sistem membagi teks ke dalam rentang adegan agar prompt mengikuti isi lagu." style={{ ...inputStyle, resize: "vertical" }}/></label>
+      <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
+      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan ? 1 : .5 }}>Buat {sceneCount || 0} Prompt Adegan Flow</button>
+      <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Prompt disusun otomatis dari potongan lirik, identitas karakter, dan gaya visual. AI berbayar tidak digunakan pada tahap ini.</p>
+    </div>
+
+    {scenes.length > 0 && <div style={{ marginTop: 18 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}><div><div className="card-kicker">04 / STORYBOARD FLOW</div><h2>Daftar adegan ({scenes.length})</h2></div><span className="setup-tag">{scenes.filter(s => s.videoPath).length}/{scenes.length} klip terunggah</span></div>
+      {scenes.map((scene,index) => <article key={scene.number} style={{ ...panelStyle, marginTop: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}><strong>ADEGAN {String(scene.number).padStart(2,"0")}</strong><span>{clock(scene.start_seconds)} – {clock(scene.end_seconds)} · {scene.seconds} detik</span></div>
+        {scene.lyric && <p style={{ fontSize: 13, opacity: .75, margin: "10px 0" }}>Lirik: “{scene.lyric}”</p>}
+        <textarea rows={7} value={scene.prompt} onChange={e => setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: e.target.value } : s))} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.5 }}/>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
+          <button type="button" style={buttonStyle} onClick={() => navigator.clipboard?.writeText(scene.prompt).then(() => setNotice("Prompt adegan " + scene.number + " disalin."))}>Salin Prompt Flow</button>
+          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: makePrompt(s, character, visualStyle, s.lyric) } : s))}>Buat Ulang Prompt</button>
+          <label style={{ ...buttonStyle, background: scene.videoPath ? "#16803d" : "#344054", display: "inline-flex", alignItems: "center" }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}<input type="file" accept={ACCEPT_VIDEO} disabled={busy || !projectId} onChange={e => uploadSceneVideo(index,e.target.files?.[0])} style={{ display: "none" }}/></label>
+        </div>
+        {scene.videoName && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>✓ {scene.videoName} berhasil diunggah</p>}
+      </article>)}
+      <div style={{ ...panelStyle, marginTop: 14 }}>
+        <h3>Status kelengkapan</h3><p>{scenes.filter(s => s.videoPath).length} dari {scenes.length} klip sudah tersedia.</p>
+        <button type="button" disabled={!readyToRender || busy} onClick={() => setNotice("Semua klip sudah tersedia. Tahap integrasi mesin render untuk proyek Flow akan diaktifkan setelah worker render khusus dibuat.")} style={{ ...buttonStyle, opacity: readyToRender && !busy ? 1 : .5 }}>Semua Klip Lengkap — Siap ke Tahap Render</button>
+        <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Catatan: tombol ini memeriksa kelengkapan klip. Penggabungan final belum diaktifkan pada tahap implementasi ini.</p>
+      </div>
+    </div>}
+
+    {(notice || error) && <div role={error ? "alert" : "status"} style={{ ...panelStyle, marginTop: 14, borderColor: error ? "#d92d20" : "#16803d" }}>{error || notice}</div>}
+  </section>;
+}
