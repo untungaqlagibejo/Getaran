@@ -58,11 +58,12 @@ export default function BuatVideo({ userId }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [savedProjects, setSavedProjects] = useState([]);
+  const [renderInfo, setRenderInfo] = useState({ status: "not_started", progress: 0, outputUrl: "", error: "" });
   const [previewUrl, setPreviewUrl] = useState("");
 
   useEffect(() => {
     let active = true;
-    supabase.from("gv_music_story_projects").select("id,title,duration_seconds,status,created_at")
+    supabase.from("gv_music_story_projects").select("id,title,duration_seconds,status,render_status,render_progress,render_output_bucket,render_output_path,render_error,created_at")
       .eq("user_id", userId).order("created_at", { ascending: false }).limit(20)
       .then(({ data, error: e }) => { if (active && !e) setSavedProjects(data || []); });
     return () => { active = false; };
@@ -77,7 +78,7 @@ export default function BuatVideo({ userId }) {
 
   const sceneCount = duration > 0 ? Math.ceil(duration / 10) : 0;
   const readyToPlan = Boolean((music || musicPath) && duration > 0);
-  const readyToRender = scenes.length > 0 && scenes.every(scene => Boolean(scene.videoPath));
+  const readyToRender = scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath));
 
   async function chooseMusic(file) {
     setMusic(file || null); setDuration(0); setScenes([]); setError(""); setNotice("");
@@ -110,7 +111,7 @@ export default function BuatVideo({ userId }) {
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
         duration_seconds: duration, lyrics_text: lyrics, story_concept: "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
         analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 },
-        storyboard_data: scenes, status: scenes.length ? "storyboard_ready" : "uploaded"
+        storyboard_data: scenes, status: scenes.length && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
       const { error: dbError } = await supabase.from("gv_music_story_projects").upsert(payload, { onConflict: "id" });
       if (dbError) throw dbError;
@@ -147,9 +148,9 @@ export default function BuatVideo({ userId }) {
     setBusy(true); setError(""); setNotice("Mengunggah video adegan " + (index + 1) + "...");
     try {
       const path = await uploadFile(file, "flow-clips", projectId);
-      const next = scenes.map((scene, i) => i === index ? { ...scene, videoPath: path, videoName: file.name } : scene);
+      const next = scenes.map((scene, i) => i === index ? { ...scene, videoPath: path, clip_storage_path: path, videoName: file.name } : scene);
       setScenes(next);
-      const { error: dbError } = await supabase.from("gv_music_story_projects").update({ storyboard_data: next, status: next.every(scene => scene.videoPath) ? "approved" : "producing" }).eq("id", projectId).eq("user_id", userId);
+      const { error: dbError } = await supabase.from("gv_music_story_projects").update({ storyboard_data: next, status: next.every(scene => scene.clip_storage_path || scene.videoPath) ? "approved" : "producing", render_status: "not_started", render_progress: 0, render_error: null, render_output_bucket: null, render_output_path: null }).eq("id", projectId).eq("user_id", userId);
       if (dbError) throw dbError;
       setNotice("Video adegan " + (index + 1) + " berhasil diunggah.");
     } catch (e) { setError("Gagal mengunggah video: " + e.message); }
@@ -166,10 +167,41 @@ export default function BuatVideo({ userId }) {
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", referenceFile: null, referencePath: profile.referencePath || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
-      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data : []);
+      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);
+      setRenderInfo({ status: data.render_status || "not_started", progress: Number(data.render_progress || 0), outputUrl: "", error: data.render_error || "" });
       setNotice("Proyek dimuat. Untuk melanjutkan unggah video, pilih adegan yang masih kosong.");
     } catch (e) { setError("Gagal memuat proyek: " + e.message); }
     finally { setBusy(false); }
+  }
+
+  async function refreshRenderStatus() {
+    if (!projectId) return;
+    const { data, error: statusError } = await supabase.from("gv_music_story_projects")
+      .select("render_status,render_progress,render_output_bucket,render_output_path,render_error")
+      .eq("id", projectId).eq("user_id", userId).single();
+    if (statusError) { setError("Gagal membaca status render: " + statusError.message); return; }
+    let outputUrl = "";
+    if (data.render_output_bucket && data.render_output_path) {
+      const { data: signed, error: signedError } = await supabase.storage.from(data.render_output_bucket)
+        .createSignedUrl(data.render_output_path, 3600);
+      if (!signedError) outputUrl = signed.signedUrl;
+    }
+    setRenderInfo({ status: data.render_status || "not_started", progress: Number(data.render_progress || 0), outputUrl, error: data.render_error || "" });
+  }
+
+  async function requestRender() {
+    if (!projectId || !readyToRender) return;
+    setBusy(true); setError(""); setNotice("Mengirim proyek ke antrean render...");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("dispatch-music-story-render", { body: { project_id: projectId } });
+      if (invokeError) throw invokeError;
+      if (!data?.success) throw new Error(data?.error || "Permintaan render tidak berhasil.");
+      setRenderInfo(current => ({ ...current, status: "queued", progress: 0, error: "", outputUrl: "" }));
+      setNotice("Render berhasil masuk antrean. Progres dapat diperiksa melalui tombol Perbarui Status.");
+    } catch (e) {
+      setError("Gagal memulai render: " + e.message);
+      await refreshRenderStatus();
+    } finally { setBusy(false); }
   }
 
   const profileSummary = useMemo(() => [character.name, character.gender, character.age, character.hair, character.outfit].filter(Boolean).join(" • "), [character]);
@@ -245,8 +277,14 @@ export default function BuatVideo({ userId }) {
       </article>)}
       <div style={{ ...panelStyle, marginTop: 14 }}>
         <h3>Status kelengkapan</h3><p>{scenes.filter(s => s.videoPath).length} dari {scenes.length} klip sudah tersedia.</p>
-        <button type="button" disabled={!readyToRender || busy} onClick={() => setNotice("Semua klip sudah tersedia. Tahap integrasi mesin render untuk proyek Flow akan diaktifkan setelah worker render khusus dibuat.")} style={{ ...buttonStyle, opacity: readyToRender && !busy ? 1 : .5 }}>Semua Klip Lengkap — Siap ke Tahap Render</button>
-        <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Catatan: tombol ini memeriksa kelengkapan klip. Penggabungan final belum diaktifkan pada tahap implementasi ini.</p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" disabled={!readyToRender || busy || !projectId || renderInfo.status === "queued" || renderInfo.status === "processing"} onClick={requestRender} style={{ ...buttonStyle, opacity: readyToRender && !busy && projectId ? 1 : .5 }}>{busy ? "Mengirim..." : "Render Video Sekarang"}</button>
+          <button type="button" disabled={!projectId || busy} onClick={refreshRenderStatus} style={{ ...buttonStyle, background: "#475467" }}>Perbarui Status</button>
+        </div>
+        <p style={{ fontSize: 13, marginTop: 12 }}>Status render: <b>{renderInfo.status}</b> · Progres: <b>{renderInfo.progress}%</b></p>
+        {renderInfo.error && <p role="alert" style={{ color: "#d92d20", fontSize: 13 }}>{renderInfo.error}</p>}
+        {renderInfo.outputUrl && <p style={{ marginTop: 8 }}><a href={renderInfo.outputUrl} target="_blank" rel="noreferrer">Buka / unduh hasil video (tautan berlaku 1 jam)</a></p>}
+        <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Render menggabungkan seluruh klip Flow berurutan, memotong klip terakhir sesuai kebutuhan, dan menggunakan musik sebagai audio final.</p>
       </div>
     </div>}
 
