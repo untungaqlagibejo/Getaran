@@ -180,7 +180,7 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
     identity + "\n\n" +
     "ARAH ALUR ADEGAN: " + (scene.storyBeat || "Lanjutkan alur cerita secara runtut dari klip sebelumnya.") + "\n\n" +
     "AKSI VISUAL KHUSUS ADEGAN: " + (scene.sceneDirection || buildSceneDirection(scene.number - 1, scene.totalScenes || 1, lyricText, storyConcept)) + "\n\n" +
-    UNIVERSAL_PROMPT_RULE + "\\n\\n" +
+    UNIVERSAL_PROMPT_RULE + "\n\n" +
     "ARAHAN PERILAKU KARAKTER: karakter berinteraksi secara natural dengan benda dan lingkungan dalam cerita, tidak berpose untuk kamera. Arah pandangan mengikuti aktivitas yang sedang dilakukan.\n\n" +
     "ADEGAN: gambarkan makna lirik secara visual, emosional, dan natural. Tampilkan satu aksi utama yang sederhana dan dapat selesai dalam " + scene.seconds + " detik. Gerakan tubuh dan ekspresi realistis, kamera bergerak halus, pencahayaan sinematik.\n\n" +
     "KONTINUITAS: pertahankan identitas karakter, gaya visual, palet warna, dan dunia cerita dari klip sebelumnya. Jangan menambahkan teks, subtitle, logo, watermark, atau karakter baru yang tidak diperlukan. Satu adegan kontinu, tanpa montage atau pergantian lokasi mendadak.";
@@ -442,10 +442,10 @@ export default function BuatVideo({ userId }) {
       {scenes.map((scene,index) => <article key={scene.number} style={{ ...panelStyle, marginTop: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}><strong>ADEGAN {String(scene.number).padStart(2,"0")}</strong><span>{clock(scene.start_seconds)} – {clock(scene.end_seconds)} · {scene.seconds} detik</span></div>
         {scene.lyric && <p style={{ fontSize: 13, opacity: .75, margin: "10px 0" }}>Lirik: “{scene.lyric}”</p>}
-        <textarea rows={7} value={scene.prompt} onChange={e => setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: e.target.value } : s))} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.5 }}/>
+        <textarea rows={7} value={scene.prompt} onChange={e => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: e.target.value } : s)); }} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.5 }}/>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
           <button type="button" style={buttonStyle} onClick={() => navigator.clipboard?.writeText(scene.prompt).then(() => setNotice("Prompt adegan " + scene.number + " disalin."))}>Salin Prompt Flow</button>
-          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: makePrompt(s, character, visualStyle, s.lyric, storyConcept) } : s))}>Buat Ulang Prompt</button>
+          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: makePrompt(s, character, visualStyle, s.lyric, storyConcept) } : s)); }}>Buat Ulang Prompt</button>
           <label style={{ ...buttonStyle, background: scene.videoPath ? "#16803d" : "#344054", display: "inline-flex", alignItems: "center" }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}<input type="file" accept={ACCEPT_VIDEO} disabled={busy || !projectId} onChange={e => uploadSceneVideo(index,e.target.files?.[0])} style={{ display: "none" }}/></label>
         </div>
         {scene.videoName && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>✓ {scene.videoName} berhasil diunggah</p>}
