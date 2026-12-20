@@ -137,7 +137,7 @@ function buildSceneDirection(index, count, lyricText, storyConcept) {
 
 function auditAllScenePrompts(scenes) {
   const prompts = Array.isArray(scenes) ? scenes : [];
-  const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9\\s]/g, " ").replace(/\\s+/g, " ").trim();
+  const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   const directions = prompts.map(scene => normalize(scene.sceneDirection || ""));
   return prompts.map((scene, index) => {
     const prompt = String(scene.prompt || "");
@@ -147,9 +147,9 @@ function auditAllScenePrompts(scenes) {
     const add = (level, message) => checks.push({ level, message });
     if (!prompt.trim()) add("error", "Prompt masih kosong.");
     if (!/BUAT SATU KLIP VIDEO/i.test(prompt)) add("warning", "Instruksi pembuatan klip tidak ditemukan.");
-    if (!/RASIO ASPEK:\\s*16:9/i.test(prompt)) add("warning", "Rasio 16:9 belum tercantum.");
-    if (!/RESOLUSI:\\s*360p/i.test(prompt)) add("warning", "Resolusi 360p belum tercantum.");
-    if (!/Omni 1\\.2 Flash/i.test(prompt)) add("warning", "Model Omni 1.2 Flash belum tercantum.");
+    if (!/RASIO ASPEK:\s*16:9/i.test(prompt)) add("warning", "Rasio 16:9 belum tercantum.");
+    if (!/RESOLUSI:\s*360p/i.test(prompt)) add("warning", "Resolusi 360p belum tercantum.");
+    if (!/Omni 1\.2 Flash/i.test(prompt)) add("warning", "Model Omni 1.2 Flash belum tercantum.");
     if (!/PROMPT POTRET:/i.test(prompt) || !/PROMPT BADAN:/i.test(prompt)) add("warning", "Identitas Potret dan Badan belum lengkap.");
     if (!/ATURAN UNIVERSAL ORIENTASI OBJEK/i.test(prompt)) add("warning", "Aturan orientasi objek universal belum masuk.");
     if (!/AKSI VISUAL KHUSUS ADEGAN:/i.test(prompt)) add("warning", "Aksi khusus adegan belum tercantum.");
