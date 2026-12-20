@@ -152,7 +152,8 @@ function ReuploadAudioEditor() {
     } catch(e) { setSceneError(e.message || "Gagal membuat prompt."); setSceneNotice(""); }
     finally { if(objectUrl) URL.revokeObjectURL(objectUrl); setSceneBusy(false); }
   }
-\n  const audioRef = useRef(null);
+
+  const audioRef = useRef(null);
   const canvasRef = useRef(null);
   const objectUrlRef = useRef("");
   const encoderReadyRef = useRef(false);
