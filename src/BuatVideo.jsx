@@ -34,7 +34,7 @@ function makePrompt(scene, character, visualStyle, lyricText) {
   const identity = character.name
     ? "KARAKTER WAJIB: gunakan karakter bernama " + character.name + ". " + [character.age, character.gender, character.face, character.hair, character.skin, character.body, character.outfit, character.notes].filter(Boolean).join(". ") + "."
     : "KARAKTER: bila adegan membutuhkan manusia, gunakan satu karakter yang sama dan jangan mengubah identitasnya antar-klip.";
-  const reference = character.referencePath
+  const reference = (character.referencePath || character.referenceFile)
     ? "LAMPIRKAN FOTO REFERENSI KARAKTER yang sama pada setiap generasi Flow. Foto tersebut adalah sumber utama identitas wajah dan penampilan. Pertahankan wajah, bentuk mata, hidung, rahang, warna kulit, rambut, proporsi tubuh, dan pakaian. Jangan mengganti aktor atau membuat versi wajah baru."
     : "Belum ada foto referensi karakter. Hasil konsistensi wajah tidak dapat dijamin hanya dengan teks.";
   return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK, horizontal 16:9, gaya " + (visualStyle || "cinematic realistis") + ".\n\n" +
@@ -60,6 +60,7 @@ export default function BuatVideo({ userId }) {
   const [savedProjects, setSavedProjects] = useState([]);
   const [renderInfo, setRenderInfo] = useState({ status: "not_started", progress: 0, outputUrl: "", error: "" });
   const [previewUrl, setPreviewUrl] = useState("");
+  const [savedReferenceUrl, setSavedReferenceUrl] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -81,7 +82,7 @@ export default function BuatVideo({ userId }) {
   const readyToRender = scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath));
 
   async function chooseMusic(file) {
-    setMusic(file || null); setDuration(0); setScenes([]); setError(""); setNotice("");
+    setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
     if (!file) return;
     try {
       const seconds = await readAudioDuration(file);
@@ -116,6 +117,7 @@ export default function BuatVideo({ userId }) {
       const { error: dbError } = await supabase.from("gv_music_story_projects").upsert(payload, { onConflict: "id" });
       if (dbError) throw dbError;
       setProjectId(id); setMusicPath(audioPath); setCharacter(current => ({ ...current, referencePath }));
+      if (referencePath) { const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(referencePath, 3600); setSavedReferenceUrl(signed?.signedUrl || ""); }
       setNotice("Proyek tersimpan. " + (referencePath ? "Foto referensi karakter juga tersimpan." : "Masih bisa menambahkan foto referensi karakter."));
       const { data } = await supabase.from("gv_music_story_projects").select("id,title,duration_seconds,status,render_status,render_progress,render_output_bucket,render_output_path,render_error,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
       setSavedProjects(data || []);
@@ -166,6 +168,7 @@ export default function BuatVideo({ userId }) {
       setMusicPath(data.audio_storage_path || ""); setMusic(null);
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", referenceFile: null, referencePath: profile.referencePath || "" });
+      if (profile.referencePath) { const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(profile.referencePath, 3600); setSavedReferenceUrl(signed?.signedUrl || ""); } else { setSavedReferenceUrl(""); }
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
       setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);
       setRenderInfo({ status: data.render_status || "not_started", progress: Number(data.render_progress || 0), outputUrl: "", error: data.render_error || "" });
@@ -248,7 +251,7 @@ export default function BuatVideo({ userId }) {
           ["notes","Ciri tambahan","Aksesori atau detail yang harus tetap"]
         ].map(([key,label,placeholder]) => <label key={key} style={{ display: "block", marginTop: 8 }}>{label}<input value={character[key]} onChange={e => setCharacter({ ...character, [key]: e.target.value })} placeholder={placeholder} style={inputStyle}/></label>)}
         <label style={{ display: "block", marginTop: 10 }}>Foto referensi karakter<input type="file" accept={ACCEPT_IMAGE} onChange={e => setCharacter({ ...character, referenceFile: e.target.files?.[0] || null })} style={inputStyle}/></label>
-        {previewUrl && <img src={previewUrl} alt="Referensi karakter" style={{ width: 120, height: 150, objectFit: "cover", borderRadius: 10, marginTop: 10 }}/>}
+        {(previewUrl || savedReferenceUrl) && <><img src={previewUrl || savedReferenceUrl} alt="Referensi karakter" style={{ width: 120, height: 150, objectFit: "cover", borderRadius: 10, marginTop: 10 }}/>{savedReferenceUrl && !previewUrl && <p><a href={savedReferenceUrl} target="_blank" rel="noreferrer">Buka foto referensi karakter</a></p>}</>}
         {character.referencePath && <p style={{ fontSize: 12, color: "#16803d" }}>Foto referensi sudah tersimpan pada proyek.</p>}
         {profileSummary && <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>{profileSummary}</p>}
       </div>
