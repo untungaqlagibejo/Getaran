@@ -23,63 +23,6 @@ function readAudioDuration(file) {
   });
 }
 
-async function detectVocalStart(file) {
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass) throw new Error("Browser tidak mendukung analisis audio otomatis.");
-  const context = new AudioContextClass();
-  try {
-    const decoded = await context.decodeAudioData(await file.arrayBuffer());
-    const channelCount = decoded.numberOfChannels;
-    const sourceRate = decoded.sampleRate;
-    const targetRate = 8000;
-    const stride = Math.max(1, Math.floor(sourceRate / targetRate));
-    const samples = new Float32Array(Math.ceil(decoded.length / stride));
-    const channels = Array.from({ length: channelCount }, (_, channel) => decoded.getChannelData(channel));
-    for (let i = 0, j = 0; i < decoded.length; i += stride, j++) {
-      let value = 0;
-      for (const channel of channels) value += channel[i] || 0;
-      samples[j] = value / channelCount;
-    }
-    const rate = sourceRate / stride;
-    const frameSize = Math.floor(rate * 0.03);
-    const hopSize = Math.floor(rate * 0.02);
-    const minLag = Math.max(1, Math.floor(rate / 350));
-    const maxLag = Math.floor(rate / 80);
-    const frames = [];
-    let maxEnergy = 0;
-    for (let start = 0; start + frameSize < samples.length; start += hopSize) {
-      let energy = 0;
-      let mean = 0;
-      for (let i = 0; i < frameSize; i++) { const value = samples[start + i]; energy += value * value; mean += value; }
-      mean /= frameSize;
-      const rms = Math.sqrt(energy / frameSize);
-      maxEnergy = Math.max(maxEnergy, rms);
-      let best = 0;
-      for (let lag = minLag; lag <= maxLag; lag++) {
-        let cross = 0, left = 0, right = 0;
-        for (let i = 0; i < frameSize - lag; i += 4) {
-          const a = samples[start + i] - mean;
-          const b = samples[start + i + lag] - mean;
-          cross += a * b; left += a * a; right += b * b;
-        }
-        const score = cross / Math.sqrt((left * right) || 1);
-        if (score > best) best = score;
-      }
-      frames.push({ time: start / rate, rms, periodicity: best });
-    }
-    const threshold = Math.max(0.006, maxEnergy * 0.10);
-    const voiced = frames.map(frame => frame.rms >= threshold && frame.periodicity >= 0.48);
-    const needed = 5;
-    for (let i = 0; i <= voiced.length - needed; i++) {
-      if (voiced.slice(i, i + needed).every(Boolean)) {
-        return { seconds: Math.max(0, frames[i].time), confidence: frames[i].periodicity >= 0.62 ? "sedang" : "perkiraan", method: "harmonic-voice-activity" };
-      }
-    }
-    return { seconds: 0, confidence: "rendah", method: "no-clear-vocal-onset" };
-  } finally {
-    await context.close().catch(() => {});
-  }
-}
 function buildAutomaticStory(title) {
   const text = String(title || "").toLowerCase();
   const themes = [
@@ -212,7 +155,7 @@ function auditAllScenePrompts(scenes) {
   });
 }
 
-function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
+function makePrompt(scene, character, visualStyle, unusedContext, storyConcept) {
   const portraitPrompt = getPortraitPrompt(character);
   const bodyPrompt = getBodyPrompt(character);
   const identity = character.name
@@ -223,15 +166,15 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
     "RESOLUSI: 360p.\n" +
     "MODEL VIDEO: Omni 1.2 Flash (model default).\n" +
     "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".\n\n" +
-    "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari suasana dan makna lirik.") + "\n\n" +
-    "KONTEKS LIRIK / MAKNA ADEGAN: " + (lyricText || "Bangun visual yang sesuai dengan suasana musik dan kesinambungan cerita.") + "\n\n" +
+    "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari tema judul lagu.") + "\n\n" +
+    "KONTEKS CERITA / MAKNA ADEGAN: " + (storyConcept || "Bangun visual yang sesuai dengan tema judul lagu dan kesinambungan cerita.") + "\n\n" +
     identity + "\n\n" +
     "ARAH ALUR ADEGAN: " + (scene.storyBeat || "Lanjutkan alur cerita secara runtut dari klip sebelumnya.") + "\n\n" +
-    "AKSI VISUAL KHUSUS ADEGAN: " + (scene.sceneDirection || buildSceneDirection(scene.number - 1, scene.totalScenes || 1, lyricText, storyConcept)) + "\n\n" +
+    "AKSI VISUAL KHUSUS ADEGAN: " + (scene.sceneDirection || buildSceneDirection(scene.number - 1, scene.totalScenes || 1, "", storyConcept)) + "\n\n" +
     UNIVERSAL_PROMPT_RULE + "\n\n" +
-    "ATURAN UTAMA VIDEO LATAR GETARAN VIRTUAL: BUAT VIDEO CERITA NARATIF YANG MEMVISUALKAN ISI, MAKNA, DAN PERISTIWA DALAM LIRIK. KARAKTER ADALAH PEMERAN DALAM CERITA, BUKAN PENYANYI. DILARANG menampilkan karakter sedang menyanyikan lagu, menggerakkan bibir mengikuti musik/lirik (lip-sync), memegang mikrofon, tampil di panggung, konser, karaoke, atau studio rekaman. Jangan membuat adegan performa musik. Jika ada karakter, tampilkan mereka sedang mengalami dan melakukan tindakan nyata sesuai isi lagu: berinteraksi, berjalan, bekerja, bertemu, berpisah, menunggu, mengingat, atau aktivitas lain yang relevan dengan cerita. Jika adegan lebih kuat tanpa manusia, tampilkan lokasi, suasana, dan objek yang bermakna. Musik hanya menjadi audio latar; visual harus menceritakan lagu, bukan memperlihatkan orang menyanyikannya.\n\n" +
+    "ATURAN UTAMA VIDEO LATAR GETARAN VIRTUAL: BUAT VIDEO CERITA NARATIF YANG MEMVISUALKAN ISI, MAKNA, DAN PERISTIWA DALAM LIRIK. KARAKTER ADALAH PEMERAN DALAM CERITA, BUKAN PENYANYI. DILARANG menampilkan karakter sedang menyanyikan lagu, menggerakkan bibir mengikuti musik/lirik (lip-sync), memegang mikrofon, tampil di panggung, konser, karaoke, atau studio rekaman. Jangan membuat adegan performa musik. Jika ada karakter, tampilkan mereka sedang mengalami dan melakukan tindakan nyata sesuai konsep cerita: berinteraksi, berjalan, bekerja, bertemu, berpisah, menunggu, mengingat, atau aktivitas lain yang relevan dengan cerita. Jika adegan lebih kuat tanpa manusia, tampilkan lokasi, suasana, dan objek yang bermakna. Musik hanya menjadi audio latar; visual harus menceritakan lagu, bukan memperlihatkan orang menyanyikannya.\n\n" +
     "ARAHAN PERILAKU KARAKTER: karakter berinteraksi secara natural dengan benda dan lingkungan dalam cerita, tidak berpose untuk kamera. Arah pandangan mengikuti aktivitas yang sedang dilakukan.\n\n" +
-    "ADEGAN: gambarkan makna lirik secara visual, emosional, dan natural. Tampilkan satu aksi cerita utama yang sederhana dan dapat selesai dalam " + scene.seconds + " detik. Gerakan tubuh dan ekspresi realistis, kamera bergerak halus, pencahayaan sinematik. Jangan mengganti aksi cerita dengan adegan bernyanyi atau performa musik.\n\n" +
+    "ADEGAN: gambarkan konsep cerita secara visual, emosional, dan natural. Tampilkan satu aksi cerita utama yang sederhana dan dapat selesai dalam " + scene.seconds + " detik. Gerakan tubuh dan ekspresi realistis, kamera bergerak halus, pencahayaan sinematik. Jangan mengganti aksi cerita dengan adegan bernyanyi atau performa musik.\n\n" +
     "KONTINUITAS: pertahankan identitas karakter, gaya visual, palet warna, dan dunia cerita dari klip sebelumnya. Jangan menambahkan teks, subtitle, logo, watermark, atau karakter baru yang tidak diperlukan. Satu adegan kontinu, tanpa montage atau pergantian lokasi mendadak.";
 }
 
