@@ -170,7 +170,8 @@ function ReuploadAudioEditor() {
       if (!Number.isFinite(duration) || duration <= 0) throw new Error("Durasi musik tidak valid.");
       const title = (sceneTitle || musicUpload.name.replace(/\.[^.]+$/, "")).trim();
       const lyrics = sceneLyrics.trim();
-      const sourceText = title + " " + lyrics;\n      const story = makeSceneVisualStory(sourceText);
+      const sourceText = title + " " + lyrics;
+      const story = makeSceneVisualStory(sourceText);
       const environment = sceneEnvironment.trim() || makeSceneEnvironment(sourceText);
       const count = Math.ceil(duration / 10);
       const actions = ["Wide opening shot: the character enters the location and begins an action related to the story.","Medium side shot: the character performs a small action that shows their feelings.","Smooth tracking shot: the character moves naturally through the same location while continuing the action.","The character pauses, notices an object in the environment, and reacts naturally.","Close-up of the character showing emotion during an important moment. The character does not look at the camera.","Over-the-shoulder shot: the character looks at something connected to the story.","The character uses an object in the location in a meaningful, natural way.","Wide shot showing the character, the setting, and how the situation changes.","Side profile: the character makes a decision or shows a change of emotion through body language.","Closing shot: the character completes the action and moves toward the story ending."];
