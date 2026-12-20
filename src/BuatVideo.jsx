@@ -107,7 +107,7 @@ export default function BuatVideo({ userId }) {
       if (character.referenceFile) referencePath = await uploadFile(character.referenceFile, "character-reference", id);
       const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, referencePath };
       const payload = {
-        id, user_id: userId, title: title.trim() || music.name, audio_storage_path: audioPath,
+        id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
         duration_seconds: duration, lyrics_text: lyrics, story_concept: "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
         analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 },
@@ -117,7 +117,7 @@ export default function BuatVideo({ userId }) {
       if (dbError) throw dbError;
       setProjectId(id); setMusicPath(audioPath); setCharacter(current => ({ ...current, referencePath }));
       setNotice("Proyek tersimpan. " + (referencePath ? "Foto referensi karakter juga tersimpan." : "Masih bisa menambahkan foto referensi karakter."));
-      const { data } = await supabase.from("gv_music_story_projects").select("id,title,duration_seconds,status,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
+      const { data } = await supabase.from("gv_music_story_projects").select("id,title,duration_seconds,status,render_status,render_progress,render_output_bucket,render_output_path,render_error,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
       setSavedProjects(data || []);
     } catch (e) { setError("Gagal menyimpan proyek: " + e.message); setNotice(""); }
     finally { setBusy(false); }
@@ -129,7 +129,7 @@ export default function BuatVideo({ userId }) {
     const lyricParts = splitLyrics(lyrics, count);
     const next = Array.from({ length: count }, (_, index) => {
       const start = index * 10;
-      const seconds = Math.min(10, Math.max(1, duration - start));
+      const seconds = Math.min(10, Math.max(0.05, duration - start));
       const scene = { number: index + 1, start_seconds: start, end_seconds: Math.min(duration, start + 10), seconds, lyric: lyricParts[index] || "", prompt: "", videoPath: "", videoName: "" };
       scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric);
       return scene;
