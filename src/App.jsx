@@ -95,6 +95,11 @@ function ReuploadAudioEditor() {
   const [error, setError] = useState("");
   const [outputUrl, setOutputUrl] = useState("");
   const [outputName, setOutputName] = useState("");
+  const [musicUpload, setMusicUpload] = useState(null);
+  const [portraitUpload, setPortraitUpload] = useState(null);
+  const [bodyUpload, setBodyUpload] = useState(null);
+  const [portraitPreview, setPortraitPreview] = useState("");
+  const [bodyPreview, setBodyPreview] = useState("");
   const audioRef = useRef(null);
   const canvasRef = useRef(null);
   const objectUrlRef = useRef("");
@@ -292,6 +297,34 @@ function ReuploadAudioEditor() {
       {status && <p style={{color:"#166534",marginTop:14}}>{status}</p>}
       {error && <p style={{color:"#b91c1c",marginTop:14}}>{error}</p>}
       <p style={{fontSize:13,color:"#64748b",marginTop:18}}>Pemrosesan dilakukan di browser. File MP3 tidak diunggah atau disimpan ke Supabase.</p>
+    </div>
+
+    <div className="panel" style={{maxWidth:980,marginTop:20}}>
+      <h2>3. Upload Musik dan Karakter</h2>
+      <p className="login-intro" style={{marginTop:0}}>Pilih musik serta dua gambar referensi karakter yang akan digunakan untuk proses video.</p>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:18,marginTop:18}}>
+        <label style={{display:"block",padding:16,border:"1px solid #e2e8f0",borderRadius:12}}>
+          <strong>♫ Upload Musik</strong>
+          <p style={{fontSize:13,color:"#64748b",margin:"6px 0 12px"}}>Pilih file musik MP3.</p>
+          <input type="file" accept=".mp3,audio/mpeg" onChange={e=>setMusicUpload(e.target.files?.[0] || null)} />
+          {musicUpload && <p style={{fontSize:13,marginBottom:0,overflowWrap:"anywhere"}}>Terpilih: <strong>{musicUpload.name}</strong></p>}
+        </label>
+        <label style={{display:"block",padding:16,border:"1px solid #e2e8f0",borderRadius:12}}>
+          <strong>Upload Karakter — Potret</strong>
+          <p style={{fontSize:13,color:"#64748b",margin:"6px 0 12px"}}>Gambar wajah atau potret karakter.</p>
+          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0] || null;setPortraitUpload(f);setPortraitPreview(f ? URL.createObjectURL(f) : "");}} />
+          {portraitUpload && <p style={{fontSize:13,marginBottom:0,overflowWrap:"anywhere"}}>Terpilih: <strong>{portraitUpload.name}</strong></p>}
+          {portraitPreview && <img src={portraitPreview} alt="Preview karakter potret" style={{display:"block",width:"100%",maxHeight:220,objectFit:"contain",marginTop:12,borderRadius:8,background:"#f8fafc"}} />}
+        </label>
+        <label style={{display:"block",padding:16,border:"1px solid #e2e8f0",borderRadius:12}}>
+          <strong>Upload Karakter — Badan</strong>
+          <p style={{fontSize:13,color:"#64748b",margin:"6px 0 12px"}}>Gambar karakter tampak seluruh badan.</p>
+          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0] || null;setBodyUpload(f);setBodyPreview(f ? URL.createObjectURL(f) : "");}} />
+          {bodyUpload && <p style={{fontSize:13,marginBottom:0,overflowWrap:"anywhere"}}>Terpilih: <strong>{bodyUpload.name}</strong></p>}
+          {bodyPreview && <img src={bodyPreview} alt="Preview karakter seluruh badan" style={{display:"block",width:"100%",maxHeight:220,objectFit:"contain",marginTop:12,borderRadius:8,background:"#f8fafc"}} />}
+        </label>
+      </div>
+      <p style={{fontSize:13,color:"#64748b",marginTop:18}}>File yang dipilih saat ini hanya tersedia di halaman browser dan belum disimpan ke Supabase atau Google Drive, serta belum otomatis dikirim ke proses render.</p>
     </div>
   </section>;
 }
