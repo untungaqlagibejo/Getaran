@@ -41,8 +41,8 @@ async function detectVocalStart(file) {
       samples[j] = value / channelCount;
     }
     const rate = sourceRate / stride;
-    const frameSize = Math.floor(rate * 0.04);
-    const hopSize = Math.floor(rate * 0.01);
+    const frameSize = Math.floor(rate * 0.03);
+    const hopSize = Math.floor(rate * 0.02);
     const minLag = Math.max(1, Math.floor(rate / 350));
     const maxLag = Math.floor(rate / 80);
     const frames = [];
@@ -57,7 +57,7 @@ async function detectVocalStart(file) {
       let best = 0;
       for (let lag = minLag; lag <= maxLag; lag++) {
         let cross = 0, left = 0, right = 0;
-        for (let i = 0; i < frameSize - lag; i += 2) {
+        for (let i = 0; i < frameSize - lag; i += 4) {
           const a = samples[start + i] - mean;
           const b = samples[start + i + lag] - mean;
           cross += a * b; left += a * a; right += b * b;
@@ -251,7 +251,6 @@ export default function BuatVideo({ userId }) {
   const [duration, setDuration] = useState(0);
   const [vocalStartSeconds, setVocalStartSeconds] = useState(0);
   const [vocalDetectionStatus, setVocalDetectionStatus] = useState("Belum dianalisis");
-  const [vocalDetectionConfidence, setVocalDetectionConfidence] = useState("");
   const vocalDetectionRequest = useRef(0);
   const [lyrics, setLyrics] = useState("");
   const [storyConcept, setStoryConcept] = useState("");
@@ -287,7 +286,7 @@ export default function BuatVideo({ userId }) {
     const requestId = ++vocalDetectionRequest.current;
     setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setVocalStartSeconds(0);
     setVocalDetectionStatus(file ? "Menganalisis audio..." : "Belum dianalisis");
-    setVocalDetectionConfidence("");
+    
     setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
     if (!file) return;
     try {
@@ -300,14 +299,14 @@ export default function BuatVideo({ userId }) {
       if (requestId !== vocalDetectionRequest.current) return;
       const detected = Math.min(seconds, Math.max(0, detection.seconds));
       setVocalStartSeconds(detected);
-      setVocalDetectionConfidence(detection.confidence);
+      
       setVocalDetectionStatus(detection.confidence === "rendah"
         ? "Belum menemukan pola vokal yang jelas; sistem memakai awal lagu (00:00)."
         : "Awal vokal terdeteksi otomatis pada " + clock(detected) + " (" + detection.confidence + ").");
     } catch (e) {
       if (requestId !== vocalDetectionRequest.current) return;
       setVocalStartSeconds(0);
-      setVocalDetectionConfidence("rendah");
+      
       setVocalDetectionStatus("Analisis otomatis tidak tersedia; sistem memakai 00:00.");
       setError("Durasi terbaca, tetapi deteksi awal vokal gagal: " + e.message);
     }
@@ -476,7 +475,7 @@ export default function BuatVideo({ userId }) {
       if (projectId === item.id) {
         setProjectId(""); setTitle(""); setMusic(null); setMusicPath(""); setDuration(0);
         setLyrics(""); setStoryConcept(""); setScenes([]);
-        setVocalStartSeconds(0); setVocalDetectionStatus("Belum dianalisis"); setVocalDetectionConfidence(""); setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
+        setVocalStartSeconds(0); setVocalDetectionStatus("Belum dianalisis");  setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
         setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null);
       }
       setNotice("Proyek berhasil dihapus beserta " + filesToRemove.length + " file penyimpanannya.");
@@ -491,7 +490,7 @@ export default function BuatVideo({ userId }) {
     try {
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
-      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setLyrics(data.lyrics_text || ""); setStoryConcept(data.story_concept || ""); setVocalStartSeconds(Number(data.analysis_data?.vocal_start_seconds || 0)); setVocalDetectionStatus(data.analysis_data?.vocal_detection === "automatic_harmonic_estimate" ? "Awal vokal otomatis tersimpan pada " + clock(Number(data.analysis_data?.vocal_start_seconds || 0)) + "." : "Proyek lama: waktu vokal tersimpan dari pengaturan sebelumnya."); setVocalDetectionConfidence("");
+      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setLyrics(data.lyrics_text || ""); setStoryConcept(data.story_concept || ""); setVocalStartSeconds(Number(data.analysis_data?.vocal_start_seconds || 0)); setVocalDetectionStatus(data.analysis_data?.vocal_detection === "automatic_harmonic_estimate" ? "Awal vokal otomatis tersimpan pada " + clock(Number(data.analysis_data?.vocal_start_seconds || 0)) + "." : "Proyek lama: waktu vokal tersimpan dari pengaturan sebelumnya."); 
       setMusicPath(data.audio_storage_path || ""); setMusic(null);
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
