@@ -282,7 +282,8 @@ export default function BuatVideo({ userId }) {
     if (!readyToPlan || busy) return;
     const activeStory = storyConcept.trim() || buildAutomaticStory(title);
     const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
-    setEnvironmentBible(activeEnvironment);\n    const count = Math.ceil(duration / 10);
+    setEnvironmentBible(activeEnvironment);
+    const count = Math.ceil(duration / 10);
     const revision = scenes.length ? storyboardRevision + 1 : 0;
     const next = Array.from({ length: count }, (_, index) => {
       const start = index * 10;
