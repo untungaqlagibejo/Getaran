@@ -33,6 +33,7 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => ({}));
     const projectId = String(body?.project_id || "");
+    const testMode = body?.test_mode === true;
     if (!/^[0-9a-f-]{36}$/i.test(projectId)) return json({ error: "ID proyek tidak valid." }, 400);
 
     const { data: project, error: projectError } = await client
@@ -41,7 +42,7 @@ Deno.serve(async (req: Request) => {
       .eq("id", projectId).eq("user_id", user.id).maybeSingle();
     if (projectError) return json({ error: projectError.message }, 500);
     if (!project) return json({ error: "Proyek tidak ditemukan atau bukan milik akun ini." }, 404);
-    if (project.status !== "approved") return json({ error: "Semua video adegan harus diunggah sebelum render." }, 409);
+    if (!testMode && project.status !== "approved") return json({ error: "Semua video adegan harus diunggah sebelum render." }, 409);
     if (project.render_status === "processing" || project.render_status === "queued") {
       return json({ error: "Render proyek ini sedang berjalan." }, 409);
     }
@@ -57,19 +58,27 @@ Deno.serve(async (req: Request) => {
       return json({ error: "File musik proyek tidak valid." }, 409);
     }
     let cursor = 0;
+    const uploadedScenes = [];
     for (let i = 0; i < scenes.length; i++) {
       const scene = scenes[i];
       const seconds = Number(scene?.seconds || 0);
       const start = Number(scene?.start_seconds || 0);
       const path = String(scene?.clip_storage_path || "");
       const expectedSeconds = Math.min(10, duration - cursor);
-      if (!path.startsWith(prefix) || seconds <= 0 || seconds > 10.001 ||
-          Math.abs(start - cursor) > 0.15 || Math.abs(seconds - expectedSeconds) > 0.15) {
-        return json({ error: "Video atau urutan adegan ke-" + (i + 1) + " belum lengkap atau tidak valid." }, 409);
+      if (seconds <= 0 || seconds > 10.001 || Math.abs(start - cursor) > 0.15 ||
+          Math.abs(seconds - expectedSeconds) > 0.15) {
+        return json({ error: "Data durasi atau urutan adegan ke-" + (i + 1) + " tidak valid." }, 409);
+      }
+      if (path) {
+        if (!path.startsWith(prefix)) return json({ error: "Lokasi video adegan ke-" + (i + 1) + " tidak valid." }, 409);
+        uploadedScenes.push(scene);
+      } else if (!testMode) {
+        return json({ error: "Video adegan ke-" + (i + 1) + " belum diunggah." }, 409);
       }
       cursor += seconds;
     }
     if (Math.abs(cursor - duration) > 0.2) return json({ error: "Total durasi adegan tidak sama dengan musik." }, 409);
+    if (testMode && uploadedScenes.length === 0) return json({ error: "Belum ada klip Flow yang bisa diuji." }, 409);
 
     const { error: queueError } = await client.from("gv_music_story_projects")
       .update({ render_status: "queued", render_progress: 0, render_error: null, render_started_at: null,
@@ -81,7 +90,7 @@ Deno.serve(async (req: Request) => {
       method: "POST",
       headers: { Authorization: "Bearer " + githubToken, Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json", "User-Agent": "Getaran-Virtual-Music-Story" },
-      body: JSON.stringify({ ref: "main", inputs: { confirm_render: false, music_story_project_id: project.id } }),
+      body: JSON.stringify({ ref: "main", inputs: { confirm_render: false, music_story_project_id: project.id, render_mode: testMode ? "test" : "final" } }),
     });
     if (dispatch.status !== 204) {
       const detail = await dispatch.text();
@@ -90,7 +99,7 @@ Deno.serve(async (req: Request) => {
       }).eq("id", project.id).eq("user_id", user.id);
       return json({ error: "GitHub gagal memulai proses render: " + detail.slice(0, 500) }, 502);
     }
-    return json({ success: true, message: "Render seluruh adegan berhasil masuk antrean.", project_id: project.id });
+    return json({ success: true, message: testMode ? "Render tes klip yang tersedia berhasil masuk antrean." : "Render seluruh adegan berhasil masuk antrean.", project_id: project.id, test_mode: testMode });
   } catch (error) {
     console.error("dispatch-music-story-render:", error);
     return json({ error: error instanceof Error ? error.message : "Gagal mengirim render." }, 500);
