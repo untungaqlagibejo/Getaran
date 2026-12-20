@@ -104,7 +104,7 @@ function ReuploadAudioEditor() {
   const [musicDuration, setMusicDuration] = useState(0);
   const [sceneLyrics, setSceneLyrics] = useState("");
   const [sceneEnvironment, setSceneEnvironment] = useState("");
-  const [sceneStyle, setSceneStyle] = useState("cinematic realistis");
+  const [sceneStyle, setSceneStyle] = useState("cinematic realistic");
   const [scenePrompts, setScenePrompts] = useState([]);
   const [sceneBusy, setSceneBusy] = useState(false);
   const [sceneNotice, setSceneNotice] = useState("");
@@ -128,12 +128,18 @@ function ReuploadAudioEditor() {
     return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0") + " (" + seconds + " detik)";
   };
 
-  function makeSceneEnvironment(sourceText) {
-    const t = String(sourceText || "").toLowerCase();
-    if (/kota|jalan|perjuang|mimpi|masa depan|negeri|perantau/.test(t)) return "MAIN LOCATION: A quiet pedestrian street in an Indonesian city at sunset. The walkway runs from foreground to background. Keep one shade tree and a metal bench on the left, one black street lamp on the right, and city buildings far in the background. Keep the same layout and objects in every clip. Warm sunset light and a calm, slightly melancholic mood.";
-    if (/pantai|laut|ombak|nelayan|pelabuhan/.test(t)) return "MAIN LOCATION: A quiet beach at sunset. The sea stays in the background and open sand fills the foreground. Keep one palm tree and a wooden bench on the left, with a small boat far to the right. Keep the same layout and objects in every clip. Soft sunset light.";
-    if (/desa|kampung|sawah|rumah|pulang/.test(t)) return "MAIN LOCATION: A small village road in Java in the late afternoon. Simple houses stay far in the background, rice fields remain on the right, and one large tree with a wooden bench stays on the left. The village road leads into the foreground. Keep the same layout in every clip. Natural afternoon light.";
-    return "MAIN LOCATION: A city park beside a lake in the late afternoon. Keep the lake on the right, one large tree and a wooden bench on the left, and a curved path leading toward the lake. A low fence and park lights follow the lake edge. Keep every object and its position the same in every clip. Soft golden light.";
+  function makeSceneEnvironment() {
+    const locations = [
+      "MAIN LOCATION: A quiet pedestrian street in an Indonesian city at sunset. The walkway runs from foreground to background. Keep one shade tree and a metal bench on the left, one black street lamp on the right, and city buildings far in the background. Keep the same layout and objects in every clip. Warm sunset light.",
+      "MAIN LOCATION: A quiet beach at sunset. The sea stays in the background and open sand fills the foreground. Keep one palm tree and a wooden bench on the left, with a small fishing boat far to the right. Keep the same layout and objects in every clip. Soft sunset light.",
+      "MAIN LOCATION: A small village road in Java in the late afternoon. Simple houses stay far in the background, rice fields remain on the right, and one large tree with a wooden bench stays on the left. Keep the same layout in every clip. Natural afternoon light.",
+      "MAIN LOCATION: A mountain viewpoint in the early morning. Keep a wooden shelter on the left, a low stone wall in the foreground, layered green mountains in the background, and light morning mist. Keep all objects and positions unchanged in every clip.",
+      "MAIN LOCATION: A quiet train station platform in the evening. Keep the same wooden bench on the left, a clock above the platform, railway tracks on the right, and warm platform lights. No readable signs or text. Keep the layout unchanged in every clip.",
+      "MAIN LOCATION: A small traditional outdoor market street in the morning. Keep the same closed wooden fruit stall on the left, a blue bicycle beside it, simple shop fronts in the background, and a narrow paved lane. Keep all objects in the same positions in every clip.",
+      "MAIN LOCATION: A peaceful riverside walkway at golden hour. Keep the river on the right, a stone path in the foreground, two large trees on the left, and a small wooden bridge in the background. Keep the same layout in every clip.",
+      "MAIN LOCATION: A quiet old-town street after light rain. Keep the same row of simple buildings in the background, one street lamp on the left, a small café entrance on the right, and wet stone pavement. Keep the layout and objects unchanged in every clip."
+    ];
+    return locations[Math.floor(Math.random() * locations.length)];
   }
   function makeSceneVisualStory(lyrics) {
     const t = lyrics.toLowerCase();
@@ -160,7 +166,7 @@ function ReuploadAudioEditor() {
       const title = (sceneTitle || musicUpload.name.replace(/\.[^.]+$/, "")).trim();
       const lyrics = sceneLyrics.trim();
       const story = makeSceneVisualStory(lyrics);
-      const environment = sceneEnvironment.trim() || makeSceneEnvironment(lyrics);
+      const environment = sceneEnvironment.trim() || makeSceneEnvironment();
       const count = Math.ceil(duration / 10);
       const actions = ["Wide opening shot: the character enters the location and begins an action related to the story.","Medium side shot: the character performs a small action that shows their feelings.","Smooth tracking shot: the character moves naturally through the same location while continuing the action.","The character pauses, notices an object in the environment, and reacts naturally.","Close-up of the character showing emotion during an important moment. The character does not look at the camera.","Over-the-shoulder shot: the character looks at something connected to the story.","The character uses an object in the location in a meaningful, natural way.","Wide shot showing the character, the setting, and how the situation changes.","Side profile: the character makes a decision or shows a change of emotion through body language.","Closing shot: the character completes the action and moves toward the story ending."];
       const next = Array.from({length:count},(_,i)=>{
@@ -411,9 +417,9 @@ function ReuploadAudioEditor() {
       <h2>4. Dasar pembuatan adegan</h2>
       <p className="login-intro" style={{marginTop:0}}>Konsep mengikuti menu 🎬 Buat Video: susun cerita, kunci lingkungan, pilih gaya visual, lalu buat prompt Flow maksimal 10 detik per klip.</p>
       <label style={{display:"block",marginTop:12}}>Judul musik<input value={sceneTitle} onChange={e=>setSceneTitle(e.target.value)} placeholder="Otomatis memakai nama file musik" style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
-      <label style={{display:"block",marginTop:12}}>Lirik lagu (paste di sini)<textarea rows={9} value={sceneLyrics} onChange={e=>{const lyrics=e.target.value;setSceneLyrics(lyrics);if(!sceneEnvironment.trim() || sceneEnvironment===makeSceneEnvironment(sceneLyrics)) setSceneEnvironment(lyrics.trim()?makeSceneEnvironment(lyrics):"");}} placeholder="Paste lirik sebagai referensi tema dan alur cerita. Lirik tidak akan dimasukkan ke prompt Flow." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <label style={{display:"block",marginTop:12}}>Lirik lagu (paste di sini)<textarea rows={9} value={sceneLyrics} onChange={e=>{const lyrics=e.target.value;setSceneLyrics(lyrics);if(lyrics.trim() && !sceneEnvironment.trim()) setSceneEnvironment(makeSceneEnvironment());}} placeholder="Paste lirik sebagai referensi tema dan alur cerita. Lirik tidak akan dimasukkan ke prompt Flow." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
       <p style={{fontSize:12,color:"#64748b"}}>Cerita dan urutan adegan akan disusun berdasarkan isi lirik yang Mas paste, bukan ditebak dari judul lagu.</p>
-      <label style={{display:"block",marginTop:14}}>Identitas latar tetap (kunci lingkungan)<textarea rows={5} value={sceneEnvironment} onChange={e=>setSceneEnvironment(e.target.value)} placeholder="Write in simple English: location, layout, fixed objects, time of day, and weather. Keep these details the same in every clip." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <label style={{display:"block",marginTop:14}}>Identitas latar tetap (kunci lingkungan)<textarea rows={5} value={sceneEnvironment} onChange={e=>setSceneEnvironment(e.target.value)} placeholder="Write in simple English: location, layout, fixed objects, time of day, and weather. Keep these details the same in every clip." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label><button type="button" className="secondary-button" onClick={()=>setSceneEnvironment(makeSceneEnvironment())} style={{marginTop:8}}>Acak Latar</button>
       <p style={{fontSize:12,color:"#64748b"}}>Use simple English for this description. The same setting details will be used in every prompt.</p>
       <label style={{display:"block",marginTop:12}}>Gaya visual<select value={sceneStyle} onChange={e=>setSceneStyle(e.target.value)} style={{display:"block",width:"100%",maxWidth:340,padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}><option>cinematic realistic</option><option>romantic cinematic</option><option>dramatic film look</option><option>warm natural look</option><option>urban night cinematic</option></select></label>
       <button type="button" className="primary-button" onClick={createScenePrompts} disabled={sceneBusy || !musicUpload || !sceneLyrics.trim()} style={{marginTop:16,opacity:sceneBusy || !musicUpload || !sceneLyrics.trim() ? .55 : 1}}>{sceneBusy ? "Membuat Prompt..." : scenePrompts.length ? "Buat Ulang "+scenePrompts.length+" Prompt Adegan Flow" : "Buat Prompt Adegan Flow"}</button>
