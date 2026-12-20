@@ -13,6 +13,14 @@ on:
         required: false
         type: string
         default: ""
+      render_mode:
+        description: "Mode render: final atau test."
+        required: false
+        type: choice
+        options:
+          - final
+          - test
+        default: final
 
 permissions:
   contents: read
@@ -117,4 +125,5 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           MUSIC_STORY_PROJECT_ID: ${{ inputs.music_story_project_id }}
+          MUSIC_STORY_TEST_MODE: ${{ inputs.render_mode == 'test' && 'true' || 'false' }}
         run: python render-worker/music_story_render.py
