@@ -193,11 +193,13 @@ def validate_project(project):
         start = float(scene.get("start_seconds") or 0)
         path = str(scene.get("clip_storage_path") or "")
         expected = min(10.0, full_duration - cursor)
-        if not 0 < seconds <= 10.0001 or abs(start - cursor) > 0.15 or abs(seconds - expected) > 0.15:
+        if abs(start - cursor) > 0.15:
+            raise RuntimeError(f"Waktu video adegan {index + 1} tidak berurutan.")
+        if not 0 < seconds <= 10.0001 or abs(seconds - expected) > 0.15:
             raise RuntimeError(f"Rentang waktu adegan {index + 1} tidak valid.")
         if path:
             if not path.startswith(prefix):
-                raise RuntimeError(f"Lokasi video adegan {index + 1} tidak valid.")
+                raise RuntimeError(f"Video adegan {index + 1} berada di luar folder proyek.")
             selected.append({**scene, "start_seconds": selected_duration})
             selected_duration += seconds
         elif not TEST_MODE:
