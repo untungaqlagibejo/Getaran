@@ -224,6 +224,18 @@ export default function BuatVideo({ userId }) {
   }, [userId]);
 
   useEffect(() => {
+    let active = true;
+    const refreshSavedProjects = async () => {
+      const { data, error: listError } = await supabase.from("gv_music_story_projects")
+        .select("id,title,duration_seconds,status,render_status,render_progress,render_output_bucket,render_output_path,render_error,created_at")
+        .eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
+      if (active && !listError) setSavedProjects(data || []);
+    };
+    const timer = setInterval(refreshSavedProjects, 4000);
+    return () => { active = false; clearInterval(timer); };
+  }, [userId]);
+
+  useEffect(() => {
     if (!projectId || !["queued", "processing"].includes(renderInfo.status)) return;
     let active = true;
     let inFlight = false;
@@ -505,6 +517,25 @@ export default function BuatVideo({ userId }) {
     <div className="eyebrow">FLOW VIDEO • STORYBOARD • KARAKTER KONSISTEN</div>
     <h1>Buat Video</h1>
     <p className="login-intro">Unggah musik, siapkan identitas karakter, buat prompt adegan maksimal 10 detik untuk Flow, lalu unggah hasil klip untuk disusun.</p>
+
+    {savedProjects.some(item => ["queued", "processing"].includes(item.render_status)) && <div style={{ ...panelStyle, marginTop: 18, borderColor: "#7f56d9" }}>
+      <div className="card-kicker">RENDER BERJALAN</div>
+      <h3 style={{ marginTop: 4 }}>Video sedang diproses</h3>
+      <p style={{ fontSize: 13, opacity: .75, marginTop: 4 }}>Status render tetap tersimpan meskipun Mas keluar dari halaman ini. Buka proyek untuk melihat detail dan progres terbaru.</p>
+      <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
+        {savedProjects.filter(item => ["queued", "processing"].includes(item.render_status)).map(item => <div key={item.id} style={{ padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <strong>{item.title || "Proyek tanpa judul"}</strong>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "#7f56d9" }}>{item.render_status === "queued" ? "MENUNGGU" : "SEDANG RENDER"}</span>
+          </div>
+          <p style={{ fontSize: 13, margin: "7px 0" }}>Progres: <b>{Number(item.render_progress || 0)}%</b></p>
+          <div style={{ width: "100%", height: 9, overflow: "hidden", borderRadius: 999, background: "rgba(148,163,184,.22)" }}>
+            <div style={{ width: Math.max(0, Math.min(100, Number(item.render_progress || 0))) + "%", height: "100%", borderRadius: 999, background: "#7f56d9" }} />
+          </div>
+          <button type="button" onClick={() => loadProject(item.id)} disabled={busy} style={{ ...buttonStyle, marginTop: 10, background: "#344054" }}>Buka Proyek & Pantau Render</button>
+        </div>)}
+      </div>
+    </div>}
 
     {savedProjects.length > 0 && <div style={{ ...panelStyle, marginTop: 18 }}>
       <strong>Proyek tersimpan</strong>
