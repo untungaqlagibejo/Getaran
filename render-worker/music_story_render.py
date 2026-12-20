@@ -273,12 +273,9 @@ def render(project):
                 elapsed += scene_durations[index] * video_time_scale
             filters.append(f"[{previous}]trim=duration={duration:.5f},setpts=PTS-STARTPTS[outv]")
         output = folder / "getaran-virtual-final.mp4"
-        # Keep the final MP4 below the existing private bucket's 100 MiB object limit.
-        # Reserve room for audio and container overhead, while retaining up to 1080p quality.
-        video_budget_bps = int((90 * 1024 * 1024 * 8 / duration) - 160_000)
-        if video_budget_bps < 500_000:
-            raise RuntimeError("Durasi musik terlalu panjang untuk batas ukuran file hasil render 100 MB.")
-        video_bitrate = min(2_500_000, video_budget_bps)
+        # Final MP4 is stored in Google Drive, so it no longer needs the old
+        # Supabase Storage 100 MiB size cap.
+        video_bitrate = 2_500_000
         max_video_bitrate = int(video_bitrate * 1.12)
         command += ["-filter_complex", ";".join(filters), "-map", "[outv]", "-map", "0:a:0",
                     "-t", f"{duration:.5f}", "-c:v", "libx264", "-preset", "medium",
