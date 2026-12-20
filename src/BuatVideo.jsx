@@ -426,6 +426,10 @@ export default function BuatVideo({ userId }) {
         {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><p style={{ fontSize: 12, opacity: .7 }}>File musik terpilih dan siap disimpan.</p></div>}{!music && musicPath && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>Musik proyek sudah tersimpan di penyimpanan.</p>}
         {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div></div>}
         <button type="button" onClick={createProject} disabled={!music || busy} style={{ ...buttonStyle, marginTop: 12, opacity: !music || busy ? .55 : 1 }}>{busy ? "Menyimpan..." : projectId ? "Simpan Perubahan Proyek" : "Simpan Proyek & Musik"}</button>
+        <label style={{ display: "block", marginTop: 12 }}>Lirik lagu
+          <textarea value={lyrics} onChange={e => setLyrics(e.target.value)} rows={8} placeholder="Tempel lirik lengkap lagu di sini, termasuk bagian vokal pria dan wanita. Contoh: [Pria], [Wanita], [Duet]." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/>
+        </label>
+        <p style={{ fontSize: 12, opacity: .7, marginTop: 6 }}>Periksa lirik di sini sebelum membuat karakter otomatis. Sistem membaca teks lirik, bukan mendeteksi suara penyanyi langsung dari MP3.</p>
       </div>
 
       <div style={panelStyle}>
@@ -448,7 +452,6 @@ export default function BuatVideo({ userId }) {
       <p style={{ fontSize: 13, opacity: .75 }}>Sistem menyusun konsep dan alur adegan dari judul serta lirik. Hasil otomatis tetap bisa Mas edit; tidak memakai API AI berbayar.</p>
       <label>Konsep cerita visual<textarea value={storyConcept} onChange={e => setStoryConcept(e.target.value)} rows={4} placeholder="Konsep cerita akan dibuat otomatis dari judul dan lirik, atau bisa ditulis sendiri." style={{ ...inputStyle, resize: "vertical" }}/></label>
       <button type="button" onClick={generateStoryConcept} disabled={!title.trim() && !lyrics.trim()} style={{ ...buttonStyle, marginTop: 8, opacity: title.trim() || lyrics.trim() ? 1 : .5 }}>Buat Cerita Otomatis</button>
-      <label style={{ display: "block", marginTop: 12 }}>Lirik lagu<textarea value={lyrics} onChange={e => setLyrics(e.target.value)} rows={7} placeholder="Tempel lirik lagu di sini. Sistem membagi teks ke dalam rentang adegan agar prompt mengikuti isi lagu." style={{ ...inputStyle, resize: "vertical" }}/></label>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
       <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan && !busy ? 1 : .5 }}>{busy ? "Membuat Prompt..." : scenes.length ? "Buat Ulang " + sceneCount + " Prompt Adegan Flow" : "Buat " + (sceneCount || 0) + " Prompt Adegan Flow"}</button>
       {scenes.length > 0 && <p style={{ fontSize: 12, opacity: .72, marginTop: 7 }}>Status storyboard: {storyboardOrigin === "saved" ? "memuat hasil tersimpan dari proyek" : "hasil terbaru dibuat pada sesi ini"}. Klik tombol di atas untuk membuat variasi aksi adegan baru.</p>}
