@@ -17,6 +17,12 @@ function cleanYoutubeTitle(value) {
     .slice(0, 100);
 }
 
+function googleDrivePreviewUrl(url) {
+  const value = String(url || "");
+  const match = value.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i);
+  return match ? "https://drive.google.com/file/d/" + match[1] + "/preview" : value;
+}
+
 async function downloadMp4Direct(url, filename) {
   if (!url) throw new Error("Tautan video tidak tersedia.");
   const response = await fetch(url);
@@ -1910,15 +1916,25 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       </div> :
       <div className={isLandscapeResults ? "video-results-grid landscape-family-list" : "video-results-grid"}>{visibleVideos.map((video, index) => <article className={"video-result-card " + (String(video.aspect_ratio || "").includes("16:9") ? "is-landscape" : "is-portrait")} key={video.id}>
         <div className={isLandscapeResults ? "video-result-main" : undefined}>
-        <a className="video-result-cover" href={video.externalUrl || video.videoUrl || undefined} target={(video.externalUrl || video.videoUrl) ? "_blank" : undefined}
-          rel="noreferrer" aria-label={video.externalUrl ? "Buka video di Google Drive" : "Tonton video"}>
+        {video.externalUrl ? <div className="video-result-cover" style={{ position: "relative", display: "block", aspectRatio: "16 / 9", overflow: "hidden", background: "#080808" }}>
+          <iframe
+            src={googleDrivePreviewUrl(video.externalUrl)}
+            title={"Putar " + (video.title || "video Getaran Virtual")}
+            allow="autoplay; encrypted-media"
+            allowFullScreen
+            loading="lazy"
+            style={{ width: "100%", height: "100%", border: 0, display: "block" }}
+          />
+          <span className="video-result-status is-completed">SELESAI</span>
+        </div> : <a className="video-result-cover" href={video.videoUrl || undefined} target={video.videoUrl ? "_blank" : undefined}
+          rel="noreferrer" aria-label="Tonton video">
           {video.thumbnailUrl
             ? <img src={video.thumbnailUrl} alt="Thumbnail video" />
             : video.videoUrl ? <video src={video.videoUrl} muted playsInline preload="metadata" />
-              : <div className="video-result-placeholder"><span>{video.externalUrl ? "TERSIMPAN DI GOOGLE DRIVE" : "GETARAN VIRTUAL"}</span></div>}
+              : <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span></div>}
           <span className="video-result-status is-completed">SELESAI</span>
-          {(video.videoUrl || video.externalUrl) && <span className="video-result-play">{video.externalUrl ? "↗" : "▶"}</span>}
-        </a>
+          {video.videoUrl && <span className="video-result-play">▶</span>}
+        </a>}
         {video.externalUrl && <a className="video-result-download" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
         {!video.externalUrl && video.videoUrl && <button className="video-result-download video-result-subtitle-edit" type="button"
           onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
