@@ -81,6 +81,191 @@ const navigation = [
 ];
 
 
+function ReuploadAudioEditor() {
+  const [file, setFile] = useState(null);
+  const [audioBuffer, setAudioBuffer] = useState(null);
+  const [duration, setDuration] = useState(0);
+  const [start, setStart] = useState(0);
+  const [end, setEnd] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [outputUrl, setOutputUrl] = useState("");
+  const [outputName, setOutputName] = useState("");
+  const audioRef = useRef(null);
+  const canvasRef = useRef(null);
+  const objectUrlRef = useRef("");
+  const encoderReadyRef = useRef(false);
+
+  const formatTime = value => {
+    const n = Math.max(0, Math.floor(Number(value) || 0));
+    return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+  };
+
+  useEffect(() => {
+    if (window.lamejs) { encoderReadyRef.current = true; return; }
+    const existing = document.querySelector('script[data-gv-lamejs="true"]');
+    if (existing) {
+      existing.addEventListener("load", () => { encoderReadyRef.current = Boolean(window.lamejs); });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js";
+    script.async = true;
+    script.dataset.gvLamejs = "true";
+    script.onload = () => { encoderReadyRef.current = Boolean(window.lamejs); };
+    script.onerror = () => setError("Komponen encoder MP3 gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.");
+    document.head.appendChild(script);
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !audioBuffer) return;
+    const ctx = canvas.getContext("2d");
+    const width = canvas.width, height = canvas.height;
+    ctx.clearRect(0, 0, width, height);
+    const data = audioBuffer.getChannelData(0);
+    const samplesPerBar = Math.max(1, Math.floor(data.length / width));
+    const middle = height / 2;
+    ctx.fillStyle = "#64748b";
+    for (let x = 0; x < width; x++) {
+      let peak = 0;
+      const from = x * samplesPerBar;
+      for (let j = 0; j < samplesPerBar && from + j < data.length; j++) peak = Math.max(peak, Math.abs(data[from + j]));
+      const bar = Math.max(2, peak * (height * 0.88));
+      ctx.fillRect(x, middle - bar / 2, 1.4, bar);
+    }
+    const left = Math.round((start / duration) * width);
+    const right = Math.round((end / duration) * width);
+    ctx.fillStyle = "rgba(37,99,235,0.16)";
+    ctx.fillRect(0, 0, left, height);
+    ctx.fillRect(right, 0, width - right, height);
+    ctx.strokeStyle = "#2563eb";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(left, 0); ctx.lineTo(left, height); ctx.moveTo(right, 0); ctx.lineTo(right, height); ctx.stroke();
+  }, [audioBuffer, start, end, duration]);
+
+  useEffect(() => () => {
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    if (audioRef.current) audioRef.current.pause();
+  }, []);
+
+  async function loadFile(nextFile) {
+    setError(""); setStatus(""); setOutputUrl(""); setOutputName("");
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    setFile(null); setAudioBuffer(null); setDuration(0); setStart(0); setEnd(0);
+    if (!nextFile) return;
+    if (!/\.mp3$/i.test(nextFile.name) && nextFile.type !== "audio/mpeg") {
+      setError("Pilih file MP3."); return;
+    }
+    if (nextFile.size > 100 * 1024 * 1024) {
+      setError("Ukuran MP3 maksimal 100 MB."); return;
+    }
+    try {
+      setStatus("Membaca audio...");
+      const bytes = await nextFile.arrayBuffer();
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      const context = new AudioContextClass();
+      const decoded = await context.decodeAudioData(bytes.slice(0));
+      await context.close();
+      setFile(nextFile); setAudioBuffer(decoded); setDuration(decoded.duration); setEnd(decoded.duration);
+      objectUrlRef.current = URL.createObjectURL(nextFile);
+      setStatus("MP3 siap dipotong.");
+    } catch (e) {
+      setError("MP3 tidak dapat dibaca browser. Coba file MP3 lain.");
+      setStatus("");
+    }
+  }
+
+  function playSelection() {
+    if (!audioBuffer || !objectUrlRef.current) return;
+    const audio = audioRef.current;
+    if (playing) { audio.pause(); setPlaying(false); return; }
+    audio.currentTime = start;
+    audio.play().then(() => setPlaying(true)).catch(() => setError("Audio tidak dapat diputar."));
+  }
+
+  async function exportMp3() {
+    if (!audioBuffer || !file) return;
+    if (end <= start) { setError("Titik akhir harus lebih besar dari titik awal."); return; }
+    if (!window.lamejs) { setError("Encoder MP3 masih dimuat. Tunggu sebentar lalu coba lagi."); return; }
+    setBusy(true); setError(""); setStatus("Memotong dan membuat file MP3...");
+    try {
+      const sampleRate = audioBuffer.sampleRate;
+      const from = Math.floor(start * sampleRate);
+      const to = Math.min(audioBuffer.length, Math.floor(end * sampleRate));
+      const left = audioBuffer.getChannelData(0).slice(from, to);
+      const right = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1).slice(from, to) : null;
+      const toInt16 = data => {
+        const out = new Int16Array(data.length);
+        for (let i = 0; i < data.length; i++) {
+          const value = Math.max(-1, Math.min(1, data[i]));
+          out[i] = value < 0 ? value * 32768 : value * 32767;
+        }
+        return out;
+      };
+      const left16 = toInt16(left);
+      const right16 = right ? toInt16(right) : null;
+      const channels = right16 ? 2 : 1;
+      const encoder = new window.lamejs.Mp3Encoder(channels, sampleRate, 192);
+      const chunks = [];
+      for (let i = 0; i < left16.length; i += 1152) {
+        const l = left16.subarray(i, i + 1152);
+        const encoded = right16
+          ? encoder.encodeBuffer(l, right16.subarray(i, i + 1152))
+          : encoder.encodeBuffer(l);
+        if (encoded.length) chunks.push(new Uint8Array(encoded));
+      }
+      const flush = encoder.flush();
+      if (flush.length) chunks.push(new Uint8Array(flush));
+      const blob = new Blob(chunks, { type: "audio/mpeg" });
+      const url = URL.createObjectURL(blob);
+      setOutputUrl(url);
+      setOutputName((file.name.replace(/\.mp3$/i, "") || "audio") + "-potongan.mp3");
+      setStatus("Selesai. MP3 hasil potongan siap diunduh.");
+    } catch (e) {
+      setError("Gagal membuat MP3: " + (e?.message || "kesalahan tidak diketahui"));
+      setStatus("");
+    } finally { setBusy(false); }
+  }
+
+  return <section className="content">
+    <div className="eyebrow">EDITOR AUDIO</div>
+    <h1>♫ Vidio ReUplod</h1>
+    <p className="login-intro">Upload MP3, pilih bagian lagu melalui gelombang audio, lalu unduh hasil potongan dalam format MP3.</p>
+    <div className="panel" style={{maxWidth:980,marginTop:20}}>
+      <h2>1. Upload Musik MP3</h2>
+      <input type="file" accept=".mp3,audio/mpeg" onChange={e=>loadFile(e.target.files?.[0] || null)} />
+      {file && <p><strong>{file.name}</strong> · {(file.size/1024/1024).toFixed(2)} MB · Durasi {formatTime(duration)}</p>}
+      {audioBuffer && <>
+        <h2 style={{marginTop:24}}>2. Potong Bagian Musik</h2>
+        <div style={{background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:12,padding:12,overflow:"hidden"}}>
+          <canvas ref={canvasRef} width="900" height="130" style={{width:"100%",height:130,display:"block"}} />
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:18,marginTop:16}}>
+          <label>Awal potongan: <strong>{formatTime(start)}</strong>
+            <input type="range" min="0" max={duration} step="0.1" value={start} onChange={e=>{const v=Number(e.target.value);setStart(Math.min(v,Math.max(0,end-0.1)));}} style={{width:"100%"}} />
+          </label>
+          <label>Akhir potongan: <strong>{formatTime(end)}</strong>
+            <input type="range" min="0" max={duration} step="0.1" value={end} onChange={e=>setEnd(Math.max(Number(e.target.value),start+0.1))} style={{width:"100%"}} />
+          </label>
+        </div>
+        <p>Durasi hasil: <strong>{formatTime(Math.max(0,end-start))}</strong></p>
+        <audio ref={audioRef} src={objectUrlRef.current} onTimeUpdate={e=>{if(e.currentTarget.currentTime>=end){e.currentTarget.pause();setPlaying(false);}}} onEnded={()=>setPlaying(false)} controls style={{width:"100%"}} />
+        <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:14}}>
+          <button type="button" className="primary-button" onClick={playSelection}>{playing ? "Jeda" : "Putar Bagian Terpilih"}</button>
+          <button type="button" className="primary-button" onClick={exportMp3} disabled={busy}>{busy ? "Memproses..." : "Potong & Buat MP3"}</button>
+          {outputUrl && <a className="primary-button" href={outputUrl} download={outputName}>Unduh MP3</a>}
+        </div>
+      </>}
+      {status && <p style={{color:"#166534",marginTop:14}}>{status}</p>}
+      {error && <p style={{color:"#b91c1c",marginTop:14}}>{error}</p>}
+      <p style={{fontSize:13,color:"#64748b",marginTop:18}}>Pemrosesan dilakukan di browser. File MP3 tidak diunggah atau disimpan ke Supabase.</p>
+    </div>
+  </section>;
+}
+
 function PublicationManager({ userId, initialProjectId = "" }) {
   const [projects, setProjects] = useState([]);
   const [publications, setPublications] = useState([]);
@@ -2618,13 +2803,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item") + (item.label==="Buat Berkas" ? " nav-subitem" : "")} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Buat Video" && item.label!=="Produksi Musik" && item.label!=="Video 16:9" && item.label!=="Short 9:16" && item.label!=="Publikasi" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Buat Video" && item.label!=="Produksi Musik" && item.label!=="Video 16:9" && item.label!=="Short 9:16" && item.label!=="Publikasi" && item.label!=="Vidio ReUplod" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> : activePage==="Ringkasan" ? <RingkasanMusicTrending/> :
+      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> : activePage==="Vidio ReUplod" ? <ReuploadAudioEditor/> : activePage==="Ringkasan" ? <RingkasanMusicTrending/> :
         <section className="content"><div className="eyebrow">DALAM PENGEMBANGAN</div><h1>{activePage}</h1><p className="login-intro">Menu ini akan kita bangun pada tahap berikutnya.</p></section>}
     </main></div>;
 }
