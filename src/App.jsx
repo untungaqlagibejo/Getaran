@@ -1327,9 +1327,9 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       }));
       if (isLandscapeResults) {
         const parents = rows.filter(project => (project.project_settings || {}).workflow_type !== "kata_bijak_short"
-          && (!isLandscapeResults || String(project.aspect_ratio || "").includes("16:9")));
+          && String(project.aspect_ratio || "").includes("16:9"));
         const children = rows.filter(project => (project.project_settings || {}).workflow_type === "kata_bijak_short");
-        setVideos(parents.map(parent => {
+        const parentRows = parents.map(parent => {
           const parentSettings = parent.project_settings || {};
           const shorts = children.filter(short => {
             const shortSettings = short.project_settings || {};
@@ -1337,7 +1337,39 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
               && shortSettings.shorts_batch_id === parentSettings.shorts_batch_id;
           }).sort((a, b) => Number(a.project_settings?.short_index || 0) - Number(b.project_settings?.short_index || 0));
           return { ...parent, shorts };
-        }));
+        });
+
+        // Music Story uses its own project table; include completed 16:9 Drive renders in this archive.
+        const { data: storyProjects, error: storyError } = await supabase.from("gv_music_story_projects")
+          .select("id,title,duration_seconds,render_status,render_output_bucket,render_output_path,render_error,created_at,updated_at")
+          .eq("user_id", userId).eq("render_status", "completed")
+          .not("render_output_path", "is", null).order("created_at", { ascending: false });
+        if (storyError) {
+          setError("Hasil Studio Video dimuat, tetapi arsip Music Story gagal dimuat: " + storyError.message);
+        }
+        const storyRows = (storyProjects || [])
+          .filter(project => project.render_output_bucket === "google-drive" && project.render_output_path)
+          .map(project => ({
+            id: "music-story-" + project.id,
+            source_project_id: project.id,
+            title: project.title || "Video Music Story",
+            category: "MUSIC STORY",
+            aspect_ratio: "16:9",
+            output_duration_seconds: Number(project.duration_seconds || 0),
+            created_at: project.created_at,
+            updated_at: project.updated_at || project.created_at,
+            render_error: project.render_error || null,
+            output_bucket: "google-drive",
+            output_path: project.render_output_path,
+            videoUrl: "",
+            externalUrl: project.render_output_path,
+            thumbnailUrl: "",
+            project_settings: { workflow_type: "music_story" },
+            shorts: []
+          }));
+        setVideos([...parentRows, ...storyRows].sort((a, b) =>
+          new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0)
+        ));
       } else {
         setVideos(rows);
       }
@@ -1345,7 +1377,6 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     setLoading(false);
     setRefreshing(false);
   }
-
 
   async function syncYoutubePlaylists() {
     const approved = window.confirm("Samakan empat playlist resmi GETARAN VIRTUAL di YouTube? Sistem akan membuat atau memperbarui nama dan deskripsi playlist, lalu mengelompokkan seluruh video channel ke playlist yang paling sesuai. Video akan dipindahkan antar empat playlist resmi. Playlist lain di luar empat playlist ini tidak dihapus.");
