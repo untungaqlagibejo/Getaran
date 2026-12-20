@@ -1305,8 +1305,15 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       const projects = allProjects.filter(project => {
         const workflow = (project.project_settings || {}).workflow_type;
         if (isLandscapeResults) return true;
-        if (isPortraitMusicResults) return workflow !== "kata_bijak" && workflow !== "kata_bijak_short"
-          && String(project.aspect_ratio || "").includes("9:16");
+        if (isPortraitMusicResults) {
+          const ratio = String(project.aspect_ratio || "").replace(/\s/g, "").toLowerCase();
+          // Arsip Short hanya boleh menampilkan proyek vertikal 9:16.
+          // Hasil horizontal 16:9 dan proyek Music Story selalu berada di Video 16:9.
+          return workflow !== "kata_bijak" && workflow !== "kata_bijak_short"
+            && workflow !== "music_story"
+            && String(project.category || "").toUpperCase() !== "MUSIC STORY"
+            && ratio === "9:16";
+        }
         return workflow !== "kata_bijak" && workflow !== "kata_bijak_short";
       });
       const thumbnailIds = [...new Set(projects.map(project => project.thumbnail_asset_id).filter(Boolean))];
