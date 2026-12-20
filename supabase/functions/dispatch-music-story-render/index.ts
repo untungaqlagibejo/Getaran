@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
       method: "POST",
       headers: { Authorization: "Bearer " + githubToken, Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json", "User-Agent": "Getaran-Virtual-Music-Story" },
-      body: JSON.stringify({ ref: "main", inputs: { confirm_render: "false", music_story_project_id: project.id } }),
+      body: JSON.stringify({ ref: "main", inputs: { confirm_render: false, music_story_project_id: project.id } }),
     });
     if (dispatch.status !== 204) {
       const detail = await dispatch.text();
