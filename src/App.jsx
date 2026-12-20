@@ -1960,7 +1960,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             {video.render_status === "failed" ? "GAGAL" : video.render_status === "queued" ? "MENUNGGU" : "SEDANG RENDER"}
           </span>}
         </div>}
-        {video.project_settings?.workflow_type === "music_story" && video.render_status !== "completed" && <div style={{ margin: "12px 0", padding: "12px", borderRadius: "10px", background: "var(--panel, rgba(127,127,127,.08))", border: "1px solid var(--border, rgba(127,127,127,.18))" }}>
+        {video.project_settings?.workflow_type === "music_story" && ["queued", "processing", "failed"].includes(video.render_status) && <div style={{ margin: "12px 0", padding: "12px", borderRadius: "10px", background: "var(--panel, rgba(127,127,127,.08))", border: "1px solid var(--border, rgba(127,127,127,.18))" }}>
           <strong>{video.render_status === "failed" ? "Render gagal" : video.render_status === "queued" ? "Render menunggu antrean" : "Render sedang berjalan"}</strong>
           {video.render_status !== "failed" && <>
             <div style={{ display: "flex", justifyContent: "space-between", marginTop: "8px", fontSize: "13px" }}><span>Progres render</span><strong>{Math.max(0, Math.min(100, video.render_progress || 0))}%</strong></div>
