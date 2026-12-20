@@ -1406,10 +1406,10 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     const hasActiveBatch = videos.some(video =>
       ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)
     );
-    if (!hasActiveBatch) return undefined;
-    const timer = window.setInterval(() => loadVideos(true), 5000);
+    if (!isLandscapeResults && !hasActiveBatch) return undefined;
+    const timer = window.setInterval(() => loadVideos(true), isLandscapeResults ? 10000 : 5000);
     return () => window.clearInterval(timer);
-  }, [videos, userId]);
+  }, [videos, userId, isLandscapeResults]);
 
   async function openShortsCropModal(video) {
     if (!video.background_asset_id) {
@@ -1861,7 +1861,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     </div>}
     <div className="music-heading">
       <div><div className="eyebrow">ARSIP PRODUKSI</div><h1>{isLandscapeResults ? <>Video <em>16:9.</em></> : isPortraitMusicResults ? <>Short <em>9:16.</em></> : <>Hasil <em>Video.</em></>}</h1>
-        <p>{isLandscapeResults ? "Video utama 16:9 dan tujuh Shorts anaknya, dikelompokkan per playlist." : isPortraitMusicResults ? "Hasil produksi musik dengan rasio layar 9:16 tersimpan di sini." : "Semua video dari Studio Video tersimpan di sini."}</p></div>
+        <p>{isLandscapeResults ? "Video utama 16:9, hasil render Music Story dari Google Drive, dan tujuh Shorts anaknya." : isPortraitMusicResults ? "Hasil produksi musik dengan rasio layar 9:16 tersimpan di sini." : "Semua video dari Studio Video tersimpan di sini."}</p></div>
       <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
         {isLandscapeResults && <button className="upload-button" type="button" onClick={syncYoutubePlaylists} disabled={syncingPlaylists}>
           {syncingPlaylists ? "Menyamakan..." : "Samakan Playlist YouTube"}
