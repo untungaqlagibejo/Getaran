@@ -126,14 +126,42 @@ function buildSceneDirection(index, count, lyricText, storyConcept) {
     "Final shot karakter menjauh atau berdiri tenang dalam komposisi penutup; akhiri dengan visual yang terasa tuntas."
   ];
   const lyric = String(lyricText || "").toLowerCase();
-  const story = String(storyConcept || "").toLowerCase();
-  const explicitlyRequestsPhoto = /foto|fotografi|gambar|potret|album foto/.test(lyric) || /foto|fotografi|gambar|potret|album foto/.test(story);
+  const explicitlyRequestsPhoto = /foto|fotografi|gambar|potret|album foto/.test(lyric);
   const direction = directions[Math.min(index, directions.length - 1)] || directions[directions.length - 1];
   const propRule = explicitlyRequestsPhoto
     ? "Foto hanya boleh muncul bila memang relevan dengan lirik adegan ini; jika muncul, sisi bergambar wajib menghadap karakter yang melihatnya."
     : "JANGAN tampilkan foto, album, bingkai foto, atau karakter memegang foto. Jangan menjadikan foto sebagai properti default. Gunakan aksi tubuh dan lingkungan sebagai penceritaan.";
   return "VARIASI AKSI ADEGAN " + (index + 1) + " DARI " + count + ": " + direction + " " + propRule +
     " Aksi, komposisi kamera, dan aktivitas harus berbeda dari adegan sebelumnya; jangan mengulang pose atau properti yang sama.";
+}
+
+function auditAllScenePrompts(scenes) {
+  const prompts = Array.isArray(scenes) ? scenes : [];
+  const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9\\s]/g, " ").replace(/\\s+/g, " ").trim();
+  const directions = prompts.map(scene => normalize(scene.sceneDirection || ""));
+  return prompts.map((scene, index) => {
+    const prompt = String(scene.prompt || "");
+    const lower = prompt.toLowerCase();
+    const lyric = String(scene.lyric || "").toLowerCase();
+    const checks = [];
+    const add = (level, message) => checks.push({ level, message });
+    if (!prompt.trim()) add("error", "Prompt masih kosong.");
+    if (!/BUAT SATU KLIP VIDEO/i.test(prompt)) add("warning", "Instruksi pembuatan klip tidak ditemukan.");
+    if (!/RASIO ASPEK:\\s*16:9/i.test(prompt)) add("warning", "Rasio 16:9 belum tercantum.");
+    if (!/RESOLUSI:\\s*360p/i.test(prompt)) add("warning", "Resolusi 360p belum tercantum.");
+    if (!/Omni 1\\.2 Flash/i.test(prompt)) add("warning", "Model Omni 1.2 Flash belum tercantum.");
+    if (!/PROMPT POTRET:/i.test(prompt) || !/PROMPT BADAN:/i.test(prompt)) add("warning", "Identitas Potret dan Badan belum lengkap.");
+    if (!/ATURAN UNIVERSAL ORIENTASI OBJEK/i.test(prompt)) add("warning", "Aturan orientasi objek universal belum masuk.");
+    if (!/AKSI VISUAL KHUSUS ADEGAN:/i.test(prompt)) add("warning", "Aksi khusus adegan belum tercantum.");
+    if (/menghadap kamera|menatap langsung ke kamera|berpose ke arah kamera/i.test(lower)) add("warning", "Ada instruksi yang mungkin membuat karakter menghadap kamera.");
+    const mentionsPhoto = /foto|fotografi|gambar|potret|album foto/.test(lyric);
+    const photoAllowed = /foto hanya boleh muncul/i.test(lower);
+    if (!mentionsPhoto && photoAllowed) add("warning", "Prompt mengizinkan foto, padahal potongan lirik adegan ini tidak menyebut foto.");
+    if (!mentionsPhoto && /memegang foto|memegang sebuah foto|album foto|bingkai foto/i.test(lower) && !/JANGAN tampilkan foto/i.test(prompt)) add("warning", "Ada properti foto yang berpotensi tidak relevan dengan lirik adegan.");
+    if (directions[index] && directions.slice(0, index).includes(directions[index])) add("warning", "Arah aksi adegan sama dengan adegan sebelumnya/yang lebih awal.");
+    if (checks.length === 0) add("ok", "Pemeriksaan dasar lolos.");
+    return { number: scene.number || index + 1, checks, status: checks.some(x => x.level === "error") ? "error" : checks.some(x => x.level === "warning") ? "warning" : "ok" };
+  });
 }
 
 function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
@@ -170,6 +198,7 @@ export default function BuatVideo({ userId }) {
   const [projectId, setProjectId] = useState("");
   const [musicPath, setMusicPath] = useState("");
   const [scenes, setScenes] = useState([]);
+  const [promptAudit, setPromptAudit] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -251,7 +280,7 @@ export default function BuatVideo({ userId }) {
       scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric, activeStory);
       return scene;
     });
-    setScenes(next); setError(""); setNotice("Storyboard dibuat: " + count + " adegan. Periksa prompt, lalu salin ke Flow.");
+    setScenes(next); setPromptAudit(null); setError(""); setNotice("Storyboard dibuat: " + count + " adegan. Jalankan pemeriksaan semua prompt sebelum menyalinnya ke Flow.");
     if (projectId) {
       const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character) };
       const { error: saveError } = await supabase.from("gv_music_story_projects").update({ lyrics_text: lyrics, story_concept: activeStory, analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 }, storyboard_data: next, status: "storyboard_ready" }).eq("id", projectId).eq("user_id", userId);
@@ -285,6 +314,7 @@ export default function BuatVideo({ userId }) {
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
       setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);
+      setPromptAudit(null);
       setRenderInfo({ status: data.render_status || "not_started", progress: Number(data.render_progress || 0), outputUrl: "", error: data.render_error || "" });
       setNotice("Proyek dimuat. Untuk melanjutkan unggah video, pilih adegan yang masih kosong.");
     } catch (e) { setError("Gagal memuat proyek: " + e.message); }
@@ -395,6 +425,20 @@ export default function BuatVideo({ userId }) {
 
     {scenes.length > 0 && <div style={{ marginTop: 18 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}><div><div className="card-kicker">04 / STORYBOARD FLOW</div><h2>Daftar adegan ({scenes.length})</h2></div><span className="setup-tag">{scenes.filter(s => s.videoPath).length}/{scenes.length} klip terunggah</span></div>
+      <div style={{ ...panelStyle, marginTop: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <div><strong>Pemeriksaan Semua Prompt</strong><p style={{ fontSize: 12, opacity: .72, margin: "5px 0 0" }}>Memeriksa kelengkapan format, identitas karakter, aturan objek, relevansi foto, dan pengulangan aksi secara otomatis di browser.</p></div>
+          <button type="button" style={buttonStyle} onClick={() => { setPromptAudit(auditAllScenePrompts(scenes)); setNotice("Pemeriksaan seluruh prompt selesai."); }}>Periksa Semua Prompt</button>
+        </div>
+        {promptAudit && <div style={{ marginTop: 12 }}>
+          <p style={{ fontSize: 13, fontWeight: 700 }}>{promptAudit.filter(x => x.status === "ok").length} lolos · {promptAudit.filter(x => x.status === "warning").length} perlu ditinjau · {promptAudit.filter(x => x.status === "error").length} bermasalah dari {promptAudit.length} prompt.</p>
+          {promptAudit.map(item => <div key={item.number} style={{ padding: "9px 0", borderTop: "1px solid var(--border)", fontSize: 13 }}>
+            <strong>Adegan {String(item.number).padStart(2, "0")} · {item.status === "ok" ? "Lolos pemeriksaan dasar" : item.status === "error" ? "Perlu diperbaiki" : "Perlu ditinjau"}</strong>
+            {item.checks.map((check, i) => <div key={i} style={{ marginTop: 4, color: check.level === "error" ? "#d92d20" : check.level === "warning" ? "#b54708" : "#16803d" }}>{check.level === "ok" ? "✓" : "•"} {check.message}</div>)}
+          </div>)}
+          <p style={{ fontSize: 11, opacity: .68, marginTop: 8 }}>Catatan: ini pemeriksaan otomatis berbasis aturan, bukan penilaian AI terhadap kualitas cerita atau hasil visual Flow. Prompt yang ditandai tetap bisa Mas edit secara manual.</p>
+        </div>}
+      </div>
       {scenes.map((scene,index) => <article key={scene.number} style={{ ...panelStyle, marginTop: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}><strong>ADEGAN {String(scene.number).padStart(2,"0")}</strong><span>{clock(scene.start_seconds)} – {clock(scene.end_seconds)} · {scene.seconds} detik</span></div>
         {scene.lyric && <p style={{ fontSize: 13, opacity: .75, margin: "10px 0" }}>Lirik: “{scene.lyric}”</p>}
