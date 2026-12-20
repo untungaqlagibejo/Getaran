@@ -112,7 +112,7 @@ function ReuploadAudioEditor() {
 
   useEffect(() => {
     if (!musicUpload) { setMusicDuration(0); setSceneTitle(""); return; }
-    const baseName = musicUpload.name.replace(/\\.[^.]+$/, "").replace(/-potongan$/i, "").trim();
+    const baseName = musicUpload.name.replace(/\.[^.]+$/, "").replace(/-potongan$/i, "").trim();
     setSceneTitle(baseName);
     const url = URL.createObjectURL(musicUpload);
     const audio = new Audio();
