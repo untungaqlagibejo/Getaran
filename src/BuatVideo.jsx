@@ -141,7 +141,7 @@ export default function BuatVideo({ userId }) {
     setScenes(next); setError(""); setNotice("Storyboard dibuat: " + count + " adegan. Periksa prompt, lalu salin ke Flow.");
     if (projectId) {
       const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, referencePath: character.referencePath };
-      const { error: saveError } = await supabase.from("gv_music_story_projects").update({ lyrics_text: lyrics, analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 }, storyboard_data: next, status: "storyboard_ready" }).eq("id", projectId).eq("user_id", userId);
+      const { error: saveError } = await supabase.from("gv_music_story_projects").update({ lyrics_text: lyrics, story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.", analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 }, storyboard_data: next, status: "storyboard_ready" }).eq("id", projectId).eq("user_id", userId);
       if (saveError) setError("Storyboard dibuat, tetapi belum tersimpan: " + saveError.message);
     }
   }
