@@ -30,6 +30,45 @@ function splitLyrics(lyrics, count) {
   lines.forEach((line, index) => result[Math.min(count - 1, Math.floor(index * count / lines.length))].push(line));
   return result.map(group => group.join(" "));
 }
+function buildAutomaticCharacter(title, lyrics, storyConcept) {
+  const source = [title, lyrics, storyConcept].filter(Boolean).join(" ").toLowerCase();
+  const hasRomance = /cinta|sayang|kekasih|rindu|bersama|perpisahan|mantan|hati|hubungan|kenangan|pasangan|kita/.test(source);
+  const femaleClues = /perempuan|wanita|gadis|cewek|istri|kekasihku|dirimu|dirinya/.test(source);
+  const maleClues = /lelaki|pria|cowok|suami|pemuda/.test(source);
+  const gender = hasRomance || (femaleClues && maleClues) ? "Pasangan" : femaleClues ? "Wanita" : "Pria";
+  if (gender === "Pasangan") {
+    return {
+      name: "Arga & Nara", age: "Pria 25 tahun, wanita 24 tahun", gender,
+      face: "Pria berwajah oval dengan rahang tegas; wanita berwajah oval lembut dengan fitur wajah proporsional",
+      hair: "Pria berambut hitam pendek sedikit bergelombang; wanita berambut hitam panjang bergelombang alami",
+      skin: "Keduanya memiliki warna kulit sawo matang terang alami",
+      body: "Pria bertubuh proporsional tinggi sedang; wanita bertubuh ramping proporsional",
+      outfit: "Pria mengenakan kemeja kasual warna netral dan celana gelap; wanita mengenakan blus sederhana warna lembut dan bawahan elegan",
+      notes: "Pertahankan dua pemeran yang sama di seluruh klip. Pria selalu Arga dan wanita selalu Nara. Gaya dewasa muda Indonesia, natural, tanpa perubahan wajah, usia, rambut, atau kostum."
+    };
+  }
+  if (gender === "Wanita") {
+    return {
+      name: "Nara", age: "24 tahun", gender,
+      face: "Wajah oval lembut, mata cokelat ekspresif, hidung proporsional, dan rahang halus",
+      hair: "Rambut hitam panjang bergelombang alami, belahan tengah",
+      skin: "Sawo matang terang dengan tekstur kulit realistis",
+      body: "Tubuh ramping proporsional, tinggi sedang",
+      outfit: "Blus sederhana warna krem dan celana atau rok warna netral",
+      notes: "Karakter wanita Indonesia dewasa muda, penampilan natural dan elegan. Pertahankan wajah, usia, rambut, dan kostum yang sama di setiap klip."
+    };
+  }
+  return {
+    name: "Arga", age: "25 tahun", gender,
+    face: "Wajah oval, rahang tegas, mata cokelat, hidung proporsional",
+    hair: "Rambut hitam pendek sedikit bergelombang, tertata natural",
+    skin: "Sawo matang sedang dengan tekstur kulit realistis",
+    body: "Tubuh proporsional, tinggi sedang hingga tinggi",
+    outfit: "Kemeja kasual warna netral dan celana panjang gelap",
+    notes: "Karakter pria Indonesia dewasa muda, penampilan natural dan sederhana. Pertahankan wajah, usia, rambut, dan kostum yang sama di setiap klip."
+  };
+}
+
 function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
   const identity = character.name
     ? "KARAKTER WAJIB: gunakan karakter bernama " + character.name + ". " + [character.age, character.gender, character.face, character.hair, character.skin, character.body, character.outfit, character.notes].filter(Boolean).join(". ") + "."
@@ -53,6 +92,7 @@ export default function BuatVideo({ userId }) {
   const [storyConcept, setStoryConcept] = useState("");
   const [visualStyle, setVisualStyle] = useState("cinematic realistis");
   const [character, setCharacter] = useState({ name: "", age: "", gender: "Pria", face: "", hair: "", skin: "", body: "", outfit: "", notes: "", referenceFile: null, referencePath: "" });
+  const [characterAutoNotice, setCharacterAutoNotice] = useState("");
   const [projectId, setProjectId] = useState("");
   const [musicPath, setMusicPath] = useState("");
   const [scenes, setScenes] = useState([]);
@@ -263,6 +303,9 @@ export default function BuatVideo({ userId }) {
       <div style={panelStyle}>
         <div className="card-kicker">02 / IDENTITAS KARAKTER</div><h3>Manajemen Karakter</h3>
         <p style={{ fontSize: 13, opacity: .75 }}>Isi identitas sekali dan gunakan foto referensi yang sama pada setiap adegan Flow.</p>
+        <button type="button" onClick={() => { const profile = buildAutomaticCharacter(title, lyrics, storyConcept); setCharacter(current => ({ ...current, ...profile, referenceFile: null, referencePath: "" })); setSavedReferenceUrl(""); setCharacterAutoNotice("Profil karakter otomatis dibuat dari judul, lirik, dan konsep yang tersedia. Periksa dan sesuaikan sebelum membuat prompt Flow."); }} style={{ ...buttonStyle, marginTop: 4, marginBottom: 10 }}>Buat Karakter Otomatis</button>
+        <p style={{ fontSize: 12, opacity: .7, marginTop: 0 }}>Gratis tanpa API AI berbayar. Sistem memilih karakter solo atau pasangan berdasarkan kata kunci pada materi lagu, lalu mengisi detail visual yang konsisten. Semua hasil tetap bisa diedit.</p>
+        {characterAutoNotice && <p role="status" style={{ fontSize: 12, color: "#16803d", marginTop: 6 }}>{characterAutoNotice}</p>}
         <label>Nama karakter<input value={character.name} onChange={e => setCharacter({ ...character, name: e.target.value })} placeholder="Contoh: Arga" style={inputStyle}/></label>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
           <label>Gender<select value={character.gender} onChange={e => setCharacter({ ...character, gender: e.target.value })} style={inputStyle}><option>Pria</option><option>Wanita</option><option>Pasangan</option></select></label>
