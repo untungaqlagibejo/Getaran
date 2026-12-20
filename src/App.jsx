@@ -87,6 +87,8 @@ function ReuploadAudioEditor() {
   const [duration, setDuration] = useState(0);
   const [start, setStart] = useState(0);
   const [end, setEnd] = useState(0);
+  const [startText, setStartText] = useState("00:00");
+  const [endText, setEndText] = useState("00:00");
   const [playing, setPlaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -102,6 +104,26 @@ function ReuploadAudioEditor() {
     const n = Math.max(0, Math.floor(Number(value) || 0));
     return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
   };
+  const parseTime = value => {
+    const parts = String(value || "").trim().split(":");
+    if (!parts.length || parts.length > 3 || parts.some(part => !/^\\d+$/.test(part))) return null;
+    const numbers = parts.map(Number);
+    if (numbers.length === 1) return numbers[0];
+    if (numbers.length === 2) return numbers[0] * 60 + numbers[1];
+    return numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
+  };
+  function commitStartText() {
+    const parsed = parseTime(startText);
+    if (parsed === null) { setStartText(formatTime(start)); return; }
+    const next = Math.max(0, Math.min(parsed, Math.max(0, end - 0.1)));
+    setStart(next); setStartText(formatTime(next));
+  }
+  function commitEndText() {
+    const parsed = parseTime(endText);
+    if (parsed === null) { setEndText(formatTime(end)); return; }
+    const next = Math.max(Math.min(duration, parsed), Math.min(duration, start + 0.1));
+    setEnd(next); setEndText(formatTime(next));
+  }
 
   useEffect(() => {
     if (window.lamejs) { encoderReadyRef.current = true; return; }
@@ -169,7 +191,7 @@ function ReuploadAudioEditor() {
       const context = new AudioContextClass();
       const decoded = await context.decodeAudioData(bytes.slice(0));
       await context.close();
-      setFile(nextFile); setAudioBuffer(decoded); setDuration(decoded.duration); setEnd(decoded.duration);
+      setFile(nextFile); setAudioBuffer(decoded); setDuration(decoded.duration); setEnd(decoded.duration); setStartText("00:00"); setEndText(formatTime(decoded.duration));
       objectUrlRef.current = URL.createObjectURL(nextFile);
       setStatus("MP3 siap dipotong.");
     } catch (e) {
@@ -244,11 +266,19 @@ function ReuploadAudioEditor() {
           <canvas ref={canvasRef} width="900" height="130" style={{width:"100%",height:130,display:"block"}} />
         </div>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:18,marginTop:16}}>
-          <label>Awal potongan: <strong>{formatTime(start)}</strong>
-            <input type="range" min="0" max={duration} step="0.1" value={start} onChange={e=>{const v=Number(e.target.value);setStart(Math.min(v,Math.max(0,end-0.1)));}} style={{width:"100%"}} />
+          <label>Awal potongan:
+            <div style={{display:"flex",alignItems:"center",gap:8,marginTop:6}}>
+              <strong>{formatTime(start)}</strong>
+              <input type="text" inputMode="numeric" aria-label="Ketik waktu awal potongan" placeholder="MM:SS" value={startText} onChange={e=>setStartText(e.target.value)} onBlur={commitStartText} onKeyDown={e=>{if(e.key==="Enter"){e.currentTarget.blur();}}} style={{width:92,padding:"7px 9px",border:"1px solid #cbd5e1",borderRadius:7}} />
+            </div>
+            <input type="range" min="0" max={duration} step="0.1" value={start} onChange={e=>{const v=Number(e.target.value);const next=Math.min(v,Math.max(0,end-0.1));setStart(next);setStartText(formatTime(next));}} style={{width:"100%"}} />
           </label>
-          <label>Akhir potongan: <strong>{formatTime(end)}</strong>
-            <input type="range" min="0" max={duration} step="0.1" value={end} onChange={e=>setEnd(Math.max(Number(e.target.value),start+0.1))} style={{width:"100%"}} />
+          <label>Akhir potongan:
+            <div style={{display:"flex",alignItems:"center",gap:8,marginTop:6}}>
+              <strong>{formatTime(end)}</strong>
+              <input type="text" inputMode="numeric" aria-label="Ketik waktu akhir potongan" placeholder="MM:SS" value={endText} onChange={e=>setEndText(e.target.value)} onBlur={commitEndText} onKeyDown={e=>{if(e.key==="Enter"){e.currentTarget.blur();}}} style={{width:92,padding:"7px 9px",border:"1px solid #cbd5e1",borderRadius:7}} />
+            </div>
+            <input type="range" min="0" max={duration} step="0.1" value={end} onChange={e=>{const next=Math.max(Number(e.target.value),start+0.1);setEnd(next);setEndText(formatTime(next));}} style={{width:"100%"}} />
           </label>
         </div>
         <p>Durasi hasil: <strong>{formatTime(Math.max(0,end-start))}</strong></p>
