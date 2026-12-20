@@ -17,7 +17,9 @@ PROJECT_ID = os.environ["MUSIC_STORY_PROJECT_ID"]
 BUCKET = "gv-music-story-assets"
 if not SERVICE_KEY:
     raise RuntimeError("SUPABASE_SECRET_KEY is required.")
-HEADERS = {"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"}
+HEADERS = {"apikey": SERVICE_KEY}
+if not SERVICE_KEY.startswith("sb_secret_"):
+    HEADERS["Authorization"] = f"Bearer {SERVICE_KEY}"
 HTTP = requests.Session()
 TIMEOUT = 180
 
