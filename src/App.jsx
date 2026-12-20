@@ -156,7 +156,7 @@ function ReuploadAudioEditor() {
   }
   async function createScenePrompts() {
     if (!musicUpload) { setSceneError("Upload Musik terlebih dahulu pada bagian 3."); return; }
-    if (!sceneLyrics.trim()) { setSceneError("Paste lirik lagu terlebih dahulu sebagai referensi cerita."); return; }
+    if (!sceneLyrics.trim() && !sceneTitle.trim() && !musicUpload.name.trim()) { setSceneError("Isi judul lagu atau paste lirik sebagai referensi."); return; }
     setSceneBusy(true); setSceneError(""); setSceneNotice("Menyusun adegan visual berdasarkan tema lirik...");
     let objectUrl = "";
     try {
@@ -169,7 +169,7 @@ function ReuploadAudioEditor() {
       URL.revokeObjectURL(objectUrl); objectUrl = "";
       if (!Number.isFinite(duration) || duration <= 0) throw new Error("Durasi musik tidak valid.");
       const title = (sceneTitle || musicUpload.name.replace(/\.[^.]+$/, "")).trim();
-      const lyrics = sceneLyrics.trim();
+      const lyrics = sceneLyrics.trim() || title;
       const sourceText = title + " " + lyrics;
       const story = makeSceneVisualStory(sourceText);
       const environment = sceneEnvironment.trim() || makeSceneEnvironment(sourceText);
@@ -423,12 +423,12 @@ function ReuploadAudioEditor() {
       <h2>4. Dasar pembuatan adegan</h2>
       <p className="login-intro" style={{marginTop:0}}>Konsep mengikuti menu 🎬 Buat Video: sistem membaca judul/nama file musik dan lirik untuk menentukan cerita serta latar, lalu mengunci lingkungan yang sama di semua klip.</p>
       <label style={{display:"block",marginTop:12}}>Judul musik<input value={sceneTitle} onChange={e=>setSceneTitle(e.target.value)} placeholder="Otomatis memakai nama file musik" style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
-      <label style={{display:"block",marginTop:12}}>Lirik lagu (paste di sini)<textarea rows={9} value={sceneLyrics} onChange={e=>{const lyrics=e.target.value;setSceneLyrics(lyrics);if(lyrics.trim()) setSceneEnvironment(makeSceneEnvironment((sceneTitle || musicUpload?.name || "")+" "+lyrics));}} placeholder="Paste lirik sebagai referensi tema dan alur cerita. Lirik tidak akan dimasukkan ke prompt Flow." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
-      <p style={{fontSize:12,color:"#64748b"}}>Cerita dan urutan adegan akan disusun berdasarkan isi lirik yang Mas paste, bukan ditebak dari judul lagu.</p>
+      <label style={{display:"block",marginTop:12}}>Lirik lagu (paste di sini)<textarea rows={9} value={sceneLyrics} onChange={e=>{const lyrics=e.target.value;setSceneLyrics(lyrics);if(lyrics.trim()) setSceneEnvironment(makeSceneEnvironment((sceneTitle || musicUpload?.name || "")+" "+lyrics));}} placeholder="Opsional. Jika lirik tidak tersedia, sistem memakai judul/nama file musik sebagai referensi. Lirik tidak akan dimasukkan ke prompt Flow." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <p style={{fontSize:12,color:"#64748b"}}>Sistem memakai judul/nama file musik dan lirik (jika diisi) untuk memilih latar serta tema cerita. Sistem membaca teks, bukan menganalisis suara atau melodi MP3.</p>
       <label style={{display:"block",marginTop:14}}>Identitas latar tetap (kunci lingkungan)<textarea rows={5} value={sceneEnvironment} onChange={e=>setSceneEnvironment(e.target.value)} placeholder="Latar akan ditentukan otomatis dari judul/nama file musik dan lirik. Mas juga bisa mengubahnya secara manual." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label><button type="button" className="secondary-button" onClick={()=>setSceneEnvironment(makeSceneEnvironment((sceneTitle || musicUpload?.name || "")+" "+sceneLyrics))} style={{marginTop:8}}>Deteksi Latar Otomatis</button>
       <p style={{fontSize:12,color:"#64748b"}}>Latar dipilih dari kata kunci pada judul/nama file musik dan lirik. Jika tidak ada petunjuk yang cocok, sistem memakai latar cadangan. Latar yang sama dipakai di semua klip.</p>
       <label style={{display:"block",marginTop:12}}>Gaya visual<select value={sceneStyle} onChange={e=>setSceneStyle(e.target.value)} style={{display:"block",width:"100%",maxWidth:340,padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}><option>cinematic realistic</option><option>romantic cinematic</option><option>dramatic film look</option><option>warm natural look</option><option>urban night cinematic</option></select></label>
-      <button type="button" className="primary-button" onClick={createScenePrompts} disabled={sceneBusy || !musicUpload || !sceneLyrics.trim()} style={{marginTop:16,opacity:sceneBusy || !musicUpload || !sceneLyrics.trim() ? .55 : 1}}>{sceneBusy ? "Membuat Prompt..." : scenePrompts.length ? "Buat Ulang "+scenePrompts.length+" Prompt Adegan Flow" : "Buat Prompt Adegan Flow"}</button>
+      <button type="button" className="primary-button" onClick={createScenePrompts} disabled={sceneBusy || !musicUpload} style={{marginTop:16,opacity:sceneBusy || !musicUpload ? .55 : 1}}>{sceneBusy ? "Membuat Prompt..." : scenePrompts.length ? "Buat Ulang "+scenePrompts.length+" Prompt Adegan Flow" : "Buat Prompt Adegan Flow"}</button>
       {sceneNotice && <p style={{color:"#166534",marginTop:12}}>{sceneNotice}</p>}
       {sceneError && <p style={{color:"#b91c1c",marginTop:12}}>{sceneError}</p>}
       {scenePrompts.map((item,index)=><div key={item.number} style={{border:"1px solid #e2e8f0",borderRadius:12,padding:14,marginTop:14}}>
