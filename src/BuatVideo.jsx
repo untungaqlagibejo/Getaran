@@ -22,6 +22,64 @@ function readAudioDuration(file) {
     audio.src = url;
   });
 }
+
+async function detectVocalStart(file) {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) throw new Error("Browser tidak mendukung analisis audio otomatis.");
+  const context = new AudioContextClass();
+  try {
+    const decoded = await context.decodeAudioData(await file.arrayBuffer());
+    const channelCount = decoded.numberOfChannels;
+    const sourceRate = decoded.sampleRate;
+    const targetRate = 8000;
+    const stride = Math.max(1, Math.floor(sourceRate / targetRate));
+    const samples = new Float32Array(Math.ceil(decoded.length / stride));
+    const channels = Array.from({ length: channelCount }, (_, channel) => decoded.getChannelData(channel));
+    for (let i = 0, j = 0; i < decoded.length; i += stride, j++) {
+      let value = 0;
+      for (const channel of channels) value += channel[i] || 0;
+      samples[j] = value / channelCount;
+    }
+    const rate = sourceRate / stride;
+    const frameSize = Math.floor(rate * 0.04);
+    const hopSize = Math.floor(rate * 0.01);
+    const minLag = Math.max(1, Math.floor(rate / 350));
+    const maxLag = Math.floor(rate / 80);
+    const frames = [];
+    let maxEnergy = 0;
+    for (let start = 0; start + frameSize < samples.length; start += hopSize) {
+      let energy = 0;
+      let mean = 0;
+      for (let i = 0; i < frameSize; i++) { const value = samples[start + i]; energy += value * value; mean += value; }
+      mean /= frameSize;
+      const rms = Math.sqrt(energy / frameSize);
+      maxEnergy = Math.max(maxEnergy, rms);
+      let best = 0;
+      for (let lag = minLag; lag <= maxLag; lag++) {
+        let cross = 0, left = 0, right = 0;
+        for (let i = 0; i < frameSize - lag; i += 2) {
+          const a = samples[start + i] - mean;
+          const b = samples[start + i + lag] - mean;
+          cross += a * b; left += a * a; right += b * b;
+        }
+        const score = cross / Math.sqrt((left * right) || 1);
+        if (score > best) best = score;
+      }
+      frames.push({ time: start / rate, rms, periodicity: best });
+    }
+    const threshold = Math.max(0.006, maxEnergy * 0.10);
+    const voiced = frames.map(frame => frame.rms >= threshold && frame.periodicity >= 0.48);
+    const needed = 5;
+    for (let i = 0; i <= voiced.length - needed; i++) {
+      if (voiced.slice(i, i + needed).every(Boolean)) {
+        return { seconds: Math.max(0, frames[i].time), confidence: frames[i].periodicity >= 0.62 ? "sedang" : "perkiraan", method: "harmonic-voice-activity" };
+      }
+    }
+    return { seconds: 0, confidence: "rendah", method: "no-clear-vocal-onset" };
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
 function splitLyrics(lyrics, count) {
   const lines = String(lyrics || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   if (!lines.length) return Array.from({ length: count }, () => "");
@@ -191,10 +249,10 @@ export default function BuatVideo({ userId }) {
   const [title, setTitle] = useState("");
   const [music, setMusic] = useState(null);
   const [duration, setDuration] = useState(0);
-  const [audioPreviewUrl, setAudioPreviewUrl] = useState("");
-  const [audioCurrentTime, setAudioCurrentTime] = useState(0);
   const [vocalStartSeconds, setVocalStartSeconds] = useState(0);
-  const audioRef = useRef(null);
+  const [vocalDetectionStatus, setVocalDetectionStatus] = useState("Belum dianalisis");
+  const [vocalDetectionConfidence, setVocalDetectionConfidence] = useState("");
+  const vocalDetectionRequest = useRef(0);
   const [lyrics, setLyrics] = useState("");
   const [storyConcept, setStoryConcept] = useState("");
   const [visualStyle, setVisualStyle] = useState("cinematic realistis");
@@ -222,18 +280,37 @@ export default function BuatVideo({ userId }) {
   }, [userId]);
 
   const sceneCount = duration > 0 ? Math.ceil(duration / 10) : 0;
-  useEffect(() => { if (!audioPreviewUrl) return; return () => URL.revokeObjectURL(audioPreviewUrl); }, [audioPreviewUrl]);
   const readyToPlan = Boolean((music || musicPath) && duration > 0);
   const readyToRender = scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath));
 
   async function chooseMusic(file) {
-    setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setAudioPreviewUrl(file ? URL.createObjectURL(file) : ""); setAudioCurrentTime(0); setVocalStartSeconds(0); setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
+    const requestId = ++vocalDetectionRequest.current;
+    setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setVocalStartSeconds(0);
+    setVocalDetectionStatus(file ? "Menganalisis audio..." : "Belum dianalisis");
+    setVocalDetectionConfidence("");
+    setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
     if (!file) return;
     try {
       const seconds = await readAudioDuration(file);
+      if (requestId !== vocalDetectionRequest.current) return;
       setDuration(seconds);
       setTitle(file.name.replace(/\.[^.]+$/, ""));
-    } catch (e) { setError(e.message); }
+      setVocalDetectionStatus("Mendeteksi awal vokal...");
+      const detection = await detectVocalStart(file);
+      if (requestId !== vocalDetectionRequest.current) return;
+      const detected = Math.min(seconds, Math.max(0, detection.seconds));
+      setVocalStartSeconds(detected);
+      setVocalDetectionConfidence(detection.confidence);
+      setVocalDetectionStatus(detection.confidence === "rendah"
+        ? "Belum menemukan pola vokal yang jelas; sistem memakai awal lagu (00:00)."
+        : "Awal vokal terdeteksi otomatis pada " + clock(detected) + " (" + detection.confidence + ").");
+    } catch (e) {
+      if (requestId !== vocalDetectionRequest.current) return;
+      setVocalStartSeconds(0);
+      setVocalDetectionConfidence("rendah");
+      setVocalDetectionStatus("Analisis otomatis tidak tersedia; sistem memakai 00:00.");
+      setError("Durasi terbaca, tetapi deteksi awal vokal gagal: " + e.message);
+    }
   }
 
   async function uploadFile(file, folder, id) {
@@ -254,7 +331,7 @@ export default function BuatVideo({ userId }) {
         id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
         duration_seconds: duration, lyrics_text: lyrics, story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
-        analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10, vocal_start_seconds: vocalStartSeconds },
+        analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10, vocal_start_seconds: vocalStartSeconds, vocal_detection: "automatic_harmonic_estimate" },
         storyboard_data: scenes, status: scenes.length && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
       const { error: dbError } = await supabase.from("gv_music_story_projects").upsert(payload, { onConflict: "id" });
@@ -398,8 +475,8 @@ export default function BuatVideo({ userId }) {
       setSavedProjects(current => current.filter(projectItem => projectItem.id !== item.id));
       if (projectId === item.id) {
         setProjectId(""); setTitle(""); setMusic(null); setMusicPath(""); setDuration(0);
-        setLyrics(""); setStoryConcept(""); setScenes([]); setAudioPreviewUrl(""); setAudioCurrentTime(0);
-        setVocalStartSeconds(0); setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
+        setLyrics(""); setStoryConcept(""); setScenes([]);
+        setVocalStartSeconds(0); setVocalDetectionStatus("Belum dianalisis"); setVocalDetectionConfidence(""); setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
         setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null);
       }
       setNotice("Proyek berhasil dihapus beserta " + filesToRemove.length + " file penyimpanannya.");
@@ -414,7 +491,7 @@ export default function BuatVideo({ userId }) {
     try {
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
-      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setLyrics(data.lyrics_text || ""); setStoryConcept(data.story_concept || ""); setVocalStartSeconds(Number(data.analysis_data?.vocal_start_seconds || 0)); setAudioPreviewUrl(""); setAudioCurrentTime(0);
+      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setLyrics(data.lyrics_text || ""); setStoryConcept(data.story_concept || ""); setVocalStartSeconds(Number(data.analysis_data?.vocal_start_seconds || 0)); setVocalDetectionStatus(data.analysis_data?.vocal_detection === "automatic_harmonic_estimate" ? "Awal vokal otomatis tersimpan pada " + clock(Number(data.analysis_data?.vocal_start_seconds || 0)) + "." : "Proyek lama: waktu vokal tersimpan dari pengaturan sebelumnya."); setVocalDetectionConfidence("");
       setMusicPath(data.audio_storage_path || ""); setMusic(null);
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
@@ -506,8 +583,7 @@ export default function BuatVideo({ userId }) {
         <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Judul proyek video" style={inputStyle}/>
         <input type="file" accept={ACCEPT_AUDIO} onChange={e => chooseMusic(e.target.files?.[0])} style={inputStyle}/>
         {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><p style={{ fontSize: 12, opacity: .7 }}>File musik terpilih dan siap disimpan.</p></div>}{!music && musicPath && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>Musik proyek sudah tersimpan di penyimpanan.</p>}
-        {audioPreviewUrl && <div style={{ marginTop: 10 }}><audio ref={audioRef} controls src={audioPreviewUrl} onTimeUpdate={e => setAudioCurrentTime(e.currentTarget.currentTime)} style={{ width: "100%" }}/><div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 8 }}><span style={{ fontSize: 12 }}>Posisi audio: <b>{clock(audioCurrentTime)}</b></span><button type="button" onClick={() => setVocalStartSeconds(Math.round(audioCurrentTime * 10) / 10)} style={{ ...buttonStyle, padding: "7px 10px" }}>Tandai awal vokal di posisi ini</button></div></div>}
-        {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div><label style={{ display: "block", marginTop: 10, fontSize: 13 }}>Awal vokal / akhir intro (detik)<input type="number" min="0" max={duration} step="0.1" value={vocalStartSeconds} onChange={e => setVocalStartSeconds(Math.min(duration, Math.max(0, Number(e.target.value) || 0)))} style={{ ...inputStyle, marginTop: 5 }}/></label><div style={{ fontSize: 12, marginTop: 5 }}>Putar musik, tekan “Tandai awal vokal” saat suara penyanyi mulai masuk. Sistem memakai waktu ini untuk menahan gerak bibir pada adegan intro.</div></div>}
+        {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div><div style={{ fontSize: 12, marginTop: 8 }}>Deteksi vokal otomatis: <b>{vocalDetectionStatus}</b></div><div style={{ fontSize: 11, opacity: .7, marginTop: 4 }}>Perkiraan berdasarkan pola harmonik audio; hasil dapat keliru jika instrumen menyerupai suara nyanyian.</div></div>}
         <button type="button" onClick={createProject} disabled={!music || busy} style={{ ...buttonStyle, marginTop: 12, opacity: !music || busy ? .55 : 1 }}>{busy ? "Menyimpan..." : projectId ? "Simpan Perubahan Proyek" : "Simpan Proyek & Musik"}</button>
         <label style={{ display: "block", marginTop: 12 }}>Lirik lagu
           <textarea value={lyrics} onChange={e => setLyrics(e.target.value)} rows={8} placeholder="Tempel lirik lengkap lagu di sini, termasuk bagian vokal pria dan wanita. Contoh: [Pria], [Wanita], [Duet]." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/>
