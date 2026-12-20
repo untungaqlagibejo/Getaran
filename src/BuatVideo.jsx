@@ -129,7 +129,7 @@ export default function BuatVideo({ userId }) {
     const lyricParts = splitLyrics(lyrics, count);
     const next = Array.from({ length: count }, (_, index) => {
       const start = index * 10;
-      const seconds = Math.min(10, Math.max(0.05, duration - start));
+      const seconds = Math.min(10, Math.max(0.001, duration - start));
       const scene = { number: index + 1, start_seconds: start, end_seconds: Math.min(duration, start + 10), seconds, lyric: lyricParts[index] || "", prompt: "", videoPath: "", videoName: "" };
       scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric);
       return scene;
