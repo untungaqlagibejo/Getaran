@@ -110,11 +110,17 @@ function buildAutomaticStory(title, lyrics) {
 }
 
 function buildAutomaticCharacter(title, lyrics, storyConcept) {
-  const source = [title, lyrics, storyConcept].filter(Boolean).join(" ").toLowerCase();
-  const hasRomance = /cinta|sayang|kekasih|rindu|bersama|perpisahan|mantan|hati|hubungan|kenangan|pasangan|kita/.test(source);
-  const femaleClues = /perempuan|wanita|gadis|cewek|istri|kekasihku|dirimu|dirinya/.test(source);
-  const maleClues = /lelaki|pria|cowok|suami|pemuda/.test(source);
-  const gender = hasRomance || (femaleClues && maleClues) ? "Pasangan" : femaleClues ? "Wanita" : "Pria";
+  // Status pasangan hanya ditentukan oleh penanda peran vokal yang eksplisit pada lirik,
+  // bukan oleh tema romantis, judul, atau konsep cerita.
+  const lyricText = String(lyrics || "").toLowerCase();
+  const hasFemaleRole = /(?:^|[\\[({\\n])\\s*(?:wanita|perempuan|female|vokal wanita|suara wanita)\\s*(?:\\]|\\)|}|:|-)/m.test(lyricText);
+  const hasMaleRole = /(?:^|[\\[({\\n])\\s*(?:pria|lelaki|male|vokal pria|suara pria)\\s*(?:\\]|\\)|}|:|-)/m.test(lyricText);
+  const hasDuetRole = /(?:^|[\\[({\\n])\\s*(?:duet|bersama)\\s*(?:\\]|\\)|}|:|-)/m.test(lyricText);
+  const gender = (hasMaleRole && hasFemaleRole) || hasDuetRole
+    ? "Pasangan"
+    : hasFemaleRole
+      ? "Wanita"
+      : "Pria";
   if (gender === "Pasangan") {
     return {
       name: "Arga & Nara", age: "Pria 25 tahun, wanita 24 tahun", gender,
@@ -593,8 +599,8 @@ export default function BuatVideo({ userId }) {
       <div style={panelStyle}>
         <div className="card-kicker">02 / IDENTITAS KARAKTER</div><h3>Manajemen Karakter</h3>
         <p style={{ fontSize: 13, opacity: .75 }}>Isi dua prompt sesuai kolom Potret dan Badan di Google Flow. Identitas ini akan disertakan pada setiap adegan.</p>
-        <button type="button" onClick={() => { const profile = buildAutomaticCharacter(title, lyrics, storyConcept); setCharacter(current => ({ ...current, ...profile })); setCharacterAutoNotice("Profil karakter otomatis dibuat dari judul, lirik, dan konsep yang tersedia. Periksa dan sesuaikan sebelum membuat prompt Flow."); }} style={{ ...buttonStyle, marginTop: 4, marginBottom: 10 }}>Buat Karakter Otomatis</button>
-        <p style={{ fontSize: 12, opacity: .7, marginTop: 0 }}>Gratis tanpa API AI berbayar. Sistem memilih karakter solo atau pasangan berdasarkan kata kunci pada materi lagu, lalu mengisi detail visual yang konsisten. Semua hasil tetap bisa diedit.</p>
+        <button type="button" onClick={() => { const profile = buildAutomaticCharacter(title, lyrics, storyConcept); setCharacter(current => ({ ...current, ...profile })); setCharacterAutoNotice("Profil karakter dibuat dari penanda peran vokal pada lirik. Tema romantis tidak otomatis berarti pasangan; tanpa penanda vokal yang jelas, sistem memilih satu karakter pria. Periksa dan sesuaikan sebelum membuat prompt Flow."); }} style={{ ...buttonStyle, marginTop: 4, marginBottom: 10 }}>Buat Karakter Otomatis</button>
+        <p style={{ fontSize: 12, opacity: .7, marginTop: 0 }}>Gratis tanpa API AI berbayar. Sistem memilih pasangan hanya jika lirik memiliki penanda peran vokal pria dan wanita atau duet. Tema romantis saja tidak menjadikan karakter pasangan. Tanpa penanda yang jelas, sistem memilih satu karakter pria. Audio MP3 belum dianalisis untuk mengenali gender penyanyi. Semua hasil tetap bisa diedit.</p>
         {characterAutoNotice && <p role="status" style={{ fontSize: 12, color: "#16803d", marginTop: 6 }}>{characterAutoNotice}</p>}
         <label>Nama karakter<input value={character.name} onChange={e => setCharacter({ ...character, name: e.target.value })} placeholder="Contoh: Arga & Nara" style={inputStyle}/></label>
         <label style={{ display: "block", marginTop: 8 }}>Gender<select value={character.gender} onChange={e => setCharacter({ ...character, gender: e.target.value })} style={inputStyle}><option>Pria</option><option>Wanita</option><option>Pasangan</option></select></label>
