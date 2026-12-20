@@ -4,7 +4,6 @@ import { supabase } from "./supabaseClient";
 const BUCKET = "gv-music-story-assets";
 const ACCEPT_AUDIO = ".mp3,.wav,.m4a,.aac,.ogg";
 const ACCEPT_VIDEO = ".mp4,.mov,.m4v,.webm";
-const ACCEPT_IMAGE = ".jpg,.jpeg,.png,.webp";
 
 function safeName(value) {
   return String(value || "file").normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/-+/g, "-").slice(0, 90);
@@ -81,13 +80,10 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
   const identity = character.name
     ? "IDENTITAS KARAKTER WAJIB: " + character.name + ".\nPROMPT POTRET: " + portraitPrompt + "\nPROMPT BADAN: " + bodyPrompt + "\nGunakan dua bagian ini sebagai identitas tetap pemeran. Jangan mengubah wajah, usia, rambut, warna kulit, bentuk tubuh, atau pakaian antar-klip."
     : "KARAKTER: bila adegan membutuhkan manusia, gunakan satu karakter yang sama dan jangan mengubah identitasnya antar-klip.";
-  const reference = (character.referencePath || character.referenceFile)
-    ? "LAMPIRKAN FOTO REFERENSI KARAKTER yang sama pada setiap generasi Flow. Foto tersebut adalah sumber utama identitas wajah dan penampilan. Pertahankan wajah, bentuk mata, hidung, rahang, warna kulit, rambut, proporsi tubuh, dan pakaian. Jangan mengganti aktor atau membuat versi wajah baru."
-    : "Belum ada foto referensi karakter. Hasil konsistensi wajah tidak dapat dijamin hanya dengan teks.";
   return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK, horizontal 16:9, gaya " + (visualStyle || "cinematic realistis") + ".\n\n" +
     "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari suasana dan makna lirik.") + "\n\n" +
     "KONTEKS LIRIK / MAKNA ADEGAN: " + (lyricText || "Bangun visual yang sesuai dengan suasana musik dan kesinambungan cerita.") + "\n\n" +
-    identity + "\n" + reference + "\n\n" +
+    identity + "\n\n" +
     "ADEGAN: gambarkan makna lirik secara visual, emosional, dan natural. Tampilkan satu aksi utama yang sederhana dan dapat selesai dalam " + scene.seconds + " detik. Gerakan tubuh dan ekspresi realistis, kamera bergerak halus, pencahayaan sinematik.\n\n" +
     "KONTINUITAS: pertahankan identitas karakter, gaya visual, palet warna, dan dunia cerita dari klip sebelumnya. Jangan menambahkan teks, subtitle, logo, watermark, atau karakter baru yang tidak diperlukan. Satu adegan kontinu, tanpa montage atau pergantian lokasi mendadak.";
 }
@@ -99,7 +95,7 @@ export default function BuatVideo({ userId }) {
   const [lyrics, setLyrics] = useState("");
   const [storyConcept, setStoryConcept] = useState("");
   const [visualStyle, setVisualStyle] = useState("cinematic realistis");
-  const [character, setCharacter] = useState({ name: "", age: "", gender: "Pria", face: "", hair: "", skin: "", body: "", outfit: "", notes: "", referenceFile: null, referencePath: "" });
+  const [character, setCharacter] = useState({ name: "", age: "", gender: "Pria", face: "", hair: "", skin: "", body: "", outfit: "", notes: "", portraitPrompt: "", bodyPrompt: "" });
   const [characterAutoNotice, setCharacterAutoNotice] = useState("");
   const [projectId, setProjectId] = useState("");
   const [musicPath, setMusicPath] = useState("");
@@ -109,8 +105,6 @@ export default function BuatVideo({ userId }) {
   const [error, setError] = useState("");
   const [savedProjects, setSavedProjects] = useState([]);
   const [renderInfo, setRenderInfo] = useState({ status: "not_started", progress: 0, outputUrl: "", error: "" });
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [savedReferenceUrl, setSavedReferenceUrl] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -119,13 +113,6 @@ export default function BuatVideo({ userId }) {
       .then(({ data, error: e }) => { if (active && !e) setSavedProjects(data || []); });
     return () => { active = false; };
   }, [userId]);
-
-  useEffect(() => {
-    if (!character.referenceFile) { setPreviewUrl(""); return; }
-    const url = URL.createObjectURL(character.referenceFile);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [character.referenceFile]);
 
   const sceneCount = duration > 0 ? Math.ceil(duration / 10) : 0;
   const readyToPlan = Boolean((music || musicPath) && duration > 0);
@@ -154,9 +141,7 @@ export default function BuatVideo({ userId }) {
     const id = projectId || crypto.randomUUID();
     try {
       const audioPath = musicPath || await uploadFile(music, "audio", id);
-      let referencePath = character.referencePath;
-      if (character.referenceFile) referencePath = await uploadFile(character.referenceFile, "character-reference", id);
-      const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character), referencePath };
+      const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character) };
       const payload = {
         id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
@@ -166,9 +151,8 @@ export default function BuatVideo({ userId }) {
       };
       const { error: dbError } = await supabase.from("gv_music_story_projects").upsert(payload, { onConflict: "id" });
       if (dbError) throw dbError;
-      setProjectId(id); setMusicPath(audioPath); setCharacter(current => ({ ...current, referencePath }));
-      if (referencePath) { const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(referencePath, 3600); setSavedReferenceUrl(signed?.signedUrl || ""); }
-      setNotice("Proyek tersimpan. " + (referencePath ? "Foto referensi karakter juga tersimpan." : "Masih bisa menambahkan foto referensi karakter."));
+      setProjectId(id); setMusicPath(audioPath);
+      setNotice("Proyek dan identitas karakter tersimpan.");
       const { data } = await supabase.from("gv_music_story_projects").select("id,title,duration_seconds,status,render_status,render_progress,render_output_bucket,render_output_path,render_error,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
       setSavedProjects(data || []);
     } catch (e) { setError("Gagal menyimpan proyek: " + e.message); setNotice(""); }
@@ -188,7 +172,7 @@ export default function BuatVideo({ userId }) {
     });
     setScenes(next); setError(""); setNotice("Storyboard dibuat: " + count + " adegan. Periksa prompt, lalu salin ke Flow.");
     if (projectId) {
-      const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character), referencePath: character.referencePath };
+      const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character) };
       const { error: saveError } = await supabase.from("gv_music_story_projects").update({ lyrics_text: lyrics, story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.", analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 }, storyboard_data: next, status: "storyboard_ready" }).eq("id", projectId).eq("user_id", userId);
       if (saveError) setError("Storyboard dibuat, tetapi belum tersimpan: " + saveError.message);
     }
@@ -217,8 +201,7 @@ export default function BuatVideo({ userId }) {
       setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setLyrics(data.lyrics_text || ""); setStoryConcept(data.story_concept || "");
       setMusicPath(data.audio_storage_path || ""); setMusic(null);
       const profile = data.analysis_data?.character || {};
-      setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "", referenceFile: null, referencePath: profile.referencePath || "" });
-      if (profile.referencePath) { const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(profile.referencePath, 3600); setSavedReferenceUrl(signed?.signedUrl || ""); } else { setSavedReferenceUrl(""); }
+      setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
       setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);
       setRenderInfo({ status: data.render_status || "not_started", progress: Number(data.render_progress || 0), outputUrl: "", error: data.render_error || "" });
@@ -254,13 +237,8 @@ export default function BuatVideo({ userId }) {
         name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria",
         face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "",
         body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "",
-        referenceFile: null, referencePath: profile.referencePath || ""
+        portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || ""
       });
-      if (profile.referencePath) {
-        const { data: signed, error: signedError } = await supabase.storage.from(BUCKET).createSignedUrl(profile.referencePath, 3600);
-        if (signedError) throw signedError;
-        setSavedReferenceUrl(signed?.signedUrl || "");
-      } else setSavedReferenceUrl("");
       setNotice("Profil karakter dari proyek sebelumnya berhasil digunakan. Prompt adegan perlu dibuat ulang agar identitasnya ikut masuk.");
     } catch (e) { setError("Gagal memuat karakter: " + e.message); }
     finally { setBusy(false); }
@@ -310,18 +288,15 @@ export default function BuatVideo({ userId }) {
 
       <div style={panelStyle}>
         <div className="card-kicker">02 / IDENTITAS KARAKTER</div><h3>Manajemen Karakter</h3>
-        <p style={{ fontSize: 13, opacity: .75 }}>Isi identitas sekali dan gunakan foto referensi yang sama pada setiap adegan Flow.</p>
-        <button type="button" onClick={() => { const profile = buildAutomaticCharacter(title, lyrics, storyConcept); setCharacter(current => ({ ...current, ...profile, referenceFile: null, referencePath: "" })); setSavedReferenceUrl(""); setCharacterAutoNotice("Profil karakter otomatis dibuat dari judul, lirik, dan konsep yang tersedia. Periksa dan sesuaikan sebelum membuat prompt Flow."); }} style={{ ...buttonStyle, marginTop: 4, marginBottom: 10 }}>Buat Karakter Otomatis</button>
+        <p style={{ fontSize: 13, opacity: .75 }}>Isi dua prompt sesuai kolom Potret dan Badan di Google Flow. Identitas ini akan disertakan pada setiap adegan.</p>
+        <button type="button" onClick={() => { const profile = buildAutomaticCharacter(title, lyrics, storyConcept); setCharacter(current => ({ ...current, ...profile })); setCharacterAutoNotice("Profil karakter otomatis dibuat dari judul, lirik, dan konsep yang tersedia. Periksa dan sesuaikan sebelum membuat prompt Flow."); }} style={{ ...buttonStyle, marginTop: 4, marginBottom: 10 }}>Buat Karakter Otomatis</button>
         <p style={{ fontSize: 12, opacity: .7, marginTop: 0 }}>Gratis tanpa API AI berbayar. Sistem memilih karakter solo atau pasangan berdasarkan kata kunci pada materi lagu, lalu mengisi detail visual yang konsisten. Semua hasil tetap bisa diedit.</p>
         {characterAutoNotice && <p role="status" style={{ fontSize: 12, color: "#16803d", marginTop: 6 }}>{characterAutoNotice}</p>}
         <label>Nama karakter<input value={character.name} onChange={e => setCharacter({ ...character, name: e.target.value })} placeholder="Contoh: Arga & Nara" style={inputStyle}/></label>
         <label style={{ display: "block", marginTop: 8 }}>Gender<select value={character.gender} onChange={e => setCharacter({ ...character, gender: e.target.value })} style={inputStyle}><option>Pria</option><option>Wanita</option><option>Pasangan</option></select></label>
         <label style={{ display: "block", marginTop: 8 }}>Prompt Potret<textarea value={character.portraitPrompt || getPortraitPrompt(character)} onChange={e => setCharacter({ ...character, portraitPrompt: e.target.value })} rows={5} placeholder="Deskripsikan wajah, usia, rambut, dan warna kulit setiap pemeran." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
         <label style={{ display: "block", marginTop: 8 }}>Prompt Badan<textarea value={character.bodyPrompt || getBodyPrompt(character)} onChange={e => setCharacter({ ...character, bodyPrompt: e.target.value })} rows={4} placeholder="Deskripsikan bentuk tubuh, pakaian, dan penampilan fisik setiap pemeran." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
-        <label style={{ display: "block", marginTop: 10 }}>Foto referensi karakter<input type="file" accept={ACCEPT_IMAGE} onChange={e => setCharacter({ ...character, referenceFile: e.target.files?.[0] || null })} style={inputStyle}/></label>
         {savedProjects.some(item => item.id !== projectId) && <label style={{ display: "block", marginTop: 10 }}>Gunakan karakter dari proyek sebelumnya<select defaultValue="" onChange={e => useCharacterFromProject(e.target.value)} style={inputStyle}><option value="">Pilih proyek sumber karakter</option>{savedProjects.filter(item => item.id !== projectId).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
-        {(previewUrl || savedReferenceUrl) && <><img src={previewUrl || savedReferenceUrl} alt="Referensi karakter" style={{ width: 120, height: 150, objectFit: "cover", borderRadius: 10, marginTop: 10 }}/>{savedReferenceUrl && !previewUrl && <p><a href={savedReferenceUrl} target="_blank" rel="noreferrer">Buka foto referensi karakter</a></p>}</>}
-        {character.referencePath && <p style={{ fontSize: 12, color: "#16803d" }}>Foto referensi sudah tersimpan pada proyek.</p>}
         {profileSummary && <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>{profileSummary}</p>}
       </div>
     </div>
