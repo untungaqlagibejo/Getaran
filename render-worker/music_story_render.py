@@ -166,10 +166,18 @@ def render(project):
             labels.append(f"[{label}]")
         filters.append("".join(labels) + f"concat=n={len(labels)}:v=1:a=0[outv]")
         output = folder / "getaran-virtual-final.mp4"
+        # Keep the final MP4 below the existing private bucket's 100 MiB object limit.
+        # Reserve room for audio and container overhead, while retaining up to 1080p quality.
+        video_budget_bps = int((90 * 1024 * 1024 * 8 / duration) - 160_000)
+        if video_budget_bps < 500_000:
+            raise RuntimeError("Durasi musik terlalu panjang untuk batas ukuran file hasil render 100 MB.")
+        video_bitrate = min(2_500_000, video_budget_bps)
+        max_video_bitrate = int(video_bitrate * 1.12)
         command += ["-filter_complex", ";".join(filters), "-map", "[outv]", "-map", "0:a:0",
-                    "-t", f"{duration:.5f}", "-c:v", "libx264", "-preset", "veryfast",
-                    "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
-                    "-movflags", "+faststart", str(output)]
+                    "-t", f"{duration:.5f}", "-c:v", "libx264", "-preset", "medium",
+                    "-b:v", str(video_bitrate), "-maxrate", str(max_video_bitrate),
+                    "-bufsize", str(video_bitrate * 2), "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output)]
         patch_project({"render_progress": 40, "updated_at": datetime.now(timezone.utc).isoformat()})
         subprocess.run(command, check=True, timeout=5 * 60 * 60)
         rendered_duration = probe_duration(output)
