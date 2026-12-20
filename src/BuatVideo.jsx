@@ -387,15 +387,16 @@ export default function BuatVideo({ userId }) {
     finally { setBusy(false); }
   }
 
-  async function requestRender() {
-    if (!projectId || !readyToRender) return;
-    setBusy(true); setError(""); setNotice("Mengirim proyek ke antrean render...");
+  async function requestRender(testMode = false) {
+    const uploadedCount = scenes.filter(scene => Boolean(scene.clip_storage_path || scene.videoPath)).length;
+    if (!projectId || (testMode ? uploadedCount === 0 : !readyToRender)) return;
+    setBusy(true); setError(""); setNotice(testMode ? "Mengirim klip yang tersedia ke antrean tes render..." : "Mengirim proyek ke antrean render...");
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("dispatch-music-story-render", { body: { project_id: projectId } });
+      const { data, error: invokeError } = await supabase.functions.invoke("dispatch-music-story-render", { body: { project_id: projectId, test_mode: testMode } });
       if (invokeError) throw invokeError;
       if (!data?.success) throw new Error(data?.error || "Permintaan render tidak berhasil.");
       setRenderInfo(current => ({ ...current, status: "queued", progress: 0, error: "", outputUrl: "" }));
-      setNotice("Render berhasil masuk antrean. Progres dapat diperiksa melalui tombol Perbarui Status.");
+      setNotice(testMode ? "Tes render klip yang sudah diunggah berhasil masuk antrean. Progres dapat diperiksa melalui tombol Perbarui Status." : "Render berhasil masuk antrean. Progres dapat diperiksa melalui tombol Perbarui Status.");
     } catch (e) {
       setError("Gagal memulai render: " + e.message);
       await refreshRenderStatus();
@@ -490,13 +491,14 @@ export default function BuatVideo({ userId }) {
       <div style={{ ...panelStyle, marginTop: 14 }}>
         <h3>Status kelengkapan</h3><p>{scenes.filter(s => s.videoPath).length} dari {scenes.length} klip sudah tersedia.</p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" disabled={!readyToRender || busy || !projectId || renderInfo.status === "queued" || renderInfo.status === "processing"} onClick={requestRender} style={{ ...buttonStyle, opacity: readyToRender && !busy && projectId ? 1 : .5 }}>{busy ? "Mengirim..." : "Render Video Sekarang"}</button>
+          <button type="button" disabled={!projectId || !scenes.some(scene => scene.clip_storage_path || scene.videoPath) || busy || renderInfo.status === "queued" || renderInfo.status === "processing"} onClick={() => requestRender(true)} style={{ ...buttonStyle, background: "#7f56d9", opacity: projectId && scenes.some(scene => scene.clip_storage_path || scene.videoPath) && !busy ? 1 : .5 }}>Tes Render ({scenes.filter(scene => scene.clip_storage_path || scene.videoPath).length} klip)</button>
+          <button type="button" disabled={!readyToRender || busy || !projectId || renderInfo.status === "queued" || renderInfo.status === "processing"} onClick={() => requestRender(false)} style={{ ...buttonStyle, opacity: readyToRender && !busy && projectId ? 1 : .5 }}>{busy ? "Mengirim..." : "Render Video Final"}</button>
           <button type="button" disabled={!projectId || busy} onClick={refreshRenderStatus} style={{ ...buttonStyle, background: "#475467" }}>Perbarui Status</button>
         </div>
         <p style={{ fontSize: 13, marginTop: 12 }}>Status render: <b>{renderInfo.status}</b> · Progres: <b>{renderInfo.progress}%</b></p>
         {renderInfo.error && <p role="alert" style={{ color: "#d92d20", fontSize: 13 }}>{renderInfo.error}</p>}
         {renderInfo.outputUrl && <p style={{ marginTop: 8 }}><a href={renderInfo.outputUrl} target="_blank" rel="noreferrer">Buka / unduh hasil video (tautan berlaku 1 jam)</a></p>}
-        <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Render menggabungkan seluruh klip Flow berurutan, memotong klip terakhir sesuai kebutuhan, dan menggunakan musik sebagai audio final.</p>
+        <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Tes render hanya memakai klip Flow yang sudah tersedia dan memotong musik pada durasi gabungan klip tersebut. Render final tetap membutuhkan seluruh klip Flow sesuai durasi musik.</p>
       </div>
     </div>}
 
