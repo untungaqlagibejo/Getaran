@@ -109,18 +109,9 @@ function buildAutomaticStory(title, lyrics) {
     " Gunakan alur sinematik yang runtut: pembukaan, perkembangan konflik atau emosi, puncak perasaan, lalu penutup. Jaga kesinambungan lokasi, waktu, properti, dan karakter antar-klip.";
 }
 
-function buildAutomaticCharacter(title, lyrics, storyConcept) {
-  // Status pasangan hanya ditentukan oleh penanda peran vokal yang eksplisit pada lirik,
-  // bukan oleh tema romantis, judul, atau konsep cerita.
-  const lyricText = String(lyrics || "").toLowerCase();
-  const hasFemaleRole = /(?:^|[\\[({\\n])\\s*(?:wanita|perempuan|female|vokal wanita|suara wanita)\\s*(?:\\]|\\)|}|:|-)/m.test(lyricText);
-  const hasMaleRole = /(?:^|[\\[({\\n])\\s*(?:pria|lelaki|male|vokal pria|suara pria)\\s*(?:\\]|\\)|}|:|-)/m.test(lyricText);
-  const hasDuetRole = /(?:^|[\\[({\\n])\\s*(?:duet|bersama)\\s*(?:\\]|\\)|}|:|-)/m.test(lyricText);
-  const gender = (hasMaleRole && hasFemaleRole) || hasDuetRole
-    ? "Pasangan"
-    : hasFemaleRole
-      ? "Wanita"
-      : "Pria";
+function buildAutomaticCharacter(title, lyrics, storyConcept, selectedGender = "Pria") {
+  // Gender dipilih langsung oleh pengguna, bukan ditebak dari tema atau lirik.
+  const gender = ["Pria", "Wanita", "Pasangan"].includes(selectedGender) ? selectedGender : "Pria";
   if (gender === "Pasangan") {
     return {
       name: "Arga & Nara", age: "Pria 25 tahun, wanita 24 tahun", gender,
@@ -593,17 +584,24 @@ export default function BuatVideo({ userId }) {
         <label style={{ display: "block", marginTop: 12 }}>Lirik lagu
           <textarea value={lyrics} onChange={e => setLyrics(e.target.value)} rows={8} placeholder="Tempel lirik lengkap lagu di sini, termasuk bagian vokal pria dan wanita. Contoh: [Pria], [Wanita], [Duet]." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/>
         </label>
-        <p style={{ fontSize: 12, opacity: .7, marginTop: 6 }}>Periksa lirik di sini sebelum membuat karakter otomatis. Waktu awal vokal ditandai saat mendengarkan musik agar sistem tidak menebak bagian intro dari instrumen.</p>
+        <p style={{ fontSize: 12, opacity: .7, marginTop: 6 }}>Tentukan gender penyanyi secara manual. Pilihan ini akan digunakan saat membuat profil karakter otomatis.</p>
+        <label style={{ display: "block", marginTop: 8 }}>Gender penyanyi
+          <select value={character.gender} onChange={e => { setCharacter(current => ({ ...current, gender: e.target.value })); setCharacterAutoNotice(""); }} style={inputStyle}>
+            <option value="Pria">Pria — Arga</option>
+            <option value="Wanita">Wanita — Nara</option>
+            <option value="Pasangan">Duet — Arga & Nara</option>
+          </select>
+        </label>
       </div>
 
       <div style={panelStyle}>
         <div className="card-kicker">02 / IDENTITAS KARAKTER</div><h3>Manajemen Karakter</h3>
         <p style={{ fontSize: 13, opacity: .75 }}>Isi dua prompt sesuai kolom Potret dan Badan di Google Flow. Identitas ini akan disertakan pada setiap adegan.</p>
-        <button type="button" onClick={() => { const profile = buildAutomaticCharacter(title, lyrics, storyConcept); setCharacter(current => ({ ...current, ...profile })); setCharacterAutoNotice("Profil karakter dibuat dari penanda peran vokal pada lirik. Tema romantis tidak otomatis berarti pasangan; tanpa penanda vokal yang jelas, sistem memilih satu karakter pria. Periksa dan sesuaikan sebelum membuat prompt Flow."); }} style={{ ...buttonStyle, marginTop: 4, marginBottom: 10 }}>Buat Karakter Otomatis</button>
-        <p style={{ fontSize: 12, opacity: .7, marginTop: 0 }}>Gratis tanpa API AI berbayar. Sistem memilih pasangan hanya jika lirik memiliki penanda peran vokal pria dan wanita atau duet. Tema romantis saja tidak menjadikan karakter pasangan. Tanpa penanda yang jelas, sistem memilih satu karakter pria. Audio MP3 belum dianalisis untuk mengenali gender penyanyi. Semua hasil tetap bisa diedit.</p>
+        <button type="button" onClick={() => { const profile = buildAutomaticCharacter(title, lyrics, storyConcept, character.gender); setCharacter(current => ({ ...current, ...profile })); setCharacterAutoNotice("Profil karakter dibuat sesuai pilihan gender Anda: " + character.gender + "."); }} style={{ ...buttonStyle, marginTop: 4, marginBottom: 10 }}>Buat Karakter Otomatis</button>
+        <p style={{ fontSize: 12, opacity: .7, marginTop: 0 }}>Profil karakter dibuat berdasarkan pilihan gender yang Anda tentukan di bawah kolom lirik. Pilih Pria untuk Arga, Wanita untuk Nara, atau Pasangan untuk Arga & Nara.</p>
         {characterAutoNotice && <p role="status" style={{ fontSize: 12, color: "#16803d", marginTop: 6 }}>{characterAutoNotice}</p>}
         <label>Nama karakter<input value={character.name} onChange={e => setCharacter({ ...character, name: e.target.value })} placeholder="Contoh: Arga & Nara" style={inputStyle}/></label>
-        <label style={{ display: "block", marginTop: 8 }}>Gender<select value={character.gender} onChange={e => setCharacter({ ...character, gender: e.target.value })} style={inputStyle}><option>Pria</option><option>Wanita</option><option>Pasangan</option></select></label>
+        
         <label style={{ display: "block", marginTop: 8 }}>Prompt Potret<textarea value={character.portraitPrompt || getPortraitPrompt(character)} onChange={e => setCharacter({ ...character, portraitPrompt: e.target.value })} rows={5} placeholder="Deskripsikan wajah, usia, rambut, dan warna kulit setiap pemeran." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
         <label style={{ display: "block", marginTop: 8 }}>Prompt Badan<textarea value={character.bodyPrompt || getBodyPrompt(character)} onChange={e => setCharacter({ ...character, bodyPrompt: e.target.value })} rows={4} placeholder="Deskripsikan bentuk tubuh, pakaian, dan penampilan fisik setiap pemeran." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
         {savedProjects.some(item => item.id !== projectId) && <label style={{ display: "block", marginTop: 10 }}>Gunakan karakter dari proyek sebelumnya<select defaultValue="" onChange={e => useCharacterFromProject(e.target.value)} style={inputStyle}><option value="">Pilih proyek sumber karakter</option>{savedProjects.filter(item => item.id !== projectId).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
