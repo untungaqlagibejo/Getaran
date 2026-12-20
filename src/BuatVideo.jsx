@@ -234,7 +234,7 @@ export default function BuatVideo({ userId }) {
   }
 
   const profileSummary = useMemo(() => [character.name, character.gender, character.age, character.hair, character.outfit].filter(Boolean).join(" • "), [character]);
-  const inputStyle = { width: "100%", boxSizing: "border-box", padding: "11px 12px", border: "1px solid var(--border)", borderRadius: 9, background: "var(--panel, #fff)", color: "inherit", marginTop: 6 };
+  const inputStyle = { width: "100%", boxSizing: "border-box", padding: "11px 12px", border: "1px solid var(--border)", borderRadius: 9, background: "#ffffff", color: "#111111", WebkitTextFillColor: "#111111", marginTop: 6 };
   const panelStyle = { border: "1px solid var(--border)", borderRadius: 14, padding: 18, background: "var(--card, rgba(255,255,255,.025))" };
   const buttonStyle = { border: 0, borderRadius: 9, padding: "11px 15px", cursor: "pointer", fontWeight: 700, background: "#176b52", color: "#fff" };
 
