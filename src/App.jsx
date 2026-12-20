@@ -1354,14 +1354,15 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
         // Music Story uses its own project table; include completed 16:9 Drive renders in this archive.
         const { data: storyProjects, error: storyError } = await supabase.from("gv_music_story_projects")
-          .select("id,title,duration_seconds,render_status,render_output_bucket,render_output_path,render_error,created_at,updated_at")
-          .eq("user_id", userId).eq("render_status", "completed")
-          .not("render_output_path", "is", null).order("created_at", { ascending: false });
+          .select("id,title,duration_seconds,render_status,render_progress,render_output_bucket,render_output_path,render_error,created_at,updated_at")
+          .eq("user_id", userId).in("render_status", ["queued", "processing", "completed", "failed"])
+          .order("updated_at", { ascending: false });
         if (storyError) {
           setError("Hasil Studio Video dimuat, tetapi arsip Music Story gagal dimuat: " + storyError.message);
         }
         const storyRows = (storyProjects || [])
-          .filter(project => project.render_output_bucket === "google-drive" && project.render_output_path)
+          .filter(project => ["queued", "processing", "failed"].includes(project.render_status)
+            || (project.render_status === "completed" && project.render_output_bucket === "google-drive" && project.render_output_path))
           .map(project => ({
             id: "music-story-" + project.id,
             source_project_id: project.id,
@@ -1372,10 +1373,12 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             created_at: project.created_at,
             updated_at: project.updated_at || project.created_at,
             render_error: project.render_error || null,
-            output_bucket: "google-drive",
-            output_path: project.render_output_path,
+            render_status: project.render_status || "processing",
+            render_progress: Number(project.render_progress || 0),
+            output_bucket: project.render_output_bucket || "",
+            output_path: project.render_output_path || "",
             videoUrl: "",
-            externalUrl: project.render_output_path,
+            externalUrl: project.render_status === "completed" ? (project.render_output_path || "") : "",
             thumbnailUrl: "",
             project_settings: { workflow_type: "music_story" },
             shorts: []
@@ -1951,15 +1954,20 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             style={{ width: "100%", height: "100%", border: 0, display: "block" }}
           />
           <span className="video-result-status is-completed">SELESAI</span>
-        </div> : <a className="video-result-cover" href={video.videoUrl || undefined} target={video.videoUrl ? "_blank" : undefined}
-          rel="noreferrer" aria-label="Tonton video">
-          {video.thumbnailUrl
-            ? <img src={video.thumbnailUrl} alt="Thumbnail video" />
-            : video.videoUrl ? <video src={video.videoUrl} muted playsInline preload="metadata" />
-              : <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span></div>}
-          <span className="video-result-status is-completed">SELESAI</span>
-          {video.videoUrl && <span className="video-result-play">▶</span>}
-        </a>}
+        </div> : <div className="video-result-cover" style={{ position: "relative", display: "flex", aspectRatio: "16 / 9", alignItems: "center", justifyContent: "center", overflow: "hidden", background: "#080808" }}>
+          <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span></div>
+          {video.project_settings?.workflow_type === "music_story" && <span className={"video-result-status " + (video.render_status === "failed" ? "is-failed" : "is-processing")}>
+            {video.render_status === "failed" ? "GAGAL" : video.render_status === "queued" ? "MENUNGGU" : "SEDANG RENDER"}
+          </span>}
+        </div>}
+        {video.project_settings?.workflow_type === "music_story" && video.render_status !== "completed" && <div style={{ margin: "12px 0", padding: "12px", borderRadius: "10px", background: "var(--panel, rgba(127,127,127,.08))", border: "1px solid var(--border, rgba(127,127,127,.18))" }}>
+          <strong>{video.render_status === "failed" ? "Render gagal" : video.render_status === "queued" ? "Render menunggu antrean" : "Render sedang berjalan"}</strong>
+          {video.render_status !== "failed" && <>
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: "8px", fontSize: "13px" }}><span>Progres render</span><strong>{Math.max(0, Math.min(100, video.render_progress || 0))}%</strong></div>
+            <div style={{ height: "7px", borderRadius: "8px", overflow: "hidden", background: "rgba(127,127,127,.2)", marginTop: "6px" }}><div style={{ height: "100%", width: Math.max(0, Math.min(100, video.render_progress || 0)) + "%", background: "#269b68", transition: "width .3s ease" }}/></div>
+          </>}
+          {video.render_status === "failed" && video.render_error && <p style={{ margin: "8px 0 0", fontSize: "13px" }}>{video.render_error}</p>}
+        </div>}
         {video.externalUrl && <a className="video-result-download" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
         {video.project_settings?.workflow_type === "music_story" && <button className="video-result-download" type="button"
           disabled={deletingId === video.id}
