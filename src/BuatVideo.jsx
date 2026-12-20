@@ -309,7 +309,7 @@ export default function BuatVideo({ userId }) {
         const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character) };
         const { error: saveError } = await supabase.from("gv_music_story_projects").update({
           lyrics_text: "", story_concept: activeStory,
-          analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 },
+          analysis_data: { character: profile, visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10 },
           storyboard_data: next, status: "storyboard_ready"
         }).eq("id", projectId).eq("user_id", userId);
         if (saveError) throw saveError;
