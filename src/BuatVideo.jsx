@@ -485,11 +485,11 @@ export default function BuatVideo({ userId }) {
         {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div></div>}
         <button type="button" onClick={createProject} disabled={!music || busy} style={{ ...buttonStyle, marginTop: 12, opacity: !music || busy ? .55 : 1 }}>{busy ? "Menyimpan..." : projectId ? "Simpan Perubahan Proyek" : "Simpan Proyek & Musik"}</button>
         <p style={{ fontSize: 12, opacity: .7, marginTop: 12 }}>Pilih pemeran untuk cerita visual. Video menampilkan alur cerita lagu, bukan karakter yang bernyanyi.</p>
-        <label style={{ display: "block", marginTop: 8 }}>Gender penyanyi
+        <label style={{ display: "block", marginTop: 8 }}>Pemeran cerita
           <select value={character.gender} onChange={e => { setCharacter(current => ({ ...current, gender: e.target.value })); setCharacterAutoNotice(""); }} style={inputStyle}>
             <option value="Pria">Pria — Arga</option>
             <option value="Wanita">Wanita — Nara</option>
-            <option value="Pasangan">Duet — Arga & Nara</option>
+            <option value="Pasangan">Pasangan — Arga & Nara</option>
           </select>
         </label>
       </div>
