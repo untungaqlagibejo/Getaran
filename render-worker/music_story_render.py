@@ -164,20 +164,44 @@ def render(project):
             clip_paths.append(clip)
         patch_project({"render_progress": 25, "updated_at": datetime.now(timezone.utc).isoformat()})
         filters = []
-        labels = []
         command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(audio_path)]
-        for index, clip in enumerate(clip_paths):
+        scene_durations = [float(scene["seconds"]) for scene in scenes]
+        for clip in clip_paths:
             command += ["-i", str(clip)]
-            seconds = float(scenes[index]["seconds"])
+
+        # Blend adjacent Flow clips with a short dissolve. xfade overlaps clips,
+        # so slightly slow the visuals by the exact overlap ratio to preserve
+        # the requested total duration; the original music remains untouched.
+        transition = min(0.5, min(scene_durations) / 4) if len(clip_paths) > 1 else 0.0
+        total_overlap = transition * max(0, len(clip_paths) - 1)
+        video_time_scale = duration / (duration - total_overlap) if total_overlap else 1.0
+        labels = []
+        for index, seconds in enumerate(scene_durations):
             label = f"v{index}"
             filters.append(
-                f"[{index + 1}:v:0]trim=duration={seconds:.5f},setpts=PTS-STARTPTS,"
+                f"[{index + 1}:v:0]trim=duration={seconds:.5f},"
+                f"setpts=(PTS-STARTPTS)*{video_time_scale:.10f},"
                 "scale=1920:1080:force_original_aspect_ratio=increase,"
                 "crop=1920:1080,fps=30,setsar=1,format=yuv420p"
                 f"[{label}]"
             )
-            labels.append(f"[{label}]")
-        filters.append("".join(labels) + f"concat=n={len(labels)}:v=1:a=0[outv]")
+            labels.append(label)
+
+        if len(labels) == 1:
+            filters.append(f"[{labels[0]}]setpts=PTS-STARTPTS[outv]")
+        else:
+            previous = labels[0]
+            elapsed = scene_durations[0] * video_time_scale
+            for index in range(1, len(labels)):
+                output_label = f"x{index}"
+                offset = elapsed - transition * index
+                filters.append(
+                    f"[{previous}][{labels[index]}]xfade=transition=fade:"
+                    f"duration={transition:.5f}:offset={offset:.5f}[{output_label}]"
+                )
+                previous = output_label
+                elapsed += scene_durations[index] * video_time_scale
+            filters.append(f"[{previous}]trim=duration={duration:.5f},setpts=PTS-STARTPTS[outv]")
         output = folder / "getaran-virtual-final.mp4"
         # Keep the final MP4 below the existing private bucket's 100 MiB object limit.
         # Reserve room for audio and container overhead, while retaining up to 1080p quality.
