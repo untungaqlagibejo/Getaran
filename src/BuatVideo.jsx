@@ -98,7 +98,7 @@ function getBodyPrompt(character) {
 }
 const UNIVERSAL_PROMPT_RULE = "ATURAN UNIVERSAL ORIENTASI OBJEK: Untuk setiap adegan dan semua jenis prompt visual, arahkan setiap objek/properti secara alami kepada karakter yang sedang melihat atau menggunakannya, bukan kepada kamera atau penonton. Foto yang dipegang harus menghadap karakter; kamera boleh melihat sisi belakang atau samping foto. Layar laptop, ponsel, tablet, dan monitor harus menghadap karakter yang mengoperasikannya; kamera mengamati dari sudut samping atau belakang bahu, bukan dengan memutar layar ke kamera. Buku, surat, cermin, kamera, alat kerja, kemudi, gagang pintu, serta benda lainnya harus memiliki sisi aktif, halaman, layar, tombol, pegangan, dan posisi yang benar terhadap karakter. Jaga anatomi, posisi tangan, arah pandang, perspektif, dan hubungan fisik tetap masuk akal. Jangan membalik atau memutar objek secara tidak wajar demi memperlihatkan isi atau bagian depannya kepada kamera. Kamera adalah pengamat, bukan alasan untuk mengubah cara karakter menggunakan benda.";
 
-function buildSceneDirection(index, count, lyricText, storyConcept) {
+function buildSceneDirection(index, count, lyricText, storyConcept, variation = 0) {
   const directions = [
     "Establishing shot lokasi cerita. Karakter berjalan perlahan memasuki ruang, memperlihatkan suasana dan tujuan adegan.",
     "Medium shot karakter berhenti sejenak, mengamati lingkungan sekitar dengan ekspresi yang sesuai lirik.",
@@ -127,7 +127,8 @@ function buildSceneDirection(index, count, lyricText, storyConcept) {
   ];
   const lyric = String(lyricText || "").toLowerCase();
   const explicitlyRequestsPhoto = /foto|fotografi|gambar|potret|album foto/.test(lyric);
-  const direction = directions[Math.min(index, directions.length - 1)] || directions[directions.length - 1];
+  const directionIndex = ((index + variation) % directions.length + directions.length) % directions.length;
+  const direction = directions[directionIndex] || directions[directions.length - 1];
   const propRule = explicitlyRequestsPhoto
     ? "Foto hanya boleh muncul bila memang relevan dengan lirik adegan ini; jika muncul, sisi bergambar wajib menghadap karakter yang melihatnya."
     : "JANGAN tampilkan foto, album, bingkai foto, atau karakter memegang foto. Jangan menjadikan foto sebagai properti default. Gunakan aksi tubuh dan lingkungan sebagai penceritaan.";
@@ -198,6 +199,8 @@ export default function BuatVideo({ userId }) {
   const [projectId, setProjectId] = useState("");
   const [musicPath, setMusicPath] = useState("");
   const [scenes, setScenes] = useState([]);
+  const [storyboardRevision, setStoryboardRevision] = useState(0);
+  const [storyboardOrigin, setStoryboardOrigin] = useState("");
   const [promptAudit, setPromptAudit] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -266,25 +269,51 @@ export default function BuatVideo({ userId }) {
   }
 
   async function generateStoryboard() {
-    if (!readyToPlan) return;
+    if (!readyToPlan || busy) return;
     const activeStory = storyConcept.trim() || buildAutomaticStory(title, lyrics);
-    if (!storyConcept.trim()) setStoryConcept(activeStory);
     const count = Math.ceil(duration / 10);
     const lyricParts = splitLyrics(lyrics, count);
+    const revision = scenes.length ? storyboardRevision + 1 : 0;
     const next = Array.from({ length: count }, (_, index) => {
       const start = index * 10;
       const seconds = Math.min(10, Math.max(0.001, duration - start));
       const progress = count <= 1 ? 1 : index / (count - 1);
       const storyBeat = progress < 0.2 ? "PEMBUKAAN: perkenalkan suasana, lokasi, dan keadaan tokoh secara jelas." : progress < 0.75 ? "PERKEMBANGAN: lanjutkan peristiwa dan emosi dari adegan sebelumnya; tunjukkan perubahan secara bertahap." : "PENUTUP: arahkan cerita menuju puncak emosi dan akhir yang terasa tuntas.";
-      const scene = { number: index + 1, totalScenes: count, start_seconds: start, end_seconds: Math.min(duration, start + 10), seconds, lyric: lyricParts[index] || "", storyBeat, sceneDirection: buildSceneDirection(index, count, lyricParts[index] || "", activeStory), prompt: "", videoPath: "", videoName: "" };
+      const lyric = lyricParts[index] || "";
+      const sceneDirection = buildSceneDirection(index, count, lyric, activeStory, revision);
+      const previous = scenes[index];
+      const scene = {
+        number: index + 1, totalScenes: count, start_seconds: start,
+        end_seconds: Math.min(duration, start + 10), seconds, lyric, storyBeat,
+        sceneDirection, prompt: "", videoPath: "", videoName: "",
+        previousPrompt: previous?.prompt || previous?.previousPrompt || "",
+        previousSceneDirection: previous?.sceneDirection || ""
+      };
       scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric, activeStory);
       return scene;
     });
-    setScenes(next); setPromptAudit(null); setError(""); setNotice("Storyboard dibuat: " + count + " adegan. Jalankan pemeriksaan semua prompt sebelum menyalinnya ke Flow.");
-    if (projectId) {
-      const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character) };
-      const { error: saveError } = await supabase.from("gv_music_story_projects").update({ lyrics_text: lyrics, story_concept: activeStory, analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 }, storyboard_data: next, status: "storyboard_ready" }).eq("id", projectId).eq("user_id", userId);
-      if (saveError) setError("Storyboard dibuat, tetapi belum tersimpan: " + saveError.message);
+    setBusy(true); setError(""); setNotice("Membuat variasi storyboard baru...");
+    try {
+      if (projectId) {
+        const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character) };
+        const { error: saveError } = await supabase.from("gv_music_story_projects").update({
+          lyrics_text: lyrics, story_concept: activeStory,
+          analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 },
+          storyboard_data: next, status: "storyboard_ready"
+        }).eq("id", projectId).eq("user_id", userId);
+        if (saveError) throw saveError;
+      }
+      if (!storyConcept.trim()) setStoryConcept(activeStory);
+      setScenes(next);
+      setStoryboardRevision(revision);
+      setStoryboardOrigin("generated");
+      setPromptAudit(null);
+      setNotice("Storyboard baru berhasil dibuat: " + count + " adegan. Variasi aksi diperbarui; prompt sebelumnya tetap disimpan pada setiap adegan.");
+    } catch (e) {
+      setError("Storyboard baru gagal disimpan. Prompt lama tetap dipertahankan: " + e.message);
+      setNotice("");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -313,7 +342,7 @@ export default function BuatVideo({ userId }) {
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
-      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);
+      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);\n      setStoryboardRevision(0);\n      setStoryboardOrigin("saved");
       setPromptAudit(null);
       setRenderInfo({ status: data.render_status || "not_started", progress: Number(data.render_progress || 0), outputUrl: "", error: data.render_error || "" });
       setNotice("Proyek dimuat. Untuk melanjutkan unggah video, pilih adegan yang masih kosong.");
@@ -419,7 +448,7 @@ export default function BuatVideo({ userId }) {
       <button type="button" onClick={generateStoryConcept} disabled={!title.trim() && !lyrics.trim()} style={{ ...buttonStyle, marginTop: 8, opacity: title.trim() || lyrics.trim() ? 1 : .5 }}>Buat Cerita Otomatis</button>
       <label style={{ display: "block", marginTop: 12 }}>Lirik lagu<textarea value={lyrics} onChange={e => setLyrics(e.target.value)} rows={7} placeholder="Tempel lirik lagu di sini. Sistem membagi teks ke dalam rentang adegan agar prompt mengikuti isi lagu." style={{ ...inputStyle, resize: "vertical" }}/></label>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
-      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan ? 1 : .5 }}>Buat {sceneCount || 0} Prompt Adegan Flow</button>
+      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan && !busy ? 1 : .5 }}>{busy ? "Membuat Prompt..." : scenes.length ? "Buat Ulang " + sceneCount + " Prompt Adegan Flow" : "Buat " + (sceneCount || 0) + " Prompt Adegan Flow"}</button>\n      {scenes.length > 0 && <p style={{ fontSize: 12, opacity: .72, marginTop: 7 }}>Status storyboard: {storyboardOrigin === "saved" ? "memuat hasil tersimpan dari proyek" : "hasil terbaru dibuat pada sesi ini"}. Klik tombol di atas untuk membuat variasi aksi adegan baru.</p>}
       <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Prompt disusun otomatis dari potongan lirik, identitas karakter, dan gaya visual. AI berbayar tidak digunakan pada tahap ini.</p>
     </div>
 
@@ -445,7 +474,7 @@ export default function BuatVideo({ userId }) {
         <textarea rows={7} value={scene.prompt} onChange={e => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: e.target.value } : s)); }} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.5 }}/>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
           <button type="button" style={buttonStyle} onClick={() => navigator.clipboard?.writeText(scene.prompt).then(() => setNotice("Prompt adegan " + scene.number + " disalin."))}>Salin Prompt Flow</button>
-          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: makePrompt(s, character, visualStyle, s.lyric, storyConcept) } : s)); }}>Buat Ulang Prompt</button>
+          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, previousPrompt: s.prompt, prompt: makePrompt(s, character, visualStyle, s.lyric, storyConcept) } : s)); }}>Buat Ulang Prompt</button>\n          {scene.previousPrompt && <button type="button" style={{ ...buttonStyle, background: "#667085" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: s.previousPrompt, previousPrompt: s.prompt } : s)); }}>Pulihkan Prompt Sebelumnya</button>}
           <label style={{ ...buttonStyle, background: scene.videoPath ? "#16803d" : "#344054", display: "inline-flex", alignItems: "center" }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}<input type="file" accept={ACCEPT_VIDEO} disabled={busy || !projectId} onChange={e => uploadSceneVideo(index,e.target.files?.[0])} style={{ display: "none" }}/></label>
         </div>
         {scene.videoName && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>✓ {scene.videoName} berhasil diunggah</p>}
