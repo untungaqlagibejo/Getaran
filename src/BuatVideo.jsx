@@ -76,7 +76,7 @@ export default function BuatVideo({ userId }) {
   }, [character.referenceFile]);
 
   const sceneCount = duration > 0 ? Math.ceil(duration / 10) : 0;
-  const readyToPlan = Boolean(music && duration > 0);
+  const readyToPlan = Boolean((music || musicPath) && duration > 0);
   const readyToRender = scenes.length > 0 && scenes.every(scene => Boolean(scene.videoPath));
 
   async function chooseMusic(file) {
@@ -97,7 +97,7 @@ export default function BuatVideo({ userId }) {
   }
 
   async function createProject() {
-    if (!music || !duration) { setError("Unggah file musik terlebih dahulu."); return; }
+    if ((!music && !musicPath) || !duration) { setError("Unggah file musik terlebih dahulu."); return; }
     setBusy(true); setError(""); setNotice("Menyimpan musik dan proyek...");
     const id = projectId || crypto.randomUUID();
     try {
@@ -107,7 +107,7 @@ export default function BuatVideo({ userId }) {
       const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, referencePath };
       const payload = {
         id, user_id: userId, title: title.trim() || music.name, audio_storage_path: audioPath,
-        audio_file_name: music.name, audio_mime_type: music.type || "audio/mpeg", audio_size_bytes: music.size,
+        audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
         duration_seconds: duration, lyrics_text: lyrics, story_concept: "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
         analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 },
         storyboard_data: scenes, status: scenes.length ? "storyboard_ready" : "uploaded"
@@ -194,7 +194,7 @@ export default function BuatVideo({ userId }) {
         <div className="card-kicker">01 / MUSIK</div><h3>Upload file musik</h3>
         <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Judul proyek video" style={inputStyle}/>
         <input type="file" accept={ACCEPT_AUDIO} onChange={e => chooseMusic(e.target.files?.[0])} style={inputStyle}/>
-        {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><audio controls src={URL.createObjectURL(music)} style={{ width: "100%", marginTop: 8 }}/></div>}
+        {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><p style={{ fontSize: 12, opacity: .7 }}>File musik terpilih dan siap disimpan.</p></div>}{!music && musicPath && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>Musik proyek sudah tersimpan di penyimpanan.</p>}
         {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div></div>}
         <button type="button" onClick={createProject} disabled={!music || busy} style={{ ...buttonStyle, marginTop: 12, opacity: !music || busy ? .55 : 1 }}>{busy ? "Menyimpan..." : projectId ? "Simpan Perubahan Proyek" : "Simpan Proyek & Musik"}</button>
       </div>
