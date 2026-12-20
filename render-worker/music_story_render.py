@@ -14,6 +14,7 @@ import requests
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_KEY = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
 PROJECT_ID = os.environ["MUSIC_STORY_PROJECT_ID"]
+TEST_MODE = os.getenv("MUSIC_STORY_TEST_MODE", "false").lower() == "true"
 BUCKET = "gv-music-story-assets"
 if not SERVICE_KEY:
     raise RuntimeError("SUPABASE_SECRET_KEY is required.")
@@ -105,28 +106,39 @@ def validate_project(project):
     audio_path = str(project.get("audio_storage_path") or "")
     if not audio_path.startswith(prefix):
         raise RuntimeError("Lokasi file musik proyek tidak valid.")
-    duration = float(project.get("duration_seconds") or 0)
-    if not math.isfinite(duration) or duration <= 0 or duration > 3600:
+    full_duration = float(project.get("duration_seconds") or 0)
+    if not math.isfinite(full_duration) or full_duration <= 0 or full_duration > 3600:
         raise RuntimeError("Durasi musik tidak valid atau melebihi batas 60 menit.")
-    scenes = project.get("storyboard_data")
-    if not isinstance(scenes, list) or not scenes:
+    all_scenes = project.get("storyboard_data")
+    if not isinstance(all_scenes, list) or not all_scenes:
         raise RuntimeError("Storyboard kosong.")
-    expected_count = math.ceil(duration / 10)
-    if len(scenes) != expected_count:
-        raise RuntimeError(f"Jumlah adegan tidak sesuai durasi musik. Dibutuhkan {expected_count}, tersedia {len(scenes)}.")
+    expected_count = math.ceil(full_duration / 10)
+    if len(all_scenes) != expected_count:
+        raise RuntimeError(f"Jumlah adegan tidak sesuai durasi musik. Dibutuhkan {expected_count}, tersedia {len(all_scenes)}.")
     cursor = 0.0
-    for index, scene in enumerate(scenes):
+    selected = []
+    selected_duration = 0.0
+    for index, scene in enumerate(all_scenes):
         seconds = float(scene.get("seconds") or 0)
         start = float(scene.get("start_seconds") or 0)
         path = str(scene.get("clip_storage_path") or "")
-        expected = min(10.0, duration - cursor)
-        if not 0 < seconds <= 10.0001 or not path.startswith(prefix):
-            raise RuntimeError(f"Video adegan {index + 1} belum tersedia atau tidak valid.")
-        if abs(start - cursor) > 0.15 or abs(seconds - expected) > 0.15:
-            raise RuntimeError(f"Rentang waktu adegan {index + 1} tidak berurutan atau tidak sesuai durasi.")
+        expected = min(10.0, full_duration - cursor)
+        if not 0 < seconds <= 10.0001 or abs(start - cursor) > 0.15 or abs(seconds - expected) > 0.15:
+            raise RuntimeError(f"Rentang waktu adegan {index + 1} tidak valid.")
+        if path:
+            if not path.startswith(prefix):
+                raise RuntimeError(f"Lokasi video adegan {index + 1} tidak valid.")
+            selected.append({**scene, "start_seconds": selected_duration})
+            selected_duration += seconds
+        elif not TEST_MODE:
+            raise RuntimeError(f"Video adegan {index + 1} belum tersedia.")
         cursor += seconds
-    if abs(cursor - duration) > 0.2:
+    if abs(cursor - full_duration) > 0.2:
         raise RuntimeError("Total durasi storyboard tidak sama dengan durasi musik.")
+    if TEST_MODE and not selected:
+        raise RuntimeError("Belum ada klip Flow yang tersedia untuk tes render.")
+    scenes = selected if TEST_MODE else all_scenes
+    duration = selected_duration if TEST_MODE else full_duration
     return duration, scenes, audio_path
 
 
@@ -185,7 +197,9 @@ def render(project):
             raise RuntimeError(f"Durasi hasil render {rendered_duration:.2f}s tidak sesuai musik {duration:.2f}s.")
         patch_project({"render_progress": 90, "updated_at": datetime.now(timezone.utc).isoformat()})
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        object_path = f"{user_id}/{PROJECT_ID}/rendered/getaran-virtual-{stamp}.mp4"
+        folder_name = "test-rendered" if TEST_MODE else "rendered"
+        label = "tes" if TEST_MODE else "final"
+        object_path = f"{user_id}/{PROJECT_ID}/{folder_name}/getaran-virtual-{label}-{stamp}.mp4"
         upload_tus(BUCKET, object_path, output)
         patch_project({
             "render_status": "completed", "render_progress": 100, "render_error": None,
@@ -193,7 +207,7 @@ def render(project):
             "render_completed_at": datetime.now(timezone.utc).isoformat(),
             "updated_at": datetime.now(timezone.utc).isoformat()
         })
-        print(json.dumps({"success": True, "project_id": PROJECT_ID, "output_path": object_path,
+        print(json.dumps({"success": True, "project_id": PROJECT_ID, "test_mode": TEST_MODE, "output_path": object_path,
                           "duration_seconds": rendered_duration, "bytes": os.path.getsize(output)}))
 
 
