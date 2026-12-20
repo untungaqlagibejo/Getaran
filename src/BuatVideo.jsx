@@ -102,7 +102,11 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
   const identity = character.name
     ? "IDENTITAS KARAKTER WAJIB: " + character.name + ".\nPROMPT POTRET: " + portraitPrompt + "\nPROMPT BADAN: " + bodyPrompt + "\nGunakan dua bagian ini sebagai identitas tetap pemeran. Jangan mengubah wajah, usia, rambut, warna kulit, bentuk tubuh, atau pakaian antar-klip."
     : "KARAKTER: bila adegan membutuhkan manusia, gunakan satu karakter yang sama dan jangan mengubah identitasnya antar-klip.";
-  return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK, horizontal 16:9, gaya " + (visualStyle || "cinematic realistis") + ".\n\n" +
+  return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.\n" +
+    "RASIO ASPEK: 16:9 (horizontal).\n" +
+    "RESOLUSI: 360p.\n" +
+    "MODEL VIDEO: Omni 1.2 Flash (model default).\n" +
+    "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".\n\n" +
     "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari suasana dan makna lirik.") + "\n\n" +
     "KONTEKS LIRIK / MAKNA ADEGAN: " + (lyricText || "Bangun visual yang sesuai dengan suasana musik dan kesinambungan cerita.") + "\n\n" +
     identity + "\n\n" +
