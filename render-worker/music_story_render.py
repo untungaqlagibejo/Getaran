@@ -100,6 +100,76 @@ def upload_tus(bucket, object_path, source):
         raise RuntimeError(f"Upload hasil render belum lengkap: {offset}/{size} byte.")
 
 
+def get_drive_token():
+    endpoint = f"{SUPABASE_URL}/functions/v1/music-story-drive-worker-token"
+    response = HTTP.post(endpoint, headers=HEADERS, json={"project_id": PROJECT_ID}, timeout=90)
+    if not response.ok:
+        raise RuntimeError(f"Gagal memperoleh akses Google Drive: HTTP {response.status_code} {response.text[:800]}")
+    token = response.json().get("access_token")
+    if not token:
+        raise RuntimeError("Google Drive tidak mengirim access token.")
+    return token
+
+
+def drive_request(method, url, token, **kwargs):
+    headers = {"Authorization": f"Bearer {token}", **kwargs.pop("headers", {})}
+    response = HTTP.request(method, url, headers=headers, timeout=900, **kwargs)
+    if not response.ok:
+        raise RuntimeError(f"Google Drive API {method} gagal: HTTP {response.status_code} {response.text[:1000]}")
+    return response.json() if response.content else {}
+
+
+def ensure_drive_folder(name, parent_id, token):
+    query = "name = '" + name.replace("'", "\\\\'") + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    if parent_id:
+        query += f" and '{parent_id}' in parents"
+    result = drive_request(
+        "GET", "https://www.googleapis.com/drive/v3/files", token,
+        params={"q": query, "fields": "files(id,name)", "pageSize": 10}
+    )
+    if result.get("files"):
+        return result["files"][0]["id"]
+    metadata = {"name": name, "mimeType": "application/vnd.google-apps.folder"}
+    if parent_id:
+        metadata["parents"] = [parent_id]
+    created = drive_request(
+        "POST", "https://www.googleapis.com/drive/v3/files", token,
+        json=metadata, headers={"Content-Type": "application/json"}
+    )
+    return created["id"]
+
+
+def upload_to_drive(source, filename, token):
+    parent_id = None
+    for folder_name in ("GV", "Music Story", "Video Hasil Render"):
+        parent_id = ensure_drive_folder(folder_name, parent_id, token)
+    metadata = {"name": filename, "mimeType": "video/mp4", "parents": [parent_id]}
+    session = HTTP.post(
+        "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json; charset=UTF-8",
+            "X-Upload-Content-Type": "video/mp4",
+            "X-Upload-Content-Length": str(os.path.getsize(source)),
+        },
+        json=metadata, timeout=90
+    )
+    if not session.ok:
+        raise RuntimeError(f"Gagal memulai upload Google Drive: HTTP {session.status_code} {session.text[:1000]}")
+    upload_url = session.headers.get("Location")
+    if not upload_url:
+        raise RuntimeError("Google Drive tidak memberikan URL upload.")
+    with open(source, "rb") as stream:
+        result = HTTP.put(
+            upload_url, data=stream,
+            headers={"Content-Type": "video/mp4", "Content-Length": str(os.path.getsize(source))},
+            timeout=1800
+        )
+    if not result.ok:
+        raise RuntimeError(f"Upload Google Drive gagal: HTTP {result.status_code} {result.text[:1000]}")
+    return result.json()
+
+
 def validate_project(project):
     user_id = str(project["user_id"])
     prefix = f"{user_id}/{PROJECT_ID}/"
@@ -222,17 +292,20 @@ def render(project):
             raise RuntimeError(f"Durasi hasil render {rendered_duration:.2f}s tidak sesuai musik {duration:.2f}s.")
         patch_project({"render_progress": 90, "updated_at": datetime.now(timezone.utc).isoformat()})
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        folder_name = "test-rendered" if TEST_MODE else "rendered"
         label = "tes" if TEST_MODE else "final"
-        object_path = f"{user_id}/{PROJECT_ID}/{folder_name}/getaran-virtual-{label}-{stamp}.mp4"
-        upload_tus(BUCKET, object_path, output)
+        safe_title = "".join(ch if ch.isalnum() or ch in " ._-" else "-" for ch in str(project.get("title") or "Getaran Virtual")).strip(" .-_")
+        filename = f"{safe_title or 'Getaran Virtual'}-{label}-{stamp}.mp4"
+        drive_token = get_drive_token()
+        drive_file = upload_to_drive(output, filename, drive_token)
+        drive_url = drive_file.get("webViewLink") or f"https://drive.google.com/file/d/{drive_file['id']}/view"
         patch_project({
             "render_status": "completed", "render_progress": 100, "render_error": None,
-            "render_output_bucket": BUCKET, "render_output_path": object_path,
+            "render_output_bucket": "google-drive", "render_output_path": drive_url,
             "render_completed_at": datetime.now(timezone.utc).isoformat(),
             "updated_at": datetime.now(timezone.utc).isoformat()
         })
-        print(json.dumps({"success": True, "project_id": PROJECT_ID, "test_mode": TEST_MODE, "output_path": object_path,
+        print(json.dumps({"success": True, "project_id": PROJECT_ID, "test_mode": TEST_MODE,
+                          "drive_file_id": drive_file.get("id"), "output_url": drive_url,
                           "duration_seconds": rendered_duration, "bytes": os.path.getsize(output)}))
 
 
