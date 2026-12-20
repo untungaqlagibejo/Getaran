@@ -350,6 +350,65 @@ export default function BuatVideo({ userId }) {
     finally { setBusy(false); }
   }
 
+  async function deleteProject(item) {
+    if (!item?.id || busy) return;
+    const confirmed = window.confirm("Hapus proyek “" + (item.title || "Tanpa judul") + "”? Musik, klip Flow, dan hasil render proyek ini juga akan dihapus permanen.");
+    if (!confirmed) return;
+    setBusy(true); setError(""); setNotice("Menghapus proyek dan seluruh file terkait...");
+    try {
+      const { data: project, error: readError } = await supabase.from("gv_music_story_projects")
+        .select("id,user_id,render_status,render_output_bucket,render_output_path")
+        .eq("id", item.id).eq("user_id", userId).single();
+      if (readError) throw readError;
+      if (["queued", "processing"].includes(project.render_status)) {
+        throw new Error("Proyek sedang dalam antrean atau proses render. Tunggu sampai render selesai sebelum menghapus.");
+      }
+
+      const filesToRemove = [];
+      async function collectFolder(folderPath) {
+        let offset = 0;
+        while (true) {
+          const { data: entries, error: listError } = await supabase.storage.from(BUCKET)
+            .list(folderPath, { limit: 1000, offset, sortBy: { column: "name", order: "asc" } });
+          if (listError) throw listError;
+          const rows = entries || [];
+          for (const entry of rows) {
+            const childPath = folderPath + "/" + entry.name;
+            if (entry.id === null) await collectFolder(childPath);
+            else filesToRemove.push(childPath);
+          }
+          if (rows.length < 1000) break;
+          offset += rows.length;
+        }
+      }
+      await collectFolder(userId + "/" + item.id);
+
+      if (project.render_output_bucket && project.render_output_path && project.render_output_bucket !== BUCKET) {
+        const { error: outputError } = await supabase.storage.from(project.render_output_bucket).remove([project.render_output_path]);
+        if (outputError) throw outputError;
+      }
+      for (let i = 0; i < filesToRemove.length; i += 1000) {
+        const { error: removeError } = await supabase.storage.from(BUCKET).remove(filesToRemove.slice(i, i + 1000));
+        if (removeError) throw removeError;
+      }
+      const { error: deleteError } = await supabase.from("gv_music_story_projects")
+        .delete().eq("id", item.id).eq("user_id", userId);
+      if (deleteError) throw deleteError;
+
+      setSavedProjects(current => current.filter(projectItem => projectItem.id !== item.id));
+      if (projectId === item.id) {
+        setProjectId(""); setTitle(""); setMusic(null); setMusicPath(""); setDuration(0);
+        setLyrics(""); setStoryConcept(""); setScenes([]); setAudioPreviewUrl(""); setAudioCurrentTime(0);
+        setVocalStartSeconds(0); setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
+        setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null);
+      }
+      setNotice("Proyek berhasil dihapus beserta " + filesToRemove.length + " file penyimpanannya.");
+    } catch (e) {
+      setError("Gagal menghapus proyek: " + e.message);
+      setNotice("");
+    } finally { setBusy(false); }
+  }
+
   async function loadProject(id) {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -432,9 +491,13 @@ export default function BuatVideo({ userId }) {
 
     {savedProjects.length > 0 && <div style={{ ...panelStyle, marginTop: 18 }}>
       <strong>Proyek tersimpan</strong>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-        {savedProjects.map(item => <button key={item.id} type="button" onClick={() => loadProject(item.id)} style={{ ...buttonStyle, background: "#344054" }}>{item.title} · {clock(Number(item.duration_seconds || 0))}</button>)}
+      <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+        {savedProjects.map(item => <div key={item.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, padding: 9, border: "1px solid var(--border)", borderRadius: 10 }}>
+          <button type="button" onClick={() => loadProject(item.id)} disabled={busy} style={{ ...buttonStyle, background: "#344054", textAlign: "left", flex: "1 1 220px" }}>{item.title} · {clock(Number(item.duration_seconds || 0))}</button>
+          <button type="button" onClick={() => deleteProject(item)} disabled={busy} style={{ ...buttonStyle, background: "#b42318", padding: "9px 12px", opacity: busy ? .55 : 1 }}>Hapus</button>
+        </div>)}
       </div>
+      <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Hapus akan menghilangkan data proyek, musik, klip Flow, dan file render terkait. Tindakan ini tidak bisa dibatalkan.</p>
     </div>}
 
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(290px,1fr))", gap: 16, marginTop: 18 }}>
