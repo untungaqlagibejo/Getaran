@@ -150,8 +150,8 @@ def render(project):
         audio_path = folder / "music-source"
         download_object(audio_storage_path, audio_path)
         audio_duration = probe_duration(audio_path)
-        if abs(audio_duration - duration) > 1.5:
-            raise RuntimeError(f"Durasi audio aktual ({audio_duration:.2f}s) berbeda jauh dari durasi proyek ({duration:.2f}s).")
+        if (audio_duration + 0.1 < duration) if TEST_MODE else (abs(audio_duration - duration) > 1.5):
+            raise RuntimeError(f"Durasi audio aktual ({audio_duration:.2f}s) tidak mencukupi atau berbeda jauh dari durasi render ({duration:.2f}s).")
         clip_paths = []
         for index, scene in enumerate(scenes):
             clip = folder / f"scene-{index + 1:03d}.mp4"
