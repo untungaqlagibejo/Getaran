@@ -496,6 +496,10 @@ export default function BuatVideo({ userId }) {
           <button type="button" disabled={!projectId || busy} onClick={refreshRenderStatus} style={{ ...buttonStyle, background: "#475467" }}>Perbarui Status</button>
         </div>
         <p style={{ fontSize: 13, marginTop: 12 }}>Status render: <b>{renderInfo.status}</b> · Progres: <b>{renderInfo.progress}%</b></p>
+        <div role="progressbar" aria-label="Progres render video" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, Number(renderInfo.progress) || 0))} style={{ width: "100%", height: 14, marginTop: 8, overflow: "hidden", borderRadius: 999, background: "rgba(148,163,184,.22)", border: "1px solid var(--border)" }}>
+          <div style={{ width: Math.max(0, Math.min(100, Number(renderInfo.progress) || 0)) + "%", height: "100%", borderRadius: 999, background: renderInfo.status === "failed" ? "#d92d20" : renderInfo.status === "completed" ? "#16a34a" : "#7f56d9", transition: "width .35s ease" }} />
+        </div>
+        <p style={{ fontSize: 11, opacity: .7, marginTop: 5 }}>{renderInfo.status === "queued" ? "Menunggu giliran render..." : renderInfo.status === "processing" ? "Video sedang diproses..." : renderInfo.status === "completed" ? "Render selesai." : renderInfo.status === "failed" ? "Render gagal. Periksa pesan kesalahan." : "Progres akan muncul setelah render dimulai."}</p>
         {renderInfo.error && <p role="alert" style={{ color: "#d92d20", fontSize: 13 }}>{renderInfo.error}</p>}
         {renderInfo.outputUrl && <p style={{ marginTop: 8 }}><a href={renderInfo.outputUrl} target="_blank" rel="noreferrer">Buka / unduh hasil video (tautan berlaku 1 jam)</a></p>}
         <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Tes render hanya memakai klip Flow yang sudah tersedia dan memotong musik pada durasi gabungan klip tersebut. Render final tetap membutuhkan seluruh klip Flow sesuai durasi musik.</p>
