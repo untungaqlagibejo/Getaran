@@ -366,7 +366,7 @@ export default function BuatVideo({ userId }) {
 
   async function deleteProject(item) {
     if (!item?.id || busy) return;
-    const confirmed = window.confirm("Hapus proyek “" + (item.title || "Tanpa judul") + "”? Musik, klip Flow, dan hasil render proyek ini juga akan dihapus permanen.");
+    const confirmed = window.confirm("Hapus proyek “" + (item.title || "Tanpa judul") + "”? Musik dan klip Flow di Supabase akan dihapus. Jika hasil render sudah tersimpan di Google Drive, file Drive tetap aman dan tidak ikut dihapus.");
     if (!confirmed) return;
     setBusy(true); setError(""); setNotice("Menghapus proyek dan seluruh file terkait...");
     try {
@@ -397,7 +397,7 @@ export default function BuatVideo({ userId }) {
       }
       await collectFolder(userId + "/" + item.id);
 
-      if (project.render_output_bucket && project.render_output_path && project.render_output_bucket !== BUCKET) {
+      if (project.render_output_bucket && project.render_output_path && project.render_output_bucket !== BUCKET && project.render_output_bucket !== "google-drive") {
         const { error: outputError } = await supabase.storage.from(project.render_output_bucket).remove([project.render_output_path]);
         if (outputError) throw outputError;
       }
@@ -451,7 +451,9 @@ export default function BuatVideo({ userId }) {
       .eq("id", projectId).eq("user_id", userId).single();
     if (statusError) { setError("Gagal membaca status render: " + statusError.message); return; }
     let outputUrl = "";
-    if (data.render_output_bucket && data.render_output_path) {
+    if (data.render_output_bucket === "google-drive" && data.render_output_path) {
+      outputUrl = data.render_output_path;
+    } else if (data.render_output_bucket && data.render_output_path) {
       const { data: signed, error: signedError } = await supabase.storage.from(data.render_output_bucket)
         .createSignedUrl(data.render_output_path, 3600);
       if (!signedError) outputUrl = signed.signedUrl;
