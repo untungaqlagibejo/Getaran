@@ -89,7 +89,7 @@ export default function BuatVideo({ userId }) {
     try {
       const seconds = await readAudioDuration(file);
       setDuration(seconds);
-      if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, ""));
+      setTitle(file.name.replace(/\.[^.]+$/, ""));
     } catch (e) { setError(e.message); }
   }
 
