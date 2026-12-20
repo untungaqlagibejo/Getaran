@@ -102,7 +102,7 @@ def upload_tus(bucket, object_path, source):
 
 def get_drive_token():
     endpoint = f"{SUPABASE_URL}/functions/v1/music-story-drive-worker-token"
-    response = HTTP.post(endpoint, headers=HEADERS, json={"project_id": PROJECT_ID}, timeout=90)
+    response = HTTP.post(endpoint, headers={**HEADERS, "Authorization": f"Bearer {SERVICE_KEY}"}, json={"project_id": PROJECT_ID}, timeout=90)
     if not response.ok:
         raise RuntimeError(f"Gagal memperoleh akses Google Drive: HTTP {response.status_code} {response.text[:800]}")
     token = response.json().get("access_token")
