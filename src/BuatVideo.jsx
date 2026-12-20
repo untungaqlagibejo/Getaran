@@ -191,6 +191,10 @@ export default function BuatVideo({ userId }) {
   const [title, setTitle] = useState("");
   const [music, setMusic] = useState(null);
   const [duration, setDuration] = useState(0);
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState("");
+  const [audioCurrentTime, setAudioCurrentTime] = useState(0);
+  const [vocalStartSeconds, setVocalStartSeconds] = useState(0);
+  const audioRef = useRef(null);
   const [lyrics, setLyrics] = useState("");
   const [storyConcept, setStoryConcept] = useState("");
   const [visualStyle, setVisualStyle] = useState("cinematic realistis");
@@ -218,11 +222,12 @@ export default function BuatVideo({ userId }) {
   }, [userId]);
 
   const sceneCount = duration > 0 ? Math.ceil(duration / 10) : 0;
+  useEffect(() => { if (!audioPreviewUrl) return; return () => URL.revokeObjectURL(audioPreviewUrl); }, [audioPreviewUrl]);
   const readyToPlan = Boolean((music || musicPath) && duration > 0);
   const readyToRender = scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath));
 
   async function chooseMusic(file) {
-    setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
+    setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setAudioPreviewUrl(file ? URL.createObjectURL(file) : ""); setAudioCurrentTime(0); setVocalStartSeconds(0); setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
     if (!file) return;
     try {
       const seconds = await readAudioDuration(file);
@@ -249,7 +254,7 @@ export default function BuatVideo({ userId }) {
         id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
         duration_seconds: duration, lyrics_text: lyrics, story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
-        analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 },
+        analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10, vocal_start_seconds: vocalStartSeconds },
         storyboard_data: scenes, status: scenes.length && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
       const { error: dbError } = await supabase.from("gv_music_story_projects").upsert(payload, { onConflict: "id" });
@@ -273,24 +278,36 @@ export default function BuatVideo({ userId }) {
     if (!readyToPlan || busy) return;
     const activeStory = storyConcept.trim() || buildAutomaticStory(title, lyrics);
     const count = Math.ceil(duration / 10);
-    const lyricParts = splitLyrics(lyrics, count);
+    const firstVocalScene = Math.min(count - 1, Math.floor(Math.max(0, vocalStartSeconds) / 10));
+    const vocalSceneCount = Math.max(1, count - firstVocalScene);
+    const lyricParts = splitLyrics(lyrics, vocalSceneCount);
     const revision = scenes.length ? storyboardRevision + 1 : 0;
     const next = Array.from({ length: count }, (_, index) => {
       const start = index * 10;
       const seconds = Math.min(10, Math.max(0.001, duration - start));
       const progress = count <= 1 ? 1 : index / (count - 1);
       const storyBeat = progress < 0.2 ? "PEMBUKAAN: perkenalkan suasana, lokasi, dan keadaan tokoh secara jelas." : progress < 0.75 ? "PERKEMBANGAN: lanjutkan peristiwa dan emosi dari adegan sebelumnya; tunjukkan perubahan secara bertahap." : "PENUTUP: arahkan cerita menuju puncak emosi dan akhir yang terasa tuntas.";
-      const lyric = lyricParts[index] || "";
+      const sceneVocalStart = Math.max(0, vocalStartSeconds - start);
+      const hasVocalsInScene = start + seconds > vocalStartSeconds;
+      const lyric = hasVocalsInScene ? (lyricParts[Math.max(0, index - firstVocalScene)] || "") : "";
       const sceneDirection = buildSceneDirection(index, count, lyric, activeStory, revision);
       const previous = scenes[index];
       const scene = {
         number: index + 1, totalScenes: count, start_seconds: start,
         end_seconds: Math.min(duration, start + 10), seconds, lyric, storyBeat,
+        vocal_start_offset_seconds: hasVocalsInScene ? sceneVocalStart : null,
         sceneDirection, prompt: "", videoPath: "", videoName: "",
         previousPrompt: previous?.prompt || previous?.previousPrompt || "",
         previousSceneDirection: previous?.sceneDirection || ""
       };
       scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric, activeStory);
+      if (!hasVocalsInScene) {
+        scene.prompt += "\n\nATURAN INTRO INSTRUMENTAL: Sepanjang klip ini musik masih instrumental. Karakter TIDAK bernyanyi, tidak melakukan gerakan bibir seperti mengucapkan lirik, dan mulut tetap rileks/tertutup secara alami. Tampilkan akting visual tanpa lip-sync.";
+      } else if (sceneVocalStart > 0) {
+        scene.prompt += "\n\nSINKRONISASI AWAL VOKAL: Pada " + sceneVocalStart.toFixed(1) + " detik pertama klip ini musik masih intro instrumental. Karakter tidak boleh bernyanyi atau menggerakkan bibir seperti mengucapkan lirik selama " + sceneVocalStart.toFixed(1) + " detik pertama. Gerakan bernyanyi baru dimulai setelah bagian intro selesai, tepatnya sekitar detik tersebut. Sebelum itu lakukan akting visual dengan mulut rileks/tertutup.";
+      } else {
+        scene.prompt += "\n\nSINKRONISASI VOKAL: Bagian bernyanyi sudah dimulai pada awal klip. Gerakan bibir bernyanyi baru dilakukan mengikuti suasana lirik pada adegan ini.";
+      }
       return scene;
     });
     setBusy(true); setError(""); setNotice("Membuat variasi storyboard baru...");
@@ -299,7 +316,7 @@ export default function BuatVideo({ userId }) {
         const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character) };
         const { error: saveError } = await supabase.from("gv_music_story_projects").update({
           lyrics_text: lyrics, story_concept: activeStory,
-          analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 },
+          analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10, vocal_start_seconds: vocalStartSeconds },
           storyboard_data: next, status: "storyboard_ready"
         }).eq("id", projectId).eq("user_id", userId);
         if (saveError) throw saveError;
@@ -338,7 +355,7 @@ export default function BuatVideo({ userId }) {
     try {
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
-      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setLyrics(data.lyrics_text || ""); setStoryConcept(data.story_concept || "");
+      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setLyrics(data.lyrics_text || ""); setStoryConcept(data.story_concept || ""); setVocalStartSeconds(Number(data.analysis_data?.vocal_start_seconds || 0)); setAudioPreviewUrl(""); setAudioCurrentTime(0);
       setMusicPath(data.audio_storage_path || ""); setMusic(null);
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
@@ -426,12 +443,13 @@ export default function BuatVideo({ userId }) {
         <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Judul proyek video" style={inputStyle}/>
         <input type="file" accept={ACCEPT_AUDIO} onChange={e => chooseMusic(e.target.files?.[0])} style={inputStyle}/>
         {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><p style={{ fontSize: 12, opacity: .7 }}>File musik terpilih dan siap disimpan.</p></div>}{!music && musicPath && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>Musik proyek sudah tersimpan di penyimpanan.</p>}
-        {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div></div>}
+        {audioPreviewUrl && <div style={{ marginTop: 10 }}><audio ref={audioRef} controls src={audioPreviewUrl} onTimeUpdate={e => setAudioCurrentTime(e.currentTarget.currentTime)} style={{ width: "100%" }}/><div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 8 }}><span style={{ fontSize: 12 }}>Posisi audio: <b>{clock(audioCurrentTime)}</b></span><button type="button" onClick={() => setVocalStartSeconds(Math.round(audioCurrentTime * 10) / 10)} style={{ ...buttonStyle, padding: "7px 10px" }}>Tandai awal vokal di posisi ini</button></div></div>}
+        {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div><label style={{ display: "block", marginTop: 10, fontSize: 13 }}>Awal vokal / akhir intro (detik)<input type="number" min="0" max={duration} step="0.1" value={vocalStartSeconds} onChange={e => setVocalStartSeconds(Math.min(duration, Math.max(0, Number(e.target.value) || 0)))} style={{ ...inputStyle, marginTop: 5 }}/></label><div style={{ fontSize: 12, marginTop: 5 }}>Putar musik, tekan “Tandai awal vokal” saat suara penyanyi mulai masuk. Sistem memakai waktu ini untuk menahan gerak bibir pada adegan intro.</div></div>}
         <button type="button" onClick={createProject} disabled={!music || busy} style={{ ...buttonStyle, marginTop: 12, opacity: !music || busy ? .55 : 1 }}>{busy ? "Menyimpan..." : projectId ? "Simpan Perubahan Proyek" : "Simpan Proyek & Musik"}</button>
         <label style={{ display: "block", marginTop: 12 }}>Lirik lagu
           <textarea value={lyrics} onChange={e => setLyrics(e.target.value)} rows={8} placeholder="Tempel lirik lengkap lagu di sini, termasuk bagian vokal pria dan wanita. Contoh: [Pria], [Wanita], [Duet]." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/>
         </label>
-        <p style={{ fontSize: 12, opacity: .7, marginTop: 6 }}>Periksa lirik di sini sebelum membuat karakter otomatis. Sistem membaca teks lirik, bukan mendeteksi suara penyanyi langsung dari MP3.</p>
+        <p style={{ fontSize: 12, opacity: .7, marginTop: 6 }}>Periksa lirik di sini sebelum membuat karakter otomatis. Waktu awal vokal ditandai saat mendengarkan musik agar sistem tidak menebak bagian intro dari instrumen.</p>
       </div>
 
       <div style={panelStyle}>
