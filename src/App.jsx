@@ -100,7 +100,59 @@ function ReuploadAudioEditor() {
   const [bodyUpload, setBodyUpload] = useState(null);
   const [portraitPreview, setPortraitPreview] = useState("");
   const [bodyPreview, setBodyPreview] = useState("");
-  const audioRef = useRef(null);
+  const [sceneTitle, setSceneTitle] = useState("");
+  const [sceneStory, setSceneStory] = useState("");
+  const [sceneEnvironment, setSceneEnvironment] = useState("");
+  const [sceneStyle, setSceneStyle] = useState("cinematic realistis");
+  const [scenePrompts, setScenePrompts] = useState([]);
+  const [sceneBusy, setSceneBusy] = useState(false);
+  const [sceneNotice, setSceneNotice] = useState("");
+  const [sceneError, setSceneError] = useState("");
+
+  function makeSceneStory() {
+    const t = (sceneTitle || musicUpload?.name || "").replace(/\.[^.]+$/, "").toLowerCase();
+    if (/pisah|kehilangan|ditinggal|mantan|berakhir/.test(t)) return "Kisah perpisahan dan kehilangan. Awali dengan kenangan kebersamaan, lanjutkan dengan tokoh menghadapi kenyataan hubungan yang berubah, lalu tutup dengan penerimaan dan keberanian melanjutkan hidup.";
+    if (/rindu|menunggu|jarak|pulang/.test(t)) return "Kisah kerinduan dan penantian. Tokoh mengingat seseorang dari kejauhan, menemukan kenangan melalui suasana tempat, lalu menghadapi harapan untuk bertemu atau menerima jarak.";
+    if (/cinta|sayang|kasih|bersama/.test(t)) return "Kisah cinta dan kebersamaan. Awali dengan pertemuan sederhana, kembangkan perhatian dan momen hangat, lalu tutup dengan komitmen menjaga hubungan.";
+    if (/luka|kecewa|bohong|khianat/.test(t)) return "Kisah luka dan pengkhianatan. Tampilkan kegelisahan, terungkapnya kekecewaan, pergulatan emosi, lalu keputusan menghargai diri sendiri dan bangkit.";
+    return "Kisah perjalanan emosional kehidupan yang berkembang runtut dari pengenalan tokoh, perkembangan peristiwa dan emosi, hingga penutup yang terasa tuntas dan sesuai judul musik.";
+  }
+  function makeSceneEnvironment(story) {
+    const t = (sceneTitle + " " + story).toLowerCase();
+    if (/kota|jalan|perjuang|mimpi|masa depan/.test(t)) return "LOKASI UTAMA: plaza pedestrian kota yang tenang. Jalur pedestrian membentang dari depan ke belakang; pohon besar dan bangku besi di sisi kiri; lampu jalan hitam di sisi kanan; gedung kota jauh di belakang. Semua elemen, bentuk, jumlah, dan posisi relatif wajib sama pada setiap klip. Waktu sore menjelang senja, cahaya hangat alami.";
+    return "LOKASI UTAMA: taman kota di tepi danau. Danau selalu di sisi kanan; pohon besar dan bangku kayu di sisi kiri; jalan setapak melengkung di depan bangku menuju tepian danau; pagar rendah dan lampu taman mengikuti tepian. Semua elemen, bentuk, jumlah, dan posisi relatif wajib sama pada setiap klip. Waktu sore menjelang malam, cahaya keemasan lembut.";
+  }
+  async function createScenePrompts() {
+    if (!musicUpload) { setSceneError("Upload Musik terlebih dahulu pada bagian 3."); return; }
+    setSceneBusy(true); setSceneError(""); setSceneNotice("Membaca durasi musik dan menyusun prompt adegan...");
+    let objectUrl = "";
+    try {
+      objectUrl = URL.createObjectURL(musicUpload);
+      const audio = new Audio(); audio.preload = "metadata"; audio.src = objectUrl;
+      const duration = await new Promise((resolve, reject) => {
+        audio.onloadedmetadata = () => resolve(audio.duration);
+        audio.onerror = () => reject(new Error("Durasi musik tidak dapat dibaca."));
+      });
+      URL.revokeObjectURL(objectUrl); objectUrl = "";
+      if (!Number.isFinite(duration) || duration <= 0) throw new Error("Durasi musik tidak valid.");
+      const title = (sceneTitle || musicUpload.name.replace(/\.[^.]+$/, "")).trim();
+      const story = sceneStory.trim() || makeSceneStory();
+      const environment = sceneEnvironment.trim() || makeSceneEnvironment(story);
+      const count = Math.ceil(duration / 10);
+      const actions = ["Wide establishing shot; tokoh berjalan perlahan memasuki lokasi.","Medium side shot; tokoh berhenti dan mengamati lingkungan.","Tracking shot dari samping; tokoh berjalan menyusuri jalur.","Tokoh duduk sejenak, menunduk, lalu menarik napas natural.","Close-up ekspresi tokoh saat mengingat sesuatu; tidak menatap kamera.","Over-shoulder shot tokoh memandang pemandangan.","Tokoh menyentuh pagar atau permukaan lingkungan sambil berjalan.","Wide shot tokoh berhenti di bawah cahaya alami.","Side profile tokoh memandang kejauhan dengan emosi tertahan.","Tokoh berdiri lalu melanjutkan langkah dengan lebih mantap."];
+      const next = Array.from({length:count},(_,i)=>{
+        const seconds = Math.min(10,duration-i*10);
+        const progress = i/Math.max(1,count-1);
+        const beat = progress<.2 ? "PEMBUKAAN: perkenalkan lokasi dan keadaan tokoh." : progress<.75 ? "PERKEMBANGAN: lanjutkan peristiwa dari klip sebelumnya." : "PENUTUP: arahkan cerita menuju resolusi emosional.";
+        const prompt = "BUAT SATU KLIP VIDEO "+seconds.toFixed(2)+" DETIK.\nRASIO ASPEK: 16:9 (horizontal).\nRESOLUSI: 360p.\nMODEL VIDEO: Omni 1.2 Flash (model default).\nGAYA VISUAL: "+sceneStyle+".\n\nJUDUL MUSIK: "+title+".\nKONSEP CERITA UTAMA: "+story+"\n\nIDENTITAS LINGKUNGAN VISUAL (KUNCI WAJIB): "+environment+"\n\nATURAN KUNCI LINGKUNGAN: seluruh klip berlangsung di set fisik yang sama. Jangan mengganti, menghapus, menambah, atau memindahkan elemen utama. Sudut kamera boleh berubah, tata letak dunia fisik harus tetap sama.\n\nREFERENSI KARAKTER: gunakan gambar Potret yang diunggah sebagai acuan wajah, rambut, dan identitas karakter. Gunakan gambar Badan sebagai acuan bentuk tubuh, pakaian, dan penampilan seluruh badan. Pertahankan karakter yang sama pada semua klip. Lampirkan kedua gambar referensi secara manual ke Flow untuk setiap klip.\n\nARAH ALUR ADEGAN: "+beat+"\nAKSI VISUAL KHUSUS ADEGAN: "+actions[i%actions.length]+"\n\nATURAN: karakter adalah pemeran cerita, bukan penyanyi. Dilarang lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman. Karakter tidak berpose dan tidak menatap kamera; arah pandang mengikuti aktivitas. Objek yang digunakan harus menghadap karakter, bukan kamera. Jangan tampilkan foto atau bingkai foto kecuali disebutkan dalam konsep.\n\nKONTINUITAS: pertahankan identitas karakter, latar, waktu, cuaca, gaya visual, dan palet warna antar-klip. Satu adegan kontinu, gerakan realistis dan kamera halus. Tanpa teks, subtitle, logo, atau watermark.";
+        return {number:i+1,seconds,prompt};
+      });
+      setSceneStory(story); setSceneEnvironment(environment); setScenePrompts(next);
+      setSceneNotice("Berhasil membuat "+count+" prompt adegan Flow berdasarkan durasi musik.");
+    } catch(e) { setSceneError(e.message || "Gagal membuat prompt."); setSceneNotice(""); }
+    finally { if(objectUrl) URL.revokeObjectURL(objectUrl); setSceneBusy(false); }
+  }
+\n  const audioRef = useRef(null);
   const canvasRef = useRef(null);
   const objectUrlRef = useRef("");
   const encoderReadyRef = useRef(false);
@@ -326,7 +378,26 @@ function ReuploadAudioEditor() {
       </div>
       <p style={{fontSize:13,color:"#64748b",marginTop:18}}>File yang dipilih saat ini hanya tersedia di halaman browser dan belum disimpan ke Supabase atau Google Drive, serta belum otomatis dikirim ke proses render.</p>
     </div>
-  </section>;
+
+    <div className="panel" style={{maxWidth:980,marginTop:20}}>
+      <h2>4. Dasar pembuatan adegan</h2>
+      <p className="login-intro" style={{marginTop:0}}>Konsep mengikuti menu 🎬 Buat Video: susun cerita, kunci lingkungan, pilih gaya visual, lalu buat prompt Flow maksimal 10 detik per klip.</p>
+      <label style={{display:"block",marginTop:12}}>Judul musik<input value={sceneTitle} onChange={e=>setSceneTitle(e.target.value)} placeholder="Otomatis memakai nama file musik" style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <label style={{display:"block",marginTop:12}}>Konsep cerita visual<textarea rows={4} value={sceneStory} onChange={e=>setSceneStory(e.target.value)} placeholder="Buat otomatis dari judul atau tulis konsep cerita sendiri." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <button type="button" className="primary-button" onClick={()=>setSceneStory(makeSceneStory())} style={{marginTop:8}}>Buat Cerita Otomatis</button>
+      <label style={{display:"block",marginTop:14}}>Identitas latar tetap (kunci lingkungan)<textarea rows={5} value={sceneEnvironment} onChange={e=>setSceneEnvironment(e.target.value)} placeholder="Lokasi utama, tata letak, penanda latar, waktu, dan cuaca yang harus sama di semua klip." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <p style={{fontSize:12,color:"#64748b"}}>Deskripsi latar yang sama dimasukkan ke setiap prompt. Elemen lingkungan tidak boleh berubah posisi atau berganti antar-klip.</p>
+      <label style={{display:"block",marginTop:12}}>Gaya visual<select value={sceneStyle} onChange={e=>setSceneStyle(e.target.value)} style={{display:"block",width:"100%",maxWidth:340,padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
+      <button type="button" className="primary-button" onClick={createScenePrompts} disabled={sceneBusy || !musicUpload} style={{marginTop:16,opacity:sceneBusy || !musicUpload ? .55 : 1}}>{sceneBusy ? "Membuat Prompt..." : scenePrompts.length ? "Buat Ulang "+scenePrompts.length+" Prompt Adegan Flow" : "Buat Prompt Adegan Flow"}</button>
+      {sceneNotice && <p style={{color:"#166534",marginTop:12}}>{sceneNotice}</p>}
+      {sceneError && <p style={{color:"#b91c1c",marginTop:12}}>{sceneError}</p>}
+      {scenePrompts.map((item,index)=><div key={item.number} style={{border:"1px solid #e2e8f0",borderRadius:12,padding:14,marginTop:14}}>
+        <strong>ADEGAN {String(item.number).padStart(2,"0")} · {item.seconds.toFixed(2)} detik</strong>
+        <textarea rows={12} value={item.prompt} onChange={e=>setScenePrompts(current=>current.map((p,i)=>i===index?{...p,prompt:e.target.value}:p))} style={{width:"100%",boxSizing:"border-box",marginTop:10,padding:10,border:"1px solid #cbd5e1",borderRadius:8,lineHeight:1.5}}/>
+        <button type="button" className="primary-button" onClick={()=>navigator.clipboard?.writeText(item.prompt)} style={{marginTop:8}}>Salin Prompt Flow</button>
+      </div>)}
+    </div>
+\n  </section>;
 }
 
 function PublicationManager({ userId, initialProjectId = "" }) {
