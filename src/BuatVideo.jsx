@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 
 const BUCKET = "gv-music-story-assets";
@@ -197,6 +197,7 @@ export default function BuatVideo({ userId }) {
   const [character, setCharacter] = useState({ name: "", age: "", gender: "Pria", face: "", hair: "", skin: "", body: "", outfit: "", notes: "", portraitPrompt: "", bodyPrompt: "" });
   const [characterAutoNotice, setCharacterAutoNotice] = useState("");
   const [projectId, setProjectId] = useState("");
+  const flowInputRefs = useRef({});
   const [musicPath, setMusicPath] = useState("");
   const [scenes, setScenes] = useState([]);
   const [storyboardRevision, setStoryboardRevision] = useState(0);
@@ -482,7 +483,7 @@ export default function BuatVideo({ userId }) {
           <button type="button" style={buttonStyle} onClick={() => navigator.clipboard?.writeText(scene.prompt).then(() => setNotice("Prompt adegan " + scene.number + " disalin."))}>Salin Prompt Flow</button>
           <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => { if (i !== index) return s; const promptRevision = (s.promptRevision || 0) + 1; const updated = { ...s, previousPrompt: s.prompt, promptRevision, sceneDirection: buildSceneDirection(i, current.length, s.lyric, storyConcept, promptRevision) }; return { ...updated, prompt: makePrompt(updated, character, visualStyle, updated.lyric, storyConcept) }; })); }}>Buat Ulang Prompt</button>
           {scene.previousPrompt && <button type="button" style={{ ...buttonStyle, background: "#667085" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: s.previousPrompt, previousPrompt: s.prompt } : s)); }}>Pulihkan Prompt Sebelumnya</button>}
-          <label style={{ ...buttonStyle, background: scene.videoPath ? "#16803d" : "#344054", display: "inline-flex", alignItems: "center" }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}<input type="file" accept={ACCEPT_VIDEO} disabled={busy || !projectId} onChange={e => uploadSceneVideo(index,e.target.files?.[0])} style={{ display: "none" }}/></label>
+          <button type="button" disabled={busy || !projectId} onClick={() => flowInputRefs.current[index]?.click()} style={{ ...buttonStyle, background: scene.videoPath ? "#16803d" : "#344054", opacity: busy || !projectId ? .55 : 1 }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}</button><input ref={el => { flowInputRefs.current[index] = el; }} type="file" accept={ACCEPT_VIDEO} disabled={busy || !projectId} onChange={e => { const file = e.target.files?.[0]; if (file) uploadSceneVideo(index, file); e.target.value = ""; }} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         </div>
         {scene.videoName && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>✓ {scene.videoName} berhasil diunggah</p>}
       </article>)}
