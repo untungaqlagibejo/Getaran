@@ -30,7 +30,7 @@ function splitLyrics(lyrics, count) {
   lines.forEach((line, index) => result[Math.min(count - 1, Math.floor(index * count / lines.length))].push(line));
   return result.map(group => group.join(" "));
 }
-function makePrompt(scene, character, visualStyle, lyricText) {
+function makePrompt(scene, character, visualStyle, lyricText, storyConcept) {
   const identity = character.name
     ? "KARAKTER WAJIB: gunakan karakter bernama " + character.name + ". " + [character.age, character.gender, character.face, character.hair, character.skin, character.body, character.outfit, character.notes].filter(Boolean).join(". ") + "."
     : "KARAKTER: bila adegan membutuhkan manusia, gunakan satu karakter yang sama dan jangan mengubah identitasnya antar-klip.";
@@ -38,6 +38,7 @@ function makePrompt(scene, character, visualStyle, lyricText) {
     ? "LAMPIRKAN FOTO REFERENSI KARAKTER yang sama pada setiap generasi Flow. Foto tersebut adalah sumber utama identitas wajah dan penampilan. Pertahankan wajah, bentuk mata, hidung, rahang, warna kulit, rambut, proporsi tubuh, dan pakaian. Jangan mengganti aktor atau membuat versi wajah baru."
     : "Belum ada foto referensi karakter. Hasil konsistensi wajah tidak dapat dijamin hanya dengan teks.";
   return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK, horizontal 16:9, gaya " + (visualStyle || "cinematic realistis") + ".\n\n" +
+    "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari suasana dan makna lirik.") + "\n\n" +
     "KONTEKS LIRIK / MAKNA ADEGAN: " + (lyricText || "Bangun visual yang sesuai dengan suasana musik dan kesinambungan cerita.") + "\n\n" +
     identity + "\n" + reference + "\n\n" +
     "ADEGAN: gambarkan makna lirik secara visual, emosional, dan natural. Tampilkan satu aksi utama yang sederhana dan dapat selesai dalam " + scene.seconds + " detik. Gerakan tubuh dan ekspresi realistis, kamera bergerak halus, pencahayaan sinematik.\n\n" +
@@ -49,6 +50,7 @@ export default function BuatVideo({ userId }) {
   const [music, setMusic] = useState(null);
   const [duration, setDuration] = useState(0);
   const [lyrics, setLyrics] = useState("");
+  const [storyConcept, setStoryConcept] = useState("");
   const [visualStyle, setVisualStyle] = useState("cinematic realistis");
   const [character, setCharacter] = useState({ name: "", age: "", gender: "Pria", face: "", hair: "", skin: "", body: "", outfit: "", notes: "", referenceFile: null, referencePath: "" });
   const [projectId, setProjectId] = useState("");
@@ -110,7 +112,7 @@ export default function BuatVideo({ userId }) {
       const payload = {
         id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
-        duration_seconds: duration, lyrics_text: lyrics, story_concept: "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
+        duration_seconds: duration, lyrics_text: lyrics, story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
         analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 },
         storyboard_data: scenes, status: scenes.length && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
@@ -133,7 +135,7 @@ export default function BuatVideo({ userId }) {
       const start = index * 10;
       const seconds = Math.min(10, Math.max(0.001, duration - start));
       const scene = { number: index + 1, start_seconds: start, end_seconds: Math.min(duration, start + 10), seconds, lyric: lyricParts[index] || "", prompt: "", videoPath: "", videoName: "" };
-      scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric);
+      scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric, storyConcept);
       return scene;
     });
     setScenes(next); setError(""); setNotice("Storyboard dibuat: " + count + " adegan. Periksa prompt, lalu salin ke Flow.");
@@ -164,7 +166,7 @@ export default function BuatVideo({ userId }) {
     try {
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
-      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setLyrics(data.lyrics_text || "");
+      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setLyrics(data.lyrics_text || ""); setStoryConcept(data.story_concept || "");
       setMusicPath(data.audio_storage_path || ""); setMusic(null);
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", referenceFile: null, referencePath: profile.referencePath || "" });
@@ -284,6 +286,7 @@ export default function BuatVideo({ userId }) {
 
     <div style={{ ...panelStyle, marginTop: 16 }}>
       <div className="card-kicker">03 / CERITA & LIRIK</div><h3>Dasar pembuatan adegan</h3>
+      <label>Konsep cerita visual (opsional)<textarea value={storyConcept} onChange={e => setStoryConcept(e.target.value)} rows={3} placeholder="Contoh: kisah pria yang mengenang hubungan yang telah berakhir, dari kenangan hangat hingga menerima perpisahan." style={{ ...inputStyle, resize: "vertical" }}/></label>
       <label>Lirik lagu<textarea value={lyrics} onChange={e => setLyrics(e.target.value)} rows={7} placeholder="Tempel lirik lagu di sini. Sistem membagi teks ke dalam rentang adegan agar prompt mengikuti isi lagu." style={{ ...inputStyle, resize: "vertical" }}/></label>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
       <button type="button" onClick={generateStoryboard} disabled={!readyToPlan} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan ? 1 : .5 }}>Buat {sceneCount || 0} Prompt Adegan Flow</button>
@@ -298,7 +301,7 @@ export default function BuatVideo({ userId }) {
         <textarea rows={7} value={scene.prompt} onChange={e => setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: e.target.value } : s))} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.5 }}/>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
           <button type="button" style={buttonStyle} onClick={() => navigator.clipboard?.writeText(scene.prompt).then(() => setNotice("Prompt adegan " + scene.number + " disalin."))}>Salin Prompt Flow</button>
-          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: makePrompt(s, character, visualStyle, s.lyric) } : s))}>Buat Ulang Prompt</button>
+          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: makePrompt(s, character, visualStyle, s.lyric, storyConcept) } : s))}>Buat Ulang Prompt</button>
           <label style={{ ...buttonStyle, background: scene.videoPath ? "#16803d" : "#344054", display: "inline-flex", alignItems: "center" }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}<input type="file" accept={ACCEPT_VIDEO} disabled={busy || !projectId} onChange={e => uploadSceneVideo(index,e.target.files?.[0])} style={{ display: "none" }}/></label>
         </div>
         {scene.videoName && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>✓ {scene.videoName} berhasil diunggah</p>}
