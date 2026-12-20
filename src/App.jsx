@@ -1726,7 +1726,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
   async function deleteVideo(video) {
     const shortCount = video.shorts?.length || video.project_settings?.shorts_child_ids?.length || 0;
-    if (!window.confirm("Hapus video 16:9 ini beserta " + shortCount + " Shorts yang terhubung? Semua file video dan catatan produksinya akan dihapus permanen.")) return;
+    if (!window.confirm("Hapus video 16:9 ini beserta " + shortCount + " Shorts yang terhubung dari arsip website? File hasil render di Google Drive tidak akan dihapus.")) return;
     setDeletingId(video.id);
     setError("");
     setShortsMessage("");
@@ -1761,6 +1761,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       for (const project of [video, ...children]) {
         if (!project.output_path) continue;
         const bucket = project.output_bucket || "gv-rendered-videos";
+        // Google Drive files are managed by the user; archive deletion must never call Supabase Storage for them.
+        if (bucket === "google-drive") continue;
         pathsByBucket[bucket] = [...(pathsByBucket[bucket] || []), project.output_path];
       }
       for (const [bucket, paths] of Object.entries(pathsByBucket)) {
@@ -1794,7 +1796,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
       setVideos(current => current.filter(item => item.id !== video.id));
       setOpenMenuId("");
-      setShortsMessage("Video utama dan " + childIds.length + " Shorts yang terhubung berhasil dihapus.");
+      setShortsMessage("Video utama dan " + childIds.length + " Shorts dihapus dari arsip website. File Google Drive tetap tersimpan.");
     } catch (deleteError) {
       setError("Gagal menghapus video beserta Shorts: " + (deleteError?.message || "Kesalahan tidak diketahui"));
     } finally {
