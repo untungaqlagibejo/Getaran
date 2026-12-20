@@ -180,6 +180,8 @@ function makePrompt(scene, character, visualStyle, unusedContext, storyConcept, 
     "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".\n\n" +
     "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari tema judul lagu.") + "\n\n" +
     "KONTEKS CERITA / MAKNA ADEGAN: " + (storyConcept || "Bangun visual yang sesuai dengan tema judul lagu dan kesinambungan cerita.") + "\n\n" +
+    "IDENTITAS LINGKUNGAN VISUAL (KUNCI WAJIB): " + (environmentBible || "Gunakan satu lokasi utama yang sama dan tetapkan seluruh ciri latarnya secara konsisten.") + "\n\n" +
+    "ATURAN KUNCI LINGKUNGAN: anggap deskripsi lokasi di atas sebagai satu set fisik yang sama untuk semua klip. Pertahankan seluruh penanda latar, jumlah, bentuk, dan posisi relatifnya: danau tidak boleh hilang, pohon tidak boleh berpindah, bangku dan jalan tidak boleh berubah tempat, bangunan dan elemen lingkungan tidak boleh berganti. Sudut kamera boleh berubah, tetapi tata letak dunia fisik tetap sama. Jangan mengganti, menghapus, menambah, atau memindahkan elemen utama demi variasi kamera. Jika suatu elemen tidak terlihat karena sudut kamera, elemen itu tetap berada di tempat semula di luar bingkai. Lokasi hanya boleh berubah jika perpindahan tempat disebutkan secara jelas dalam alur adegan; selain itu wajib tetap di lokasi yang sama.\n\n" +
     identity + "\n\n" +
     "ARAH ALUR ADEGAN: " + (scene.storyBeat || "Lanjutkan alur cerita secara runtut dari klip sebelumnya.") + "\n\n" +
     "AKSI VISUAL KHUSUS ADEGAN: " + (scene.sceneDirection || buildSceneDirection(scene.number - 1, scene.totalScenes || 1, "", storyConcept)) + "\n\n" +
@@ -195,7 +197,8 @@ export default function BuatVideo({ userId }) {
   const [music, setMusic] = useState(null);
   const [duration, setDuration] = useState(0);
 
-  const [storyConcept, setStoryConcept] = useState("");\n  const [environmentBible, setEnvironmentBible] = useState("");
+  const [storyConcept, setStoryConcept] = useState("");
+  const [environmentBible, setEnvironmentBible] = useState("");
   const [visualStyle, setVisualStyle] = useState("cinematic realistis");
   const [character, setCharacter] = useState({ name: "", age: "", gender: "Pria", face: "", hair: "", skin: "", body: "", outfit: "", notes: "", portraitPrompt: "", bodyPrompt: "" });
   const [characterAutoNotice, setCharacterAutoNotice] = useState("");
@@ -278,7 +281,8 @@ export default function BuatVideo({ userId }) {
   async function generateStoryboard() {
     if (!readyToPlan || busy) return;
     const activeStory = storyConcept.trim() || buildAutomaticStory(title);
-    const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);\n    setEnvironmentBible(activeEnvironment);\n    const count = Math.ceil(duration / 10);
+    const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
+    setEnvironmentBible(activeEnvironment);\n    const count = Math.ceil(duration / 10);
     const revision = scenes.length ? storyboardRevision + 1 : 0;
     const next = Array.from({ length: count }, (_, index) => {
       const start = index * 10;
@@ -403,7 +407,8 @@ export default function BuatVideo({ userId }) {
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
       setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setStoryConcept(data.story_concept || ""); 
-      setMusicPath(data.audio_storage_path || ""); setMusic(null);\n      setEnvironmentBible(data.analysis_data?.environment_bible || data.storyboard_data?.[0]?.environmentBible || "");
+      setMusicPath(data.audio_storage_path || ""); setMusic(null);
+      setEnvironmentBible(data.analysis_data?.environment_bible || data.storyboard_data?.[0]?.environmentBible || "");
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
@@ -526,6 +531,8 @@ export default function BuatVideo({ userId }) {
       <p style={{ fontSize: 13, opacity: .75 }}>Sistem menyusun konsep dan alur adegan dari judul lagu. Hasil otomatis tetap bisa Mas edit; tidak memakai API AI berbayar.</p>
       <label>Konsep cerita visual<textarea value={storyConcept} onChange={e => setStoryConcept(e.target.value)} rows={4} placeholder="Konsep cerita akan dibuat otomatis dari judul lagu, atau bisa ditulis sendiri." style={{ ...inputStyle, resize: "vertical" }}/></label>
       <button type="button" onClick={generateStoryConcept} disabled={!title.trim()} style={{ ...buttonStyle, marginTop: 8, opacity: title.trim() ? 1 : .5 }}>Buat Cerita Otomatis</button>
+       <label style={{ display: "block", marginTop: 10 }}>Identitas latar tetap (kunci lingkungan)<textarea value={environmentBible} onChange={e => setEnvironmentBible(e.target.value)} rows={6} placeholder="Akan dibuat otomatis saat storyboard dibuat. Jelaskan lokasi, posisi danau/pohon/bangku/jalan, bangunan, waktu, dan cuaca." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
+       <p style={{ fontSize: 12, opacity: .72, marginTop: 6 }}>Deskripsi latar yang sama akan dimasukkan ke setiap prompt Flow. Elemen seperti danau, pohon, bangku, jalan, dan bangunan harus tetap ada dan tidak berpindah. Mas bisa mengeditnya sebelum membuat storyboard.</p>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
       <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan && !busy ? 1 : .5 }}>{busy ? "Membuat Prompt..." : scenes.length ? "Buat Ulang " + sceneCount + " Prompt Adegan Flow" : "Buat " + (sceneCount || 0) + " Prompt Adegan Flow"}</button>
       {scenes.length > 0 && <p style={{ fontSize: 12, opacity: .72, marginTop: 7 }}>Status storyboard: {storyboardOrigin === "saved" ? "memuat hasil tersimpan dari proyek" : "hasil terbaru dibuat pada sesi ini"}. Klik tombol di atas untuk membuat variasi aksi adegan baru. Identitas latar tetap dipakai pada semua klip.</p>}
