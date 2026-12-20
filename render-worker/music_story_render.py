@@ -1,0 +1,216 @@
+"""Render a complete Flow music-story project into one 16:9 MP4."""
+import json
+import math
+import os
+import subprocess
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote, urlparse
+
+import requests
+
+SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
+SERVICE_KEY = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+PROJECT_ID = os.environ["MUSIC_STORY_PROJECT_ID"]
+BUCKET = "gv-music-story-assets"
+if not SERVICE_KEY:
+    raise RuntimeError("SUPABASE_SECRET_KEY is required.")
+HEADERS = {"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"}
+HTTP = requests.Session()
+TIMEOUT = 180
+
+
+def api(method, path, **kwargs):
+    headers = {**HEADERS, **kwargs.pop("headers", {})}
+    response = HTTP.request(method, SUPABASE_URL + path, headers=headers, timeout=TIMEOUT, **kwargs)
+    if not response.ok:
+        raise RuntimeError(f"Supabase {method} {path} failed ({response.status_code}): {response.text[:1000]}")
+    if response.content and "application/json" in response.headers.get("content-type", ""):
+        return response.json()
+    return response.content
+
+
+def patch_project(values, expected_status=None):
+    params = {"id": f"eq.{PROJECT_ID}"}
+    if expected_status:
+        params["render_status"] = f"eq.{expected_status}"
+    return api("PATCH", "/rest/v1/gv_music_story_projects", params=params, json=values,
+               headers={"Prefer": "return=representation"})
+
+
+def download_object(path, destination):
+    encoded = quote(path, safe="/")
+    response = HTTP.get(f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{encoded}",
+                        headers=HEADERS, stream=True, timeout=300)
+    if not response.ok:
+        raise RuntimeError(f"Gagal mengunduh {path}: HTTP {response.status_code} {response.text[:500]}")
+    with open(destination, "wb") as output:
+        for chunk in response.iter_content(1024 * 1024):
+            if chunk:
+                output.write(chunk)
+
+
+def probe_duration(path):
+    value = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(path)], text=True
+    ).strip()
+    duration = float(value)
+    if not math.isfinite(duration) or duration <= 0:
+        raise RuntimeError(f"Durasi media tidak valid: {path.name}")
+    return duration
+
+
+def upload_tus(bucket, object_path, source):
+    import base64
+    project_ref = urlparse(SUPABASE_URL).hostname.split(".")[0]
+    endpoint = f"https://{project_ref}.storage.supabase.co/storage/v1/upload/resumable"
+    size = os.path.getsize(source)
+    def enc(value):
+        return base64.b64encode(value.encode()).decode()
+    metadata = ",".join([
+        f"bucketName {enc(bucket)}", f"objectName {enc(object_path)}",
+        f"contentType {enc('video/mp4')}", f"cacheControl {enc('3600')}"
+    ])
+    headers = {**HEADERS, "Tus-Resumable": "1.0.0", "Upload-Length": str(size),
+               "Upload-Metadata": metadata, "x-upsert": "true",
+               "Content-Type": "application/offset+octet-stream"}
+    response = HTTP.post(endpoint, headers=headers, data=b"", timeout=120)
+    if response.status_code != 201 or not response.headers.get("Location"):
+        raise RuntimeError(f"Gagal memulai upload hasil render: {response.status_code} {response.text[:800]}")
+    upload_url = response.headers["Location"]
+    if upload_url.startswith("/"):
+        upload_url = endpoint.split("/storage/")[0] + upload_url
+    offset = 0
+    with open(source, "rb") as file_obj:
+        while offset < size:
+            chunk = file_obj.read(min(6 * 1024 * 1024, size - offset))
+            result = HTTP.patch(upload_url, headers={**HEADERS, "Tus-Resumable": "1.0.0",
+                               "Upload-Offset": str(offset), "Content-Type": "application/offset+octet-stream",
+                               "x-upsert": "true"}, data=chunk, timeout=300)
+            if result.status_code != 204:
+                raise RuntimeError(f"Upload hasil render gagal pada byte {offset}: {result.status_code} {result.text[:800]}")
+            offset = int(result.headers.get("Upload-Offset", offset + len(chunk)))
+    if offset != size:
+        raise RuntimeError(f"Upload hasil render belum lengkap: {offset}/{size} byte.")
+
+
+def validate_project(project):
+    user_id = str(project["user_id"])
+    prefix = f"{user_id}/{PROJECT_ID}/"
+    audio_path = str(project.get("audio_storage_path") or "")
+    if not audio_path.startswith(prefix):
+        raise RuntimeError("Lokasi file musik proyek tidak valid.")
+    duration = float(project.get("duration_seconds") or 0)
+    if not math.isfinite(duration) or duration <= 0 or duration > 3600:
+        raise RuntimeError("Durasi musik tidak valid atau melebihi batas 60 menit.")
+    scenes = project.get("storyboard_data")
+    if not isinstance(scenes, list) or not scenes:
+        raise RuntimeError("Storyboard kosong.")
+    expected_count = math.ceil(duration / 10)
+    if len(scenes) != expected_count:
+        raise RuntimeError(f"Jumlah adegan tidak sesuai durasi musik. Dibutuhkan {expected_count}, tersedia {len(scenes)}.")
+    cursor = 0.0
+    for index, scene in enumerate(scenes):
+        seconds = float(scene.get("seconds") or 0)
+        start = float(scene.get("start_seconds") or 0)
+        path = str(scene.get("clip_storage_path") or "")
+        expected = min(10.0, duration - cursor)
+        if not 0 < seconds <= 10.0001 or not path.startswith(prefix):
+            raise RuntimeError(f"Video adegan {index + 1} belum tersedia atau tidak valid.")
+        if abs(start - cursor) > 0.15 or abs(seconds - expected) > 0.15:
+            raise RuntimeError(f"Rentang waktu adegan {index + 1} tidak berurutan atau tidak sesuai durasi.")
+        cursor += seconds
+    if abs(cursor - duration) > 0.2:
+        raise RuntimeError("Total durasi storyboard tidak sama dengan durasi musik.")
+    return duration, scenes, audio_path
+
+
+def render(project):
+    duration, scenes, audio_storage_path = validate_project(project)
+    user_id = str(project["user_id"])
+    with tempfile.TemporaryDirectory(prefix="gv-music-story-") as temp:
+        folder = Path(temp)
+        audio_path = folder / "music-source"
+        download_object(audio_storage_path, audio_path)
+        audio_duration = probe_duration(audio_path)
+        if abs(audio_duration - duration) > 1.5:
+            raise RuntimeError(f"Durasi audio aktual ({audio_duration:.2f}s) berbeda jauh dari durasi proyek ({duration:.2f}s).")
+        clip_paths = []
+        for index, scene in enumerate(scenes):
+            clip = folder / f"scene-{index + 1:03d}.mp4"
+            download_object(scene["clip_storage_path"], clip)
+            clip_duration = probe_duration(clip)
+            required = float(scene["seconds"])
+            if clip_duration + 0.15 < required:
+                raise RuntimeError(f"Video adegan {index + 1} hanya {clip_duration:.2f} detik; perlu minimal {required:.2f} detik.")
+            clip_paths.append(clip)
+        patch_project({"render_progress": 25, "updated_at": datetime.now(timezone.utc).isoformat()})
+        filters = []
+        labels = []
+        command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(audio_path)]
+        for index, clip in enumerate(clip_paths):
+            command += ["-i", str(clip)]
+            seconds = float(scenes[index]["seconds"])
+            label = f"v{index}"
+            filters.append(
+                f"[{index + 1}:v:0]trim=duration={seconds:.5f},setpts=PTS-STARTPTS,"
+                "scale=1920:1080:force_original_aspect_ratio=increase,"
+                "crop=1920:1080,fps=30,setsar=1,format=yuv420p"
+                f"[{label}]"
+            )
+            labels.append(f"[{label}]")
+        filters.append("".join(labels) + f"concat=n={len(labels)}:v=1:a=0[outv]")
+        output = folder / "getaran-virtual-final.mp4"
+        command += ["-filter_complex", ";".join(filters), "-map", "[outv]", "-map", "0:a:0",
+                    "-t", f"{duration:.5f}", "-c:v", "libx264", "-preset", "veryfast",
+                    "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                    "-movflags", "+faststart", str(output)]
+        patch_project({"render_progress": 40, "updated_at": datetime.now(timezone.utc).isoformat()})
+        subprocess.run(command, check=True, timeout=5 * 60 * 60)
+        rendered_duration = probe_duration(output)
+        if abs(rendered_duration - duration) > 0.35:
+            raise RuntimeError(f"Durasi hasil render {rendered_duration:.2f}s tidak sesuai musik {duration:.2f}s.")
+        patch_project({"render_progress": 90, "updated_at": datetime.now(timezone.utc).isoformat()})
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        object_path = f"{user_id}/{PROJECT_ID}/rendered/getaran-virtual-{stamp}.mp4"
+        upload_tus(BUCKET, object_path, output)
+        patch_project({
+            "render_status": "completed", "render_progress": 100, "render_error": None,
+            "render_output_bucket": BUCKET, "render_output_path": object_path,
+            "render_completed_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        })
+        print(json.dumps({"success": True, "project_id": PROJECT_ID, "output_path": object_path,
+                          "duration_seconds": rendered_duration, "bytes": os.path.getsize(output)}))
+
+
+def main():
+    rows = api("GET", "/rest/v1/gv_music_story_projects",
+               params={"id": f"eq.{PROJECT_ID}", "select": "*", "limit": "1"})
+    if not rows:
+        raise RuntimeError("Proyek musik tidak ditemukan.")
+    project = rows[0]
+    if project.get("render_status") not in ("queued", "processing"):
+        raise RuntimeError(f"Status render tidak siap: {project.get('render_status')}")
+    claimed = patch_project({
+        "render_status": "processing", "render_progress": 5, "render_error": None,
+        "render_started_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }, expected_status="queued")
+    if not claimed:
+        raise RuntimeError("Proyek render sudah diambil worker lain atau status antrean berubah.")
+    try:
+        render(project)
+    except Exception as error:
+        patch_project({
+            "render_status": "failed", "render_error": str(error)[:4000],
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        })
+        raise
+
+
+if __name__ == "__main__":
+    main()
