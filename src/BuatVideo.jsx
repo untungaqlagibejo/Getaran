@@ -192,6 +192,30 @@ export default function BuatVideo({ userId }) {
     setRenderInfo({ status: data.render_status || "not_started", progress: Number(data.render_progress || 0), outputUrl, error: data.render_error || "" });
   }
 
+  async function useCharacterFromProject(sourceProjectId) {
+    if (!sourceProjectId) return;
+    setBusy(true); setError(""); setNotice("Memuat karakter dari proyek sebelumnya...");
+    try {
+      const { data, error: loadError } = await supabase.from("gv_music_story_projects")
+        .select("analysis_data").eq("id", sourceProjectId).eq("user_id", userId).single();
+      if (loadError) throw loadError;
+      const profile = data?.analysis_data?.character || {};
+      setCharacter({
+        name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria",
+        face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "",
+        body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "",
+        referenceFile: null, referencePath: profile.referencePath || ""
+      });
+      if (profile.referencePath) {
+        const { data: signed, error: signedError } = await supabase.storage.from(BUCKET).createSignedUrl(profile.referencePath, 3600);
+        if (signedError) throw signedError;
+        setSavedReferenceUrl(signed?.signedUrl || "");
+      } else setSavedReferenceUrl("");
+      setNotice("Profil karakter dari proyek sebelumnya berhasil digunakan. Prompt adegan perlu dibuat ulang agar identitasnya ikut masuk.");
+    } catch (e) { setError("Gagal memuat karakter: " + e.message); }
+    finally { setBusy(false); }
+  }
+
   async function requestRender() {
     if (!projectId || !readyToRender) return;
     setBusy(true); setError(""); setNotice("Mengirim proyek ke antrean render...");
@@ -251,6 +275,7 @@ export default function BuatVideo({ userId }) {
           ["notes","Ciri tambahan","Aksesori atau detail yang harus tetap"]
         ].map(([key,label,placeholder]) => <label key={key} style={{ display: "block", marginTop: 8 }}>{label}<input value={character[key]} onChange={e => setCharacter({ ...character, [key]: e.target.value })} placeholder={placeholder} style={inputStyle}/></label>)}
         <label style={{ display: "block", marginTop: 10 }}>Foto referensi karakter<input type="file" accept={ACCEPT_IMAGE} onChange={e => setCharacter({ ...character, referenceFile: e.target.files?.[0] || null })} style={inputStyle}/></label>
+        {savedProjects.some(item => item.id !== projectId) && <label style={{ display: "block", marginTop: 10 }}>Gunakan karakter dari proyek sebelumnya<select defaultValue="" onChange={e => useCharacterFromProject(e.target.value)} style={inputStyle}><option value="">Pilih proyek sumber karakter</option>{savedProjects.filter(item => item.id !== projectId).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
         {(previewUrl || savedReferenceUrl) && <><img src={previewUrl || savedReferenceUrl} alt="Referensi karakter" style={{ width: 120, height: 150, objectFit: "cover", borderRadius: 10, marginTop: 10 }}/>{savedReferenceUrl && !previewUrl && <p><a href={savedReferenceUrl} target="_blank" rel="noreferrer">Buka foto referensi karakter</a></p>}</>}
         {character.referencePath && <p style={{ fontSize: 12, color: "#16803d" }}>Foto referensi sudah tersimpan pada proyek.</p>}
         {profileSummary && <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>{profileSummary}</p>}
