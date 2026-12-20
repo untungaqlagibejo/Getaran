@@ -30,7 +30,7 @@ jobs:
         run: pip install -r requirements.txt
       - name: Validate worker Python syntax
         working-directory: render-worker
-        run: python -m py_compile worker.py shorts.py run_once.py test_shorts.py
+        run: python -m py_compile worker.py shorts.py run_once.py test_shorts.py music_story_render.py test_music_story_render.py
       - name: Test subtitle lyric alignment and seven-Shorts hook selection
         working-directory: render-worker
-        run: python -m unittest test_lyrics.py test_shorts.py
+        run: python -m unittest test_lyrics.py test_shorts.py test_music_story_render.py

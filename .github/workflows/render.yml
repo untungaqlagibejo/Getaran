@@ -4,18 +4,23 @@ on:
   workflow_dispatch:
     inputs:
       confirm_render:
-        description: "Aktifkan hanya jika memang ingin merender satu video dari antrean lama."
-        required: true
+        description: "Konfirmasi untuk menjalankan antrean render video lama."
+        required: false
         type: boolean
         default: false
+      music_story_project_id:
+        description: "ID proyek Buat Video (diisi otomatis oleh Supabase)."
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
   render:
-    if: inputs.confirm_render
-    name: Render one queued video
+    if: inputs.confirm_render && inputs.music_story_project_id == ''
+    name: Render one queued legacy video
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -83,4 +88,33 @@ jobs:
           name: getaran-ffmpeg-diagnostics-${{ github.run_id }}
           path: /tmp/getaran-ffmpeg-*.log
           if-no-files-found: ignore
-          retention-days: 7\n
+          retention-days: 7
+
+  music-story:
+    if: inputs.music_story_project_id != ''
+    name: Render complete Flow music-story project
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install minimal renderer dependency
+        run: pip install requests==2.32.5
+      - name: Validate music-story renderer
+        run: python -m py_compile render-worker/music_story_render.py
+      - name: Render and upload final MP4
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          MUSIC_STORY_PROJECT_ID: ${{ inputs.music_story_project_id }}
+        run: python render-worker/music_story_render.py
