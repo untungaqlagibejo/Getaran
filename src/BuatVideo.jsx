@@ -342,7 +342,9 @@ export default function BuatVideo({ userId }) {
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
-      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);\n      setStoryboardRevision(0);\n      setStoryboardOrigin("saved");
+      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);
+      setStoryboardRevision(0);
+      setStoryboardOrigin("saved");
       setPromptAudit(null);
       setRenderInfo({ status: data.render_status || "not_started", progress: Number(data.render_progress || 0), outputUrl: "", error: data.render_error || "" });
       setNotice("Proyek dimuat. Untuk melanjutkan unggah video, pilih adegan yang masih kosong.");
