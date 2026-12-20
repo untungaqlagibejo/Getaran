@@ -44,6 +44,18 @@ function buildAutomaticStory(title) {
     " Gunakan alur sinematik yang runtut: pembukaan, perkembangan konflik atau emosi, puncak perasaan, lalu penutup. Jaga kesinambungan lokasi, waktu, properti, dan karakter antar-klip.";
 }
 
+
+function buildAutomaticEnvironment(title, storyConcept) {
+  const text = (String(title || "") + " " + String(storyConcept || "")).toLowerCase();
+  if (/mimpi|harapan|berjuang|perjuang|jatuh|bangkit|usaha|masa depan/.test(text)) {
+    return "LOKASI UTAMA: plaza pejalan kaki di kawasan kota yang tenang. TATA LETAK TETAP: jalur pedestrian membentang dari depan ke belakang; deretan pohon peneduh berada di sisi kiri; bangku besi berada di bawah pohon besar pertama; deretan lampu jalan hitam berada di sisi kanan; gedung-gedung kota terlihat jauh di belakang. PENANDA WAJIB: jalur pedestrian, pohon besar di kiri, bangku besi, lampu jalan hitam, dan gedung jauh harus tetap ada dan berada pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: sore menjelang senja, cahaya hangat alami, cuaca cerah sedikit berawan.";
+  }
+  if (/rindu|merindu|menunggu|jarak|kembali|pulang|perpisah|berpisah|kehilangan|ditinggal|mantan|luka|kecewa|bohong|khianat|air mata|terluka/.test(text)) {
+    return "LOKASI UTAMA: taman kota di tepi danau. TATA LETAK TETAP: danau selalu berada di sisi kanan area taman; bangku kayu berada di bawah pohon besar di sisi kiri; jalan setapak melengkung melintas di depan bangku menuju tepian danau; pagar rendah mengikuti tepian danau; lampu taman hitam berjajar di sepanjang jalan setapak. PENANDA WAJIB: danau, pohon besar, bangku kayu, jalan setapak melengkung, pagar tepian, dan lampu taman harus selalu ada dengan posisi relatif yang sama di semua klip. WAKTU DAN CUACA: sore menjelang malam, cahaya keemasan lembut, cuaca cerah sedikit berawan.";
+  }
+  return "LOKASI UTAMA: taman kota yang tenang di tepi danau. TATA LETAK TETAP: danau selalu berada di sisi kanan area taman; bangku kayu berada di bawah pohon besar di sisi kiri; jalan setapak melengkung melintas di depan bangku menuju tepian danau; pagar rendah mengikuti tepian danau; lampu taman hitam berjajar di sepanjang jalan setapak. PENANDA WAJIB: danau, pohon besar, bangku kayu, jalan setapak melengkung, pagar tepian, dan lampu taman harus selalu ada dengan posisi relatif yang sama di semua klip. WAKTU DAN CUACA: sore menjelang malam, cahaya keemasan lembut, suasana sinematik realistis.";
+}
+
 function buildAutomaticCharacter(title, storyConcept, selectedGender = "Pria") {
   // Gender dipilih langsung oleh pengguna, bukan ditebak dari tema atau lirik.
   const gender = ["Pria", "Wanita", "Pasangan"].includes(selectedGender) ? selectedGender : "Pria";
@@ -155,7 +167,7 @@ function auditAllScenePrompts(scenes) {
   });
 }
 
-function makePrompt(scene, character, visualStyle, unusedContext, storyConcept) {
+function makePrompt(scene, character, visualStyle, unusedContext, storyConcept, environmentBible) {
   const portraitPrompt = getPortraitPrompt(character);
   const bodyPrompt = getBodyPrompt(character);
   const identity = character.name
@@ -183,7 +195,7 @@ export default function BuatVideo({ userId }) {
   const [music, setMusic] = useState(null);
   const [duration, setDuration] = useState(0);
 
-  const [storyConcept, setStoryConcept] = useState("");
+  const [storyConcept, setStoryConcept] = useState("");\n  const [environmentBible, setEnvironmentBible] = useState("");
   const [visualStyle, setVisualStyle] = useState("cinematic realistis");
   const [character, setCharacter] = useState({ name: "", age: "", gender: "Pria", face: "", hair: "", skin: "", body: "", outfit: "", notes: "", portraitPrompt: "", bodyPrompt: "" });
   const [characterAutoNotice, setCharacterAutoNotice] = useState("");
@@ -213,7 +225,7 @@ export default function BuatVideo({ userId }) {
   const readyToRender = scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath));
 
   async function chooseMusic(file) {
-    setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath("");
+    setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible("");
     setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
     if (!file) return;
     try {
@@ -243,7 +255,7 @@ export default function BuatVideo({ userId }) {
         id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
         duration_seconds: duration, lyrics_text: "", story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
-        analysis_data: { character: profile, visual_style: visualStyle, clip_limit_seconds: 10 },
+        analysis_data: { character: profile, visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10 },
         storyboard_data: scenes, status: scenes.length && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
       const { error: dbError } = await supabase.from("gv_music_story_projects").upsert(payload, { onConflict: "id" });
@@ -266,7 +278,7 @@ export default function BuatVideo({ userId }) {
   async function generateStoryboard() {
     if (!readyToPlan || busy) return;
     const activeStory = storyConcept.trim() || buildAutomaticStory(title);
-    const count = Math.ceil(duration / 10);
+    const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);\n    setEnvironmentBible(activeEnvironment);\n    const count = Math.ceil(duration / 10);
     const revision = scenes.length ? storyboardRevision + 1 : 0;
     const next = Array.from({ length: count }, (_, index) => {
       const start = index * 10;
@@ -278,11 +290,11 @@ export default function BuatVideo({ userId }) {
       const scene = {
         number: index + 1, totalScenes: count, start_seconds: start,
         end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
-        sceneDirection, prompt: "", videoPath: "", videoName: "",
+        sceneDirection, environmentBible: activeEnvironment, prompt: "", videoPath: "", videoName: "",
         previousPrompt: previous?.prompt || previous?.previousPrompt || "",
         previousSceneDirection: previous?.sceneDirection || ""
       };
-      scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric, activeStory);
+      scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric, activeStory, activeEnvironment);
 
       return scene;
     });
@@ -374,7 +386,7 @@ export default function BuatVideo({ userId }) {
       setSavedProjects(current => current.filter(projectItem => projectItem.id !== item.id));
       if (projectId === item.id) {
         setProjectId(""); setTitle(""); setMusic(null); setMusicPath(""); setDuration(0);
-        setStoryConcept(""); setScenes([]);
+        setStoryConcept(""); setEnvironmentBible(""); setScenes([]);
         setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
         setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null);
       }
@@ -391,7 +403,7 @@ export default function BuatVideo({ userId }) {
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
       setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setStoryConcept(data.story_concept || ""); 
-      setMusicPath(data.audio_storage_path || ""); setMusic(null);
+      setMusicPath(data.audio_storage_path || ""); setMusic(null);\n      setEnvironmentBible(data.analysis_data?.environment_bible || data.storyboard_data?.[0]?.environmentBible || "");
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
@@ -516,7 +528,7 @@ export default function BuatVideo({ userId }) {
       <button type="button" onClick={generateStoryConcept} disabled={!title.trim()} style={{ ...buttonStyle, marginTop: 8, opacity: title.trim() ? 1 : .5 }}>Buat Cerita Otomatis</button>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
       <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan && !busy ? 1 : .5 }}>{busy ? "Membuat Prompt..." : scenes.length ? "Buat Ulang " + sceneCount + " Prompt Adegan Flow" : "Buat " + (sceneCount || 0) + " Prompt Adegan Flow"}</button>
-      {scenes.length > 0 && <p style={{ fontSize: 12, opacity: .72, marginTop: 7 }}>Status storyboard: {storyboardOrigin === "saved" ? "memuat hasil tersimpan dari proyek" : "hasil terbaru dibuat pada sesi ini"}. Klik tombol di atas untuk membuat variasi aksi adegan baru.</p>}
+      {scenes.length > 0 && <p style={{ fontSize: 12, opacity: .72, marginTop: 7 }}>Status storyboard: {storyboardOrigin === "saved" ? "memuat hasil tersimpan dari proyek" : "hasil terbaru dibuat pada sesi ini"}. Klik tombol di atas untuk membuat variasi aksi adegan baru. Identitas latar tetap dipakai pada semua klip.</p>}
       <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Prompt disusun otomatis dari konsep cerita, identitas karakter, dan gaya visual. AI berbayar tidak digunakan pada tahap ini.</p>
     </div>
 
