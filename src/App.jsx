@@ -543,18 +543,31 @@ function PublicationManager({ userId, initialProjectId = "" }) {
 
   async function loadData() {
     setLoading(true); setError("");
-    const [projectResult, publicationResult] = await Promise.all([
+    const [projectResult, storyResult, publicationResult] = await Promise.all([
       supabase.from("gv_video_projects")
         .select("id,title,aspect_ratio,status,output_path,thumbnail_asset_id,video_asset_id,category,project_settings,created_at")
         .eq("user_id", userId).in("status", ["ready","completed","published"])
         .order("created_at", { ascending: false }),
+      supabase.from("gv_music_story_projects")
+        .select("id,title,render_status,render_output_bucket,render_output_path,thumbnail_asset_id,created_at")
+        .eq("user_id", userId).eq("render_status", "completed").not("render_output_path", "is", null)
+        .order("created_at", { ascending: false }),
       supabase.from("gv_video_publications")
-        .select("id,project_id,youtube_title,description,tags,playlist_name,scheduled_at,status,youtube_video_id,error_message,created_at")
+        .select("id,project_id,source_type,music_story_project_id,youtube_title,description,tags,playlist_name,scheduled_at,status,youtube_video_id,error_message,created_at")
         .eq("user_id", userId).order("created_at", { ascending: false })
     ]);
     if (projectResult.error) setError("Gagal memuat video siap publikasi: " + projectResult.error.message);
+    else if (storyResult.error) setError("Gagal memuat hasil Music Story: " + storyResult.error.message);
     else {
-      const projectRows = projectResult.data || [];
+      const videoRows = (projectResult.data || []).map(project => ({ ...project, source_type: "video" }));
+      const storyRows = (storyResult.data || []).map(project => ({
+        id: project.id, title: project.title, aspect_ratio: "16:9", status: "ready",
+        output_path: project.render_output_path, output_bucket: project.render_output_bucket,
+        thumbnail_asset_id: project.thumbnail_asset_id, category: "",
+        project_settings: { workflow_type: "music_story" }, source_type: "music_story",
+        created_at: project.created_at
+      }));
+      const projectRows = [...videoRows, ...storyRows].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       const thumbnailIds = [...new Set(projectRows.map(project => project.thumbnail_asset_id).filter(Boolean))];
       let thumbnailMap = {};
       if (thumbnailIds.length) {
@@ -569,7 +582,10 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       setProjects(projectRows.map(project => ({ ...project, thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "" })));
     }
     if (publicationResult.error) setError("Gagal memuat daftar publikasi: " + publicationResult.error.message);
-    else setPublications(publicationResult.data || []);
+    else setPublications((publicationResult.data || []).map(item => ({
+      ...item, source_type: item.source_type || "video",
+      project_id: item.project_id || item.music_story_project_id
+    })));
     setLoading(false);
   }
   async function loadYoutubeConnection() {
@@ -591,8 +607,8 @@ function PublicationManager({ userId, initialProjectId = "" }) {
   }, [userId]);
 
   const currentProject = projects.find(item => item.id === selectedProject);
-  const selectableProjects = projects.filter(project => project.project_settings?.workflow_type !== "kata_bijak_short"
-    && String(project.aspect_ratio || "").includes("16:9"));
+  const selectableProjects = projects.filter(project => project.source_type === "music_story" ||
+    (project.project_settings?.workflow_type !== "kata_bijak_short" && String(project.aspect_ratio || "").includes("16:9")));
   const selectableShorts = projects.filter(project => {
     const settings = project.project_settings || {};
     const parent = projects.find(item => item.id === selectedShortParent);
@@ -625,7 +641,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     setMetadataGenerating(true);
     setMetadataMessage("AI sedang membuat judul YouTube baru, deskripsi, dan tag dari genre serta subtitle/lirik video...");
     const { data, error: metadataError } = await supabase.functions.invoke("generate-publication-metadata", {
-      body: { project_id: id }
+      body: { project_id: id, source_type: project.source_type === "music_story" ? "music_story" : "video" }
     });
     if (requestId !== metadataRequestRef.current) return;
     setMetadataGenerating(false);
@@ -671,7 +687,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       setMetadataGenerating(true);
       setMetadataMessage("Melengkapi deskripsi dan tag otomatis dari lirik video...");
       const { data, error: metadataError } = await supabase.functions.invoke("generate-publication-metadata", {
-        body: { project_id: item.project_id }
+        body: { project_id: item.project_id, source_type: item.source_type === "music_story" ? "music_story" : "video" }
       });
       if (requestId !== metadataRequestRef.current) return;
       setMetadataGenerating(false);
@@ -714,7 +730,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       setBackfillProgress("Melengkapi metadata " + (index + 1) + " dari " + pending.length + ": " + (item.youtube_title || "Video"));
       try {
         const { data, error: metadataError } = await supabase.functions.invoke("generate-publication-metadata", {
-          body: { project_id: item.project_id }
+          body: { project_id: item.project_id, source_type: item.source_type === "music_story" ? "music_story" : "video" }
         });
         if (metadataError || data?.error || !data?.description || !Array.isArray(data?.tags) || data.tags.length < 5) {
           throw new Error(data?.error || metadataError?.message || "Hasil AI belum lengkap");
@@ -752,7 +768,11 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     }
     setSaving(true); setError(""); setMessage("");
     const payload = {
-      user_id: userId, project_id: selectedProject, youtube_title: cleanYoutubeTitle(title),
+      user_id: userId,
+      source_type: currentProject?.source_type === "music_story" ? "music_story" : "video",
+      project_id: currentProject?.source_type === "music_story" ? null : selectedProject,
+      music_story_project_id: currentProject?.source_type === "music_story" ? selectedProject : null,
+      youtube_title: cleanYoutubeTitle(title),
       description, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean),
       playlist_name: playlist || null, scheduled_at: scheduledAt,
       status: asScheduled ? "scheduled" : "draft",
