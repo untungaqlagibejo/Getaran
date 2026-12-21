@@ -196,7 +196,7 @@ function auditAllScenePrompts(scenes) {
     if (!/RASIO ASPEK:\s*16:9/i.test(prompt)) add("warning", "Rasio 16:9 belum tercantum.");
     if (!/RESOLUSI:\s*360p/i.test(prompt)) add("warning", "Resolusi 360p belum tercantum.");
     if (!/Omni 1\.2 Flash/i.test(prompt)) add("warning", "Model Omni 1.2 Flash belum tercantum.");
-    if (!/PROMPT POTRET:/i.test(prompt) || !/PROMPT BADAN:/i.test(prompt)) add("warning", "Identitas Potret dan Badan belum lengkap.");
+    if (!/REFERENSI KARAKTER FLOW:/i.test(prompt)) add("warning", "Instruksi penggunaan karakter referensi Flow belum tercantum.");
     if (!/ATURAN UNIVERSAL ORIENTASI OBJEK/i.test(prompt)) add("warning", "Aturan orientasi objek universal belum masuk.");
     if (!/AKSI VISUAL KHUSUS ADEGAN:/i.test(prompt)) add("warning", "Aksi khusus adegan belum tercantum.");
     if (/menghadap kamera|menatap langsung ke kamera|berpose ke arah kamera/i.test(lower)) add("warning", "Ada instruksi yang mungkin membuat karakter menghadap kamera.");
@@ -218,9 +218,7 @@ function removeLyricsFromPrompt(prompt) {
 }
 
 function makePrompt(scene, character, visualStyle, lyricText, storyConcept, environmentBible) {
-  const portraitIdentity = [character.face, character.hair, character.skin].filter(Boolean).join(". ") || "Gunakan wajah, rambut, usia, dan warna kulit persis dari gambar referensi potret yang dilampirkan pengguna.";
-  const bodyIdentity = [character.body, character.outfit].filter(Boolean).join(". ") || "Gunakan bentuk tubuh, proporsi, dan penampilan pakaian persis dari gambar referensi badan yang dilampirkan pengguna.";
-  const identity = "TOKOH CERITA BERDASARKAN LAGU: " + (character.gender === "Pasangan" ? "tampilkan sepasang tokoh pria dan wanita sebagai pasangan bila sesuai alur cerita." : character.gender === "Wanita" ? "tokoh utama adalah seorang wanita dewasa." : "tokoh utama adalah seorang pria dewasa.") + " Jumlah dan peran tokoh mengikuti peristiwa cerita; jangan menambahkan pemeran tanpa alasan. WAJIB gunakan gambar referensi karakter yang dilampirkan pengguna di Google Flow sebagai satu-satunya sumber identitas visual. Jangan mengganti atau menciptakan identitas wajah baru; pertahankan karakter referensi yang sama di semua klip.\\nPROMPT POTRET: " + portraitIdentity + "\\nPROMPT BADAN: " + bodyIdentity;
+  const identity = "TOKOH CERITA BERDASARKAN LAGU: " + (character.gender === "Pasangan" ? "tampilkan sepasang tokoh pria dan wanita sebagai pasangan bila sesuai alur cerita." : character.gender === "Wanita" ? "tokoh utama adalah seorang wanita dewasa." : "tokoh utama adalah seorang pria dewasa.") + " Jumlah dan peran tokoh mengikuti peristiwa cerita; jangan menambahkan pemeran tanpa alasan.\n\nREFERENSI KARAKTER FLOW: WAJIB gunakan karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow sebagai satu-satunya sumber identitas visual. Jangan membuat deskripsi wajah, rambut, warna kulit, bentuk tubuh, atau pakaian baru. Jangan mengganti, menafsirkan ulang, atau menciptakan karakter pengganti. Pertahankan karakter Flow yang sama persis di semua klip.";
   return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.\n" +
     "RASIO ASPEK: 16:9 (horizontal).\n" +
     "RESOLUSI: 360p.\n" +
