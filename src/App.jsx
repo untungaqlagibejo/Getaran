@@ -1717,21 +1717,27 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [shortEditMessage, setShortEditMessage] = useState("");
   const [youtubeKitBusyId, setYoutubeKitBusyId] = useState("");
   const [youtubeKit, setYoutubeKit] = useState(null);
+  const [youtubeKitSaving, setYoutubeKitSaving] = useState(false);
   const [youtubeKitError, setYoutubeKitError] = useState("");
   const [youtubeKitNotice, setYoutubeKitNotice] = useState("");
 
-  useEffect(() => {
-    if (!youtubeKit?.videoId) return;
+  async function saveYoutubeKit() {
+    if (!youtubeKit?.videoId || youtubeKitSaving) return;
     const targetVideo = videos.find(video => video.id === youtubeKit.videoId);
-    if (!targetVideo) return;
-    const timer = window.setTimeout(async () => {
-      let saveError = null;
+    if (!targetVideo) {
+      setYoutubeKitError("Video sumber tidak ditemukan. Muat ulang halaman lalu coba lagi.");
+      return;
+    }
+    setYoutubeKitSaving(true);
+    setYoutubeKitError("");
+    setYoutubeKitNotice("");
+    try {
       if (targetVideo.project_settings?.workflow_type === "music_story") {
         const { error } = await supabase.from("gv_music_story_projects")
           .update({ youtube_kit: { ...youtubeKit } })
           .eq("id", targetVideo.source_project_id)
           .eq("user_id", userId);
-        saveError = error;
+        if (error) throw error;
       } else {
         const nextSettings = {
           ...(targetVideo.project_settings || {}),
@@ -1741,26 +1747,19 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           .update({ project_settings: nextSettings })
           .eq("id", youtubeKit.videoId)
           .eq("user_id", userId);
-        saveError = error;
-        if (!error) setVideos(current => current.map(video => video.id === youtubeKit.videoId
-          ? { ...video, project_settings: nextSettings }
-          : video
-        ));
-      }
-      if (saveError) {
-        setYoutubeKitError("Gagal menyimpan instrumen permanen: " + saveError.message);
-        setYoutubeKitNotice("");
-        return;
+        if (error) throw error;
       }
       setVideos(current => current.map(video => video.id === youtubeKit.videoId
         ? { ...video, project_settings: { ...(video.project_settings || {}), youtube_kit: { ...youtubeKit } } }
         : video
       ));
-      setYoutubeKitError("");
-      setYoutubeKitNotice("✓ Instrumen tersimpan permanen di Supabase.");
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [youtubeKit, userId]);
+      setYoutubeKitNotice("✓ Perubahan instrumen berhasil disimpan permanen.");
+    } catch (saveError) {
+      setYoutubeKitError("Gagal menyimpan instrumen: " + (saveError?.message || "Kesalahan tidak diketahui"));
+    } finally {
+      setYoutubeKitSaving(false);
+    }
+  }
 
   async function createYoutubeKit(video) {
     const isMusicStory = video.project_settings?.workflow_type === "music_story";
@@ -2543,7 +2542,11 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             <label>Playlist YouTube<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
             <label>🗓️ Tanggal & Jam Tayang YouTube (WIB)<input type="datetime-local" value={youtubeKit.publishAt || ""} onChange={event => setYoutubeKit(current => ({ ...current, publishAt: event.target.value }))} /></label>
             <small>Atur tanggal dan jam ini juga di YouTube Studio saat memilih visibilitas “Jadwalkan”. Website hanya menyiapkan informasinya; YouTube yang akan menayangkan video sesuai jadwal setelah kamu menyimpannya di YouTube Studio.</small>
+            <button type="button" className="primary-button" onClick={saveYoutubeKit} disabled={youtubeKitSaving}>
+              {youtubeKitSaving ? "Menyimpan..." : "💾 Simpan Perubahan"}
+            </button>
             {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
+            {youtubeKitError && <div className="music-message error">{youtubeKitError}</div>}
           </section>}
 
           {isLandscapeResults && video.aspect_ratio === "16:9" && !video.externalUrl && <div className="shorts-folder-panel">
