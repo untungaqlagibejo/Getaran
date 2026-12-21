@@ -207,7 +207,7 @@ function auditAllScenePrompts(scenes) {
     if (!/RESOLUSI:\s*360p/i.test(prompt)) add("warning", "Resolusi 360p belum tercantum.");
     if (!/Omni 1\.2 Flash/i.test(prompt)) add("warning", "Model Omni 1.2 Flash belum tercantum.");
     if (!/REFERENSI KARAKTER FLOW:/i.test(prompt)) add("warning", "Instruksi penggunaan karakter referensi Flow belum tercantum.");
-    if (!/ATURAN UNIVERSAL ORIENTASI OBJEK/i.test(prompt)) add("warning", "Aturan orientasi objek universal belum masuk.");
+    if (!/ATURAN OBJEK:/i.test(prompt)) add("warning", "Aturan penggunaan objek belum tercantum.");
     if (!/AKSI VISUAL KHUSUS ADEGAN:/i.test(prompt)) add("warning", "Aksi khusus adegan belum tercantum.");
     if (/menghadap kamera|menatap langsung ke kamera|berpose ke arah kamera/i.test(lower)) add("warning", "Ada instruksi yang mungkin membuat karakter menghadap kamera.");
     const mentionsPhoto = /foto|fotografi|gambar|potret|album foto/.test(lyric);
