@@ -206,7 +206,9 @@ function removeLyricsFromPrompt(prompt) {
 }
 
 function makePrompt(scene, character, visualStyle, lyricText, storyConcept, environmentBible) {
-  const identity = "TOKOH CERITA BERDASARKAN LAGU: " + (character.gender === "Pasangan" ? "tampilkan sepasang tokoh pria dan wanita sebagai pasangan bila sesuai alur lirik." : character.gender === "Wanita" ? "tokoh utama adalah seorang wanita dewasa." : "tokoh utama adalah seorang pria dewasa.") + " Jumlah dan peran tokoh mengikuti peristiwa dalam lirik; jangan menambahkan pemeran tanpa alasan cerita. WAJIB gunakan gambar referensi karakter yang dilampirkan pengguna di Google Flow sebagai satu-satunya sumber identitas visual: wajah, rambut, usia, warna kulit, bentuk tubuh, dan penampilan. Jangan mengganti atau menciptakan identitas wajah baru; pertahankan karakter referensi yang sama di semua klip.";
+  const portraitIdentity = [character.face, character.hair, character.skin].filter(Boolean).join(". ") || "Gunakan wajah, rambut, usia, dan warna kulit persis dari gambar referensi potret yang dilampirkan pengguna.";
+  const bodyIdentity = [character.body, character.outfit].filter(Boolean).join(". ") || "Gunakan bentuk tubuh, proporsi, dan penampilan pakaian persis dari gambar referensi badan yang dilampirkan pengguna.";
+  const identity = "TOKOH CERITA BERDASARKAN LAGU: " + (character.gender === "Pasangan" ? "tampilkan sepasang tokoh pria dan wanita sebagai pasangan bila sesuai alur cerita." : character.gender === "Wanita" ? "tokoh utama adalah seorang wanita dewasa." : "tokoh utama adalah seorang pria dewasa.") + " Jumlah dan peran tokoh mengikuti peristiwa cerita; jangan menambahkan pemeran tanpa alasan. WAJIB gunakan gambar referensi karakter yang dilampirkan pengguna di Google Flow sebagai satu-satunya sumber identitas visual. Jangan mengganti atau menciptakan identitas wajah baru; pertahankan karakter referensi yang sama di semua klip.\\nPROMPT POTRET: " + portraitIdentity + "\\nPROMPT BADAN: " + bodyIdentity;
   return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.\n" +
     "RASIO ASPEK: 16:9 (horizontal).\n" +
     "RESOLUSI: 360p.\n" +
