@@ -483,11 +483,10 @@ export default function BuatVideo({ userId }) {
     const next = Array.from({ length: count }, (_, index) => {
       const start = index * 10;
       const seconds = Math.min(10, Math.max(0.001, duration - start));
-      const progress = count <= 1 ? 1 : index / (count - 1);
-      const storyBeat = progress < 0.2 ? "PEMBUKAAN: perkenalkan suasana, lokasi, dan keadaan tokoh secara jelas." : progress < 0.75 ? "PERKEMBANGAN: lanjutkan peristiwa dan emosi dari adegan sebelumnya; tunjukkan perubahan secara bertahap." : "PENUTUP: arahkan cerita menuju puncak emosi dan akhir yang terasa tuntas.";
+      const storyBeat = buildStoryBeat(index, count);
       const sceneLyrics = getLyricsForScene(index, count, lyricsText);
-      const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment);
-      const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision, next.map(item => item.sceneDirection));
+      const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment, next.map(item => item.environmentBible));
+      const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision + index, next.map(item => item.sceneDirection));
       const previous = scenes[index];
       const scene = {
         number: index + 1, totalScenes: count, lyric: sceneLyrics, start_seconds: start,
