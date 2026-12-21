@@ -46,7 +46,9 @@ function buildAutomaticStory(title) {
 
 
 function buildAutomaticEnvironment() {
-  return "Jaga dunia cerita dan karakter tetap konsisten, tetapi tentukan lokasi setiap adegan dari isi lirik dan perkembangan peristiwa. Jangan mengunci seluruh klip pada satu lokasi.";
+  // Panduan lokasi default sengaja kosong. Setiap adegan menentukan lokasinya
+  // sendiri dari potongan lirik; instruksi global tidak boleh menggandakan aturan lokasi.
+  return "";
 }
 
 function getLyricsForScene(index, count, lyricsText) {
@@ -95,8 +97,10 @@ function buildSceneEnvironment(index, count, lyricsText, storyConcept, baseEnvir
     : /perjalanan|kilometer|tempuh|melangkah|berjalan|menyusuri|pergi|jauh/.test(lyric) ? "perjalanan dan usaha mencapai tujuan"
     : "perkembangan emosi tokoh";
   const extra = String(baseEnvironment || "").trim();
-  return "LOKASI ADEGAN " + (index + 1) + ": " + chosen.name + ". WAKTU: " + chosen.time + ". CIRI VISUAL: " + chosen.detail + ". ARAH EMOSI: " + semantic + ". " +
-    (extra ? "PANDUAN DUNIA CERITA: " + extra + ". Jangan mengunci seluruh adegan pada satu lokasi." : "Jaga perpindahan lokasi sesuai peristiwa dan kesinambungan cerita.");
+  const continuity = extra
+    ? " PANDUAN KONTINUITAS: " + extra
+    : " Perpindahan lokasi hanya dilakukan bila didukung lirik atau perkembangan cerita.";
+  return "LOKASI ADEGAN " + (index + 1) + ": " + chosen.name + ". WAKTU: " + chosen.time + ". CIRI VISUAL: " + chosen.detail + ". ARAH EMOSI: " + semantic + "." + continuity;
 }
 
 function buildStoryBeat(index, count) {
@@ -267,7 +271,8 @@ function removeLyricsFromPrompt(prompt) {
 function makePrompt(scene, character, visualStyle, lyricText, storyConcept, environmentBible) {
   const identity = "REFERENSI KARAKTER FLOW: Gunakan hanya karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian. Jangan membuat deskripsi atau karakter pengganti. Pertahankan karakter yang sama persis di seluruh klip.";
   const location = scene.environmentBible || environmentBible || "Pilih lokasi yang paling sesuai dengan peristiwa adegan.";
-  const action = scene.sceneDirection || buildSceneDirection((scene.number || 1) - 1, scene.totalScenes || 1, "", storyConcept);
+  const rawAction = scene.sceneDirection || buildSceneDirection((scene.number || 1) - 1, scene.totalScenes || 1, "", storyConcept);
+  const action = String(rawAction).replace(/^\\s*AKSI:\\s*/i, "");
   const story = storyConcept ? String(storyConcept).trim() : "Bangun cerita visual yang selaras dengan tema lagu.";
   return [
     "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.",
@@ -279,7 +284,7 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
     "KONTEKS CERITA: " + story,
     "",
     "LOKASI ADEGAN: " + location,
-    "Lokasi boleh berubah mengikuti peristiwa dan petunjuk lirik. Pertahankan kesinambungan hanya jika adegan masih berada di tempat dan waktu yang sama.",
+    "Pilih lokasi berdasarkan potongan lirik dan peristiwa klip ini. Pertahankan lokasi hanya selama adegan masih berada di tempat dan waktu yang sama.",
     "",
     identity,
     "",
