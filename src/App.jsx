@@ -2106,8 +2106,11 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         throw insertError;
       }
 
-      const { error: projectError } = await supabase.from("gv_video_projects")
-        .update({ thumbnail_asset_id: asset.id }).eq("id", video.id).eq("user_id", userId);
+      const isMusicStory = video.project_settings?.workflow_type === "music_story" && video.source_project_id;
+      const projectTable = isMusicStory ? "gv_music_story_projects" : "gv_video_projects";
+      const projectId = isMusicStory ? video.source_project_id : video.id;
+      const { error: projectError } = await supabase.from(projectTable)
+        .update({ thumbnail_asset_id: asset.id }).eq("id", projectId).eq("user_id", userId);
       if (projectError) {
         await supabase.from("gv_media_assets").delete().eq("id", asset.id).eq("user_id", userId);
         await supabase.storage.from("gv-thumbnails").remove([path]);
@@ -2547,6 +2550,18 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             </button>
             {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
             {youtubeKitError && <div className="music-message error">{youtubeKitError}</div>}
+            <div className="youtube-kit-thumbnail-upload">
+              <label className="video-result-management-item" htmlFor={"youtube-kit-thumbnail-" + video.id}
+                style={{ cursor: uploadingThumbnailId === video.id ? "wait" : "pointer", opacity: uploadingThumbnailId === video.id ? 0.65 : 1 }}>
+                {uploadingThumbnailId === video.id ? "Mengunggah Thumbnail..." : "＋ Tambahkan Thumbnail"}
+              </label>
+              <input id={"youtube-kit-thumbnail-" + video.id} className="video-result-file-input" type="file"
+                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                disabled={uploadingThumbnailId === video.id}
+                onChange={event => uploadVideoThumbnail(video, event)} />
+              <small>Pilih gambar thumbnail sendiri (JPG, PNG, atau WEBP; maksimal 10 MB).</small>
+              {video.thumbnailUrl && <img src={video.thumbnailUrl} alt="Thumbnail YouTube yang dipilih" style={{ display: "block", width: "100%", maxWidth: 420, aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 8, marginTop: 8 }} />}
+            </div>
           </section>}
 
           {isLandscapeResults && video.aspect_ratio === "16:9" && !video.externalUrl && <div className="shorts-folder-panel">
