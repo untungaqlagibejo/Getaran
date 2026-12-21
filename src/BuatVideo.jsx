@@ -198,12 +198,8 @@ function auditAllScenePrompts(scenes) {
   });
 }
 
-function makePrompt(scene, character, visualStyle, unusedContext, storyConcept, environmentBible) {
-  const portraitPrompt = getPortraitPrompt(character);
-  const bodyPrompt = getBodyPrompt(character);
-  const identity = character.name
-    ? "IDENTITAS KARAKTER WAJIB: " + character.name + ".\nPROMPT POTRET: " + portraitPrompt + "\nPROMPT BADAN: " + bodyPrompt + "\nGunakan dua bagian ini sebagai identitas tetap pemeran. Jangan mengubah wajah, usia, rambut, warna kulit, bentuk tubuh, atau pakaian antar-klip."
-    : "KARAKTER: bila adegan membutuhkan manusia, gunakan satu karakter yang sama dan jangan mengubah identitasnya antar-klip.";
+function makePrompt(scene, character, visualStyle, lyricText, storyConcept, environmentBible) {
+  const identity = "TOKOH CERITA BERDASARKAN LAGU: " + (character.gender === "Pasangan" ? "tampilkan sepasang tokoh pria dan wanita sebagai pasangan bila sesuai alur lirik." : character.gender === "Wanita" ? "tokoh utama adalah seorang wanita dewasa." : "tokoh utama adalah seorang pria dewasa.") + " Jumlah dan peran tokoh mengikuti peristiwa dalam lirik; jangan menambahkan pemeran tanpa alasan cerita. WAJIB gunakan gambar referensi karakter yang dilampirkan pengguna di Google Flow sebagai satu-satunya sumber identitas visual: wajah, rambut, usia, warna kulit, bentuk tubuh, dan penampilan. Jangan mengganti atau menciptakan identitas wajah baru; pertahankan karakter referensi yang sama di semua klip.";
   return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.\n" +
     "RASIO ASPEK: 16:9 (horizontal).\n" +
     "RESOLUSI: 360p.\n" +
@@ -211,6 +207,7 @@ function makePrompt(scene, character, visualStyle, unusedContext, storyConcept, 
     "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".\n\n" +
     "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari tema judul lagu.") + "\n\n" +
     "KONTEKS CERITA / MAKNA ADEGAN: " + (storyConcept || "Bangun visual yang sesuai dengan tema judul lagu dan kesinambungan cerita.") + "\n\n" +
+    "LIRIK LAGU / SUMBER CERITA: " + (lyricText || "Lirik tidak disediakan; gunakan judul dan konsep cerita sebagai acuan.") + "\n\n" +
     "IDENTITAS LINGKUNGAN VISUAL (KUNCI WAJIB): " + (environmentBible || "Gunakan satu lokasi utama yang sama dan tetapkan seluruh ciri latarnya secara konsisten.") + "\n\n" +
     "ATURAN KUNCI LINGKUNGAN: anggap deskripsi lokasi di atas sebagai satu set fisik yang sama untuk semua klip. Pertahankan seluruh penanda latar, jumlah, bentuk, dan posisi relatifnya: danau tidak boleh hilang, pohon tidak boleh berpindah, bangku dan jalan tidak boleh berubah tempat, bangunan dan elemen lingkungan tidak boleh berganti. Sudut kamera boleh berubah, tetapi tata letak dunia fisik tetap sama. Jangan mengganti, menghapus, menambah, atau memindahkan elemen utama demi variasi kamera. Jika suatu elemen tidak terlihat karena sudut kamera, elemen itu tetap berada di tempat semula di luar bingkai. Lokasi hanya boleh berubah jika perpindahan tempat disebutkan secara jelas dalam alur adegan; selain itu wajib tetap di lokasi yang sama.\n\n" +
     identity + "\n\n" +
