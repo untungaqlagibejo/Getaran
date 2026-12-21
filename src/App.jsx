@@ -927,7 +927,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
           <label>1. Pilih video induk 16:9</label>
           <select value={selectedShortParent} onChange={event=>{ setSelectedShortParent(event.target.value); setSelectedProject(""); setTitle(""); setDescription(""); setTags(""); setMetadataMessage(""); }}>
             <option value="">Pilih video 16:9 untuk melihat Shorts...</option>
-            {selectableProjects.map(project=><option key={project.id} value={project.id}>{project.title}</option>)}
+            {selectableProjects.filter(project => project.source_type !== "music_story").map(project=><option key={project.id} value={project.id}>{project.title}</option>)}
           </select>
           {selectedShortParent && <div className="publication-short-choices">
             <label>2. Pilih Short yang akan di-upload ke YouTube</label>
