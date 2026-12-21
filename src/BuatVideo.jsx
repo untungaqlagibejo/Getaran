@@ -470,7 +470,7 @@ export default function BuatVideo({ userId }) {
     try {
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
-      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setStoryConcept(data.story_concept || ""); 
+      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setStoryConcept(data.story_concept || ""); setLyricsText(data.lyrics_text || ""); 
       setMusicPath(data.audio_storage_path || ""); setMusic(null);
       setEnvironmentBible(data.analysis_data?.environment_bible || data.storyboard_data?.[0]?.environmentBible || "");
       const profile = data.analysis_data?.character || {};
