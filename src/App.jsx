@@ -840,20 +840,27 @@ function PublicationManager({ userId, initialProjectId = "" }) {
         }
         throw new Error("Gagal menyiapkan upload YouTube: " + detail);
       }
-      if (!prepared?.upload_url) throw new Error(prepared?.error || "Server tidak mengembalikan alamat upload YouTube.");
-      const videoResponse = await fetch(prepared.video_url);
-      if (!videoResponse.ok) throw new Error("Gagal mengambil MP4 dari penyimpanan GETARAN.");
-      const videoBlob = await videoResponse.blob();
-      const uploadResponse = await fetch(prepared.upload_url, {
-        method: "PUT",
-        headers: { "Content-Type": prepared.mime_type || videoBlob.type || "video/mp4" },
-        body: videoBlob
-      });
-      const uploadResult = await uploadResponse.json().catch(() => ({}));
-      if (!uploadResponse.ok || !uploadResult.id) {
-        const detail = uploadResult?.error?.message || ("HTTP " + uploadResponse.status);
-        throw new Error("YouTube gagal menyelesaikan upload: " + detail);
+      if (!prepared?.job_id) throw new Error(prepared?.error || "Railway tidak mengembalikan ID pekerjaan upload.");
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      if (!accessToken) throw new Error("Sesi login GETARAN sudah berakhir. Silakan login ulang.");
+      const workerUrl = "https://youtube-upload-worker-production.up.railway.app";
+      let uploadResult = null;
+      for (let attempt = 0; attempt < 1200; attempt++) {
+        const statusResponse = await fetch(workerUrl + "/status/" + encodeURIComponent(prepared.job_id), {
+          headers: { "Authorization": "Bearer " + accessToken }
+        });
+        const statusData = await statusResponse.json().catch(() => ({}));
+        if (!statusResponse.ok) throw new Error(statusData.detail || "Gagal membaca status upload dari Railway.");
+        if (statusData.status === "completed" && statusData.youtube_video_id) {
+          uploadResult = { id: statusData.youtube_video_id };
+          break;
+        }
+        if (statusData.status === "failed") throw new Error(statusData.error || "Upload video ke YouTube gagal.");
+        if (attempt === 1199) throw new Error("Upload masih berjalan setelah batas waktu tunggu. Periksa status sebelum mencoba ulang.");
+        await new Promise(resolve => window.setTimeout(resolve, 3000));
       }
+      if (!uploadResult?.id) throw new Error("Railway belum menyelesaikan upload YouTube.");
       const { data: completed, error: completeError } = await supabase.functions.invoke("youtube-upload", {
         body: { action: "complete", publication_id: item.id, youtube_video_id: uploadResult.id }
       });
