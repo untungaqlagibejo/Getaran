@@ -1749,7 +1749,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         description: data.description,
         tags: data.tags.join(", "),
         playlist: data.playlist_name,
-        pinnedComment: data.pinned_comment
+        publishAt: ""
       });
     } catch (err) {
       setYoutubeKitError("Gagal membuat instrumen YouTube: " + (err instanceof Error ? err.message : "Kesalahan tidak diketahui"));
@@ -2493,8 +2493,9 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             <label>Judul YouTube<input maxLength={100} value={youtubeKit.title} onChange={event => setYoutubeKit(current => ({ ...current, title: event.target.value }))} /></label>
             <label>Deskripsi YouTube<textarea rows={7} value={youtubeKit.description} onChange={event => setYoutubeKit(current => ({ ...current, description: event.target.value }))} /></label>
             <label>Tag YouTube ({youtubeKit.tags.length}/500 karakter)<textarea rows={3} maxLength={500} value={youtubeKit.tags} onChange={event => setYoutubeKit(current => ({ ...current, tags: event.target.value.slice(0, 500) }))} /></label>
-            <label>Rekomendasi playlist<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
-            <label>Rekomendasi komentar sematan<textarea rows={3} value={youtubeKit.pinnedComment} onChange={event => setYoutubeKit(current => ({ ...current, pinnedComment: event.target.value }))} /></label>
+            <label>Playlist YouTube<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
+            <label>🗓️ Tanggal & Jam Tayang YouTube (WIB)<input type="datetime-local" value={youtubeKit.publishAt || ""} onChange={event => setYoutubeKit(current => ({ ...current, publishAt: event.target.value }))} /></label>
+            <small>Atur tanggal dan jam ini juga di YouTube Studio saat memilih visibilitas “Jadwalkan”. Website hanya menyiapkan informasinya; YouTube yang akan menayangkan video sesuai jadwal setelah kamu menyimpannya di YouTube Studio.</small>
             {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
           </section>}
 
