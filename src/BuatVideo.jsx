@@ -198,6 +198,13 @@ function auditAllScenePrompts(scenes) {
   });
 }
 
+function removeLyricsFromPrompt(prompt) {
+  return String(prompt || "").replace(
+    /LIRIK LAGU \/ SUMBER CERITA:[\\s\\S]*?(?=\\n\\nIDENTITAS LINGKUNGAN VISUAL \\(KUNCI WAJIB\\):)/i,
+    "LIRIK LAGU: tidak disertakan dalam prompt visual. Gunakan konsep dan arahan adegan sebagai panduan."
+  );
+}
+
 function makePrompt(scene, character, visualStyle, lyricText, storyConcept, environmentBible) {
   const identity = "TOKOH CERITA BERDASARKAN LAGU: " + (character.gender === "Pasangan" ? "tampilkan sepasang tokoh pria dan wanita sebagai pasangan bila sesuai alur lirik." : character.gender === "Wanita" ? "tokoh utama adalah seorang wanita dewasa." : "tokoh utama adalah seorang pria dewasa.") + " Jumlah dan peran tokoh mengikuti peristiwa dalam lirik; jangan menambahkan pemeran tanpa alasan cerita. WAJIB gunakan gambar referensi karakter yang dilampirkan pengguna di Google Flow sebagai satu-satunya sumber identitas visual: wajah, rambut, usia, warna kulit, bentuk tubuh, dan penampilan. Jangan mengganti atau menciptakan identitas wajah baru; pertahankan karakter referensi yang sama di semua klip.";
   return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.\n" +
@@ -207,7 +214,6 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
     "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".\n\n" +
     "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari tema judul lagu.") + "\n\n" +
     "KONTEKS CERITA / MAKNA ADEGAN: " + (storyConcept || "Bangun visual yang sesuai dengan tema judul lagu dan kesinambungan cerita.") + "\n\n" +
-    "LIRIK LAGU / SUMBER CERITA: " + (lyricText || "Lirik tidak disediakan; gunakan judul dan konsep cerita sebagai acuan.") + "\n\n" +
     "IDENTITAS LINGKUNGAN VISUAL (KUNCI WAJIB): " + (environmentBible || "Gunakan satu lokasi utama yang sama dan tetapkan seluruh ciri latarnya secara konsisten.") + "\n\n" +
     "ATURAN KUNCI LINGKUNGAN: anggap deskripsi lokasi di atas sebagai satu set fisik yang sama untuk semua klip. Pertahankan seluruh penanda latar, jumlah, bentuk, dan posisi relatifnya: danau tidak boleh hilang, pohon tidak boleh berpindah, bangku dan jalan tidak boleh berubah tempat, bangunan dan elemen lingkungan tidak boleh berganti. Sudut kamera boleh berubah, tetapi tata letak dunia fisik tetap sama. Jangan mengganti, menghapus, menambah, atau memindahkan elemen utama demi variasi kamera. Jika suatu elemen tidak terlihat karena sudut kamera, elemen itu tetap berada di tempat semula di luar bingkai. Lokasi hanya boleh berubah jika perpindahan tempat disebutkan secara jelas dalam alur adegan; selain itu wajib tetap di lokasi yang sama.\n\n" +
     identity + "\n\n" +
@@ -503,7 +509,7 @@ export default function BuatVideo({ userId }) {
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
-      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);
+      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, prompt: removeLyricsFromPrompt(scene.prompt), videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);
       setStoryboardRevision(0);
       setStoryboardOrigin("saved");
       setPromptAudit(null);
