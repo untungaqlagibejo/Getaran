@@ -1646,6 +1646,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [youtubeKitBusyId, setYoutubeKitBusyId] = useState("");
   const [youtubeKit, setYoutubeKit] = useState(null);
   const [youtubeKitError, setYoutubeKitError] = useState("");
+  const [youtubeKitNotice, setYoutubeKitNotice] = useState("");
 
   async function createYoutubeKit(video) {
     const isMusicStory = video.project_settings?.workflow_type === "music_story";
@@ -1653,6 +1654,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     if (!projectId) { setYoutubeKitError("ID proyek video tidak ditemukan."); return; }
     setYoutubeKitBusyId(video.id);
     setYoutubeKitError("");
+    setYoutubeKitNotice("");
     setYoutubeKit(null);
     try {
       const { data, error: invokeError } = await supabase.functions.invoke("generate-publication-metadata", {
@@ -2275,9 +2277,10 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         <label>Tag YouTube<textarea rows={3} value={youtubeKit.tags} onChange={event => setYoutubeKit(current => ({ ...current, tags: event.target.value }))} /></label>
         <label>Rekomendasi playlist<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
         <label>Rekomendasi komentar sematan<textarea rows={3} value={youtubeKit.pinnedComment} onChange={event => setYoutubeKit(current => ({ ...current, pinnedComment: event.target.value }))} /></label>
+        {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
         <div className="shorts-crop-actions">
           <button type="button" onClick={() => setYoutubeKit(null)}>Tutup</button>
-          <button type="button" className="studio-render-button" onClick={() => navigator.clipboard?.writeText("JUDUL YOUTUBE\n" + youtubeKit.title + "\n\nDESKRIPSI\n" + youtubeKit.description + "\n\nTAG\n" + youtubeKit.tags + "\n\nPLAYLIST\n" + youtubeKit.playlist + "\n\nKOMENTAR SEMATAN\n" + youtubeKit.pinnedComment).then(() => setMessage("Seluruh instrumen YouTube berhasil disalin."))}>Salin Semua Instrumen</button>
+          <button type="button" className="studio-render-button" onClick={() => { const payload = "JUDUL YOUTUBE\n" + youtubeKit.title + "\n\nDESKRIPSI\n" + youtubeKit.description + "\n\nTAG\n" + youtubeKit.tags + "\n\nPLAYLIST\n" + youtubeKit.playlist + "\n\nKOMENTAR SEMATAN\n" + youtubeKit.pinnedComment; if (navigator.clipboard?.writeText) navigator.clipboard.writeText(payload).then(() => setYoutubeKitNotice("Seluruh instrumen YouTube berhasil disalin.")).catch(() => setYoutubeKitError("Gagal menyalin. Salin setiap kolom secara manual.")); else setYoutubeKitError("Clipboard tidak tersedia. Salin setiap kolom secara manual."); }}>Salin Semua Instrumen</button>
         </div>
       </div>
     </div>}
