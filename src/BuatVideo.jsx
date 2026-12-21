@@ -77,6 +77,45 @@ function buildAutomaticEnvironment(title, storyConcept) {
   return match ? match.value : "LOKASI UTAMA: jalan pedestrian di kawasan kota lama Indonesia pada pagi hari. TATA LETAK TETAP: deretan bangunan berarsitektur kolonial berada di latar belakang; trotoar batu membentang dari depan ke belakang; satu pohon peneduh besar berada di kiri; bangku besi berada di bawah pohon; lampu jalan klasik berada di kanan. PENANDA WAJIB: bangunan kota lama, trotoar batu, pohon besar, bangku besi, dan lampu jalan tetap berada pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: pagi cerah dengan cahaya lembut.";
 }
 
+function getLyricsForScene(index, count, lyricsText) {
+  const lines = String(lyricsText || "").split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+  if (!lines.length) return "";
+  const start = Math.floor(index * lines.length / Math.max(1, count));
+  const end = Math.max(start + 1, Math.floor((index + 1) * lines.length / Math.max(1, count)));
+  return lines.slice(start, end).join(" ").toLowerCase();
+}
+
+function buildSceneEnvironment(index, count, lyricsText, storyConcept, baseEnvironment) {
+  const lyric = getLyricsForScene(index, count, lyricsText);
+  const text = (lyric + " " + String(storyConcept || "")).toLowerCase();
+  const places = [
+    { test: /kamar|ranjang|tidur|bantal|selimut|rumah|pulang|pintu|jendela/, name: "interior rumah sederhana yang hangat", time: "cahaya pagi atau sore yang lembut", detail: "ruang keluarga dan jendela rumah dengan tata ruang realistis" },
+    { test: /pantai|laut|ombak|pasir|pesisir|perahu/, name: "pantai terbuka di pesisir Jawa", time: "senja dengan cahaya keemasan dan angin laut", detail: "garis ombak, pasir, dan cakrawala laut" },
+    { test: /stasiun|kereta|rel|peron|tiket/, name: "peron stasiun kereta di Jawa", time: "sore mendung dengan cahaya alami", detail: "rel, bangku peron, dan kanopi stasiun" },
+    { test: /hujan|gerimis|payung|basah|mendung/, name: "jalan kota setelah hujan", time: "sore atau malam dengan pantulan cahaya di jalan basah", detail: "trotoar basah, genangan kecil, dan bangunan kota" },
+    { test: /jalan|melangkah|pergi|berjalan|perjalanan|kendara|motor|mobil/, name: "jalan pedestrian kawasan kota Indonesia", time: "pagi hari dengan cahaya alami", detail: "trotoar, pepohonan, dan bangunan di sepanjang jalan" },
+    { test: /sawah|desa|kampung|ladang|petani|padi/, name: "jalan kecil di pedesaan Jawa dekat persawahan", time: "pagi cerah dengan kabut tipis", detail: "hamparan sawah, pematang, dan rumah desa" },
+    { test: /gunung|bukit|lembah|kabut|pendaki/, name: "jalur perbukitan dengan pemandangan alam", time: "pagi berkabut dengan cahaya lembut", detail: "lereng hijau, pepohonan, dan cakrawala pegunungan" },
+    { test: /sungai|jembatan|air mengalir|tepi air/, name: "jembatan kecil di tepi sungai", time: "sore teduh", detail: "aliran sungai, pagar jembatan, dan pepohonan tepi air" },
+    { test: /kafe|cafe|kopi|meja|kursi|minum/, name: "kafe kecil bernuansa hangat", time: "sore menjelang malam", detail: "meja kayu, jendela besar, dan pencahayaan hangat" },
+    { test: /kantor|kerja|pekerjaan|sekolah|kelas|belajar/, name: "lingkungan aktivitas sehari-hari di kawasan kota", time: "siang hari dengan cahaya natural", detail: "ruang aktivitas sederhana dan area luar gedung" },
+    { test: /taman|bunga|pohon|bangku|daun/, name: "taman kota yang rindang", time: "sore dengan cahaya matahari menembus pepohonan", detail: "jalur taman, pepohonan, dan bangku taman" }
+  ];
+  const match = places.find(place => place.test.test(text));
+  const fallback = [
+    { name: "interior rumah sederhana", time: "pagi dengan cahaya lembut", detail: "ruang keluarga dan jendela rumah" },
+    { name: "jalan pedestrian kawasan kota", time: "siang dengan cahaya alami", detail: "trotoar dan deretan bangunan kota" },
+    { name: "kafe kecil dengan jendela menghadap jalan", time: "sore menjelang malam", detail: "meja kayu dan jendela besar" },
+    { name: "taman kota yang rindang", time: "senja dengan cahaya keemasan", detail: "jalur taman dan pepohonan" },
+    { name: "halte atau area keberangkatan transportasi umum", time: "sore mendung terang", detail: "bangku tunggu dan area kendaraan di kejauhan" }
+  ][Math.min(fallback.length - 1, Math.floor(index * 5 / Math.max(1, count)))];
+  const chosen = match || fallback;
+  const continuity = String(baseEnvironment || "").trim();
+  return "LOKASI ADEGAN " + (index + 1) + ": " + chosen.name + ". WAKTU/CUACA: " + chosen.time + ". CIRI VISUAL: " + chosen.detail + ". " +
+    (lyric ? "PETUNJUK LIRIK ADEGAN: " + lyric + ". " : "") +
+    (continuity ? "PANDUAN TAMBAHAN PENGGUNA: " + continuity + ". Gunakan hanya sebagai panduan kesinambungan, bukan perintah untuk memaksa semua adegan berada di satu tempat." : "Pilih detail lokasi yang paling sesuai dengan potongan lirik dan perkembangan cerita.");
+}
+
 function inferSongCharacterGender(title, storyConcept, lyricsText) {
   const text = (String(title || "") + " " + String(storyConcept || "") + " " + String(lyricsText || "")).toLowerCase();
   const couple = /kita|berdua|pasangan|kekasih|bersama|cinta kita|kau dan aku|aku dan kamu|suami|istri|pernikahan|menikah/.test(text);
@@ -216,8 +255,8 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
     "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".\n\n" +
     "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari tema judul lagu.") + "\n\n" +
     "KONTEKS CERITA / MAKNA ADEGAN: " + (storyConcept || "Bangun visual yang sesuai dengan tema judul lagu dan kesinambungan cerita.") + "\n\n" +
-    "IDENTITAS LINGKUNGAN VISUAL (KUNCI WAJIB): " + (environmentBible || "Gunakan satu lokasi utama yang sama dan tetapkan seluruh ciri latarnya secara konsisten.") + "\n\n" +
-    "ATURAN KUNCI LINGKUNGAN: anggap deskripsi lokasi di atas sebagai satu set fisik yang sama untuk semua klip. Pertahankan seluruh penanda latar, jumlah, bentuk, dan posisi relatifnya: danau tidak boleh hilang, pohon tidak boleh berpindah, bangku dan jalan tidak boleh berubah tempat, bangunan dan elemen lingkungan tidak boleh berganti. Sudut kamera boleh berubah, tetapi tata letak dunia fisik tetap sama. Jangan mengganti, menghapus, menambah, atau memindahkan elemen utama demi variasi kamera. Jika suatu elemen tidak terlihat karena sudut kamera, elemen itu tetap berada di tempat semula di luar bingkai. Lokasi hanya boleh berubah jika perpindahan tempat disebutkan secara jelas dalam alur adegan; selain itu wajib tetap di lokasi yang sama.\n\n" +
+    "LOKASI DAN SUASANA KHUSUS ADEGAN INI: " + (scene.environmentBible || environmentBible || "Tentukan lokasi dari potongan lirik dan peristiwa adegan ini.") + "\n\n" +
+    "ATURAN LOKASI: lokasi boleh dan harus berubah ketika lirik, peristiwa, atau perkembangan cerita membutuhkan tempat berbeda. Jangan mengunci seluruh klip pada satu lokasi. Jaga kesinambungan hanya untuk adegan yang memang berlangsung di tempat dan waktu yang sama; perpindahan lokasi harus terasa wajar dan sesuai alur. Jangan membuat perpindahan acak tanpa alasan cerita.\n\n" +
     identity + "\n\n" +
     "ARAH ALUR ADEGAN: " + (scene.storyBeat || "Lanjutkan alur cerita secara runtut dari klip sebelumnya.") + "\n\n" +
     "AKSI VISUAL KHUSUS ADEGAN: " + (scene.sceneDirection || buildSceneDirection(scene.number - 1, scene.totalScenes || 1, "", storyConcept)) + "\n\n" +
@@ -225,7 +264,7 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
     "ATURAN UTAMA VIDEO LATAR GETARAN VIRTUAL: BUAT VIDEO CERITA NARATIF YANG MEMVISUALKAN ISI, MAKNA, DAN PERISTIWA DALAM LIRIK. KARAKTER ADALAH PEMERAN DALAM CERITA, BUKAN PENYANYI. DILARANG menampilkan karakter sedang menyanyikan lagu, menggerakkan bibir mengikuti musik/lirik (lip-sync), memegang mikrofon, tampil di panggung, konser, karaoke, atau studio rekaman. Jangan membuat adegan performa musik. Jika ada karakter, tampilkan mereka sedang mengalami dan melakukan tindakan nyata sesuai konsep cerita: berinteraksi, berjalan, bekerja, bertemu, berpisah, menunggu, mengingat, atau aktivitas lain yang relevan dengan cerita. Jika adegan lebih kuat tanpa manusia, tampilkan lokasi, suasana, dan objek yang bermakna. Musik hanya menjadi audio latar; visual harus menceritakan lagu, bukan memperlihatkan orang menyanyikannya.\n\n" +
     "ARAHAN PERILAKU KARAKTER: karakter berinteraksi secara natural dengan benda dan lingkungan dalam cerita, tidak berpose untuk kamera. Arah pandangan mengikuti aktivitas yang sedang dilakukan.\n\n" +
     "ADEGAN: gambarkan konsep cerita secara visual, emosional, dan natural. Tampilkan satu aksi cerita utama yang sederhana dan dapat selesai dalam " + scene.seconds + " detik. Gerakan tubuh dan ekspresi realistis, kamera bergerak halus, pencahayaan sinematik. Jangan mengganti aksi cerita dengan adegan bernyanyi atau performa musik.\n\n" +
-    "KONTINUITAS: pertahankan identitas karakter, gaya visual, palet warna, dan dunia cerita dari klip sebelumnya. Jangan menambahkan teks, subtitle, logo, watermark, atau karakter baru yang tidak diperlukan. Satu adegan kontinu, tanpa montage atau pergantian lokasi mendadak.";
+    "KONTINUITAS: pertahankan identitas karakter, gaya visual, dan kesinambungan alur dari klip sebelumnya. Lokasi, waktu, dan suasana boleh berubah mengikuti lirik dan perkembangan cerita; buat transisi yang masuk akal, bukan perpindahan mendadak tanpa sebab. Jangan menambahkan teks, subtitle, logo, watermark, atau karakter baru yang tidak diperlukan. Satu adegan kontinu, tanpa montage.";
 }
 
 export default function BuatVideo({ userId }) {
@@ -405,7 +444,7 @@ export default function BuatVideo({ userId }) {
   function generateStoryConcept() {
     const generated = buildAutomaticStory(title);
     setStoryConcept(generated);
-    setNotice("Konsep cerita otomatis dibuat dari judul lagu. Masih bisa diedit sebelum membuat storyboard.");
+    setNotice("Konsep cerita otomatis dibuat dari judul lagu. Lokasi tiap adegan akan ditentukan lagi dari potongan liriknya.");
     setError("");
   }
 
@@ -421,12 +460,12 @@ export default function BuatVideo({ userId }) {
       const seconds = Math.min(10, Math.max(0.001, duration - start));
       const progress = count <= 1 ? 1 : index / (count - 1);
       const storyBeat = progress < 0.2 ? "PEMBUKAAN: perkenalkan suasana, lokasi, dan keadaan tokoh secara jelas." : progress < 0.75 ? "PERKEMBANGAN: lanjutkan peristiwa dan emosi dari adegan sebelumnya; tunjukkan perubahan secara bertahap." : "PENUTUP: arahkan cerita menuju puncak emosi dan akhir yang terasa tuntas.";
-      const sceneDirection = buildSceneDirection(index, count, lyricsText, activeStory, revision);
+      const sceneLyrics = getLyricsForScene(index, count, lyricsText);\n      const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment);\n      const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision);
       const previous = scenes[index];
       const scene = {
         number: index + 1, totalScenes: count, start_seconds: start,
         end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
-        sceneDirection, environmentBible: activeEnvironment, prompt: "", videoPath: "", videoName: "",
+        sceneDirection, environmentBible: sceneEnvironment, prompt: "", videoPath: "", videoName: "",
         previousPrompt: previous?.prompt || previous?.previousPrompt || "",
         previousSceneDirection: previous?.sceneDirection || ""
       };
@@ -631,7 +670,7 @@ export default function BuatVideo({ userId }) {
       <label>Konsep cerita visual<textarea value={storyConcept} onChange={e => setStoryConcept(e.target.value)} rows={4} placeholder="Konsep cerita akan dibuat otomatis dari judul lagu, atau bisa ditulis sendiri." style={{ ...inputStyle, resize: "vertical" }}/></label>
       <label style={{ display: "block", marginTop: 10 }}>Lirik lagu<textarea value={lyricsText} onChange={e => setLyricsText(e.target.value)} rows={6} placeholder="Tempel lirik lagu agar pemeran dan adegan mengikuti isi lagu." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
       <button type="button" onClick={generateStoryConcept} disabled={!title.trim()} style={{ ...buttonStyle, marginTop: 8, opacity: title.trim() ? 1 : .5 }}>Buat Cerita Otomatis</button>
-       <label style={{ display: "block", marginTop: 10 }}>Identitas latar tetap (kunci lingkungan)<textarea value={environmentBible} onChange={e => setEnvironmentBible(e.target.value)} rows={6} placeholder="Akan dibuat otomatis saat storyboard dibuat. Jelaskan lokasi, posisi danau/pohon/bangku/jalan, bangunan, waktu, dan cuaca." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
+       <label style={{ display: "block", marginTop: 10 }}>Panduan kesinambungan lokasi (opsional)<textarea value={environmentBible} onChange={e => setEnvironmentBible(e.target.value)} rows={6} placeholder="Akan dibuat otomatis saat storyboard dibuat. Jelaskan lokasi, posisi danau/pohon/bangku/jalan, bangunan, waktu, dan cuaca." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
        <p style={{ fontSize: 12, opacity: .72, marginTop: 6 }}>Deskripsi latar yang sama akan dimasukkan ke setiap prompt Flow. Elemen seperti danau, pohon, bangku, jalan, dan bangunan harus tetap ada dan tidak berpindah. Mas bisa mengeditnya sebelum membuat storyboard.</p>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
       <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan && !busy ? 1 : .5 }}>{busy ? "Membuat Prompt..." : scenes.length ? "Buat Ulang " + sceneCount + " Prompt Adegan Flow" : "Buat " + (sceneCount || 0) + " Prompt Adegan Flow"}</button>
