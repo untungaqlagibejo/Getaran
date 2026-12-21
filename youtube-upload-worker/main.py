@@ -18,12 +18,12 @@ class UploadRequest(BaseModel):
     upload_url: str
     mime_type: str = "video/mp4"
     size_bytes: int = Field(gt=0)
-    source_requires_auth: bool = False
+    source_authorization: str | None = None
 
 def allowed_source(url: str) -> bool:
     p = urlparse(url)
     host = (p.hostname or "").lower()
-    return p.scheme == "https" and (host.endswith(".supabase.co") or host.endswith(".supabase.in"))
+    return p.scheme == "https" and (host.endswith(".supabase.co") or host.endswith(".supabase.in") or host == "www.googleapis.com")
 
 def allowed_upload(url: str) -> bool:
     p = urlparse(url)
@@ -44,7 +44,7 @@ async def verify_user(token: str) -> dict:
 
 async def run_upload(job_id: str, req: UploadRequest, token: str):
     job = JOBS[job_id]
-    source_headers = {"Authorization": "Bearer " + token} if req.source_requires_auth else {}
+    source_headers = {"Authorization": req.source_authorization} if req.source_authorization else {}
     sent = 0
     try:
         timeout = httpx.Timeout(connect=30, read=180, write=180, pool=30)
