@@ -651,8 +651,8 @@ export default function BuatVideo({ userId }) {
       for (let index = 0; index < count; index += 1) {
         const start = index * 10;
         const seconds = Math.min(10, Math.max(0.001, duration - start));
-        const storyBeat = buildStoryBeat(index, count, sceneLyrics);
         const sceneLyrics = getLyricsForScene(index, count, lyricsText);
+        const storyBeat = buildStoryBeat(index, count, sceneLyrics);
         const previousLocations = next.map(item => item.environmentBible);
         const previousDirections = next.map(item => item.sceneDirection);
         const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment, previousLocations);
