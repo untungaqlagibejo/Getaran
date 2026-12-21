@@ -639,7 +639,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     setDescription("");
     setTags("");
     setMetadataGenerating(true);
-    setMetadataMessage("AI sedang membuat judul YouTube baru, deskripsi, dan tag dari genre serta subtitle/lirik video...");
+    setMetadataMessage("Sistem sedang menyusun judul, deskripsi, tag, dan playlist dari data video yang dipilih...");
     const { data, error: metadataError } = await supabase.functions.invoke("generate-publication-metadata", {
       body: { project_id: id, source_type: project.source_type === "music_story" ? "music_story" : "video" }
     });
@@ -649,10 +649,11 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       setMetadataMessage("Metadata otomatis gagal dibuat: " + (data?.error || metadataError?.message || "Kesalahan tidak diketahui") + ". Kamu tetap bisa mengisi kolom secara manual.");
       return;
     }
-    setTitle(cleanYoutubeTitle(data.title));
+    setTitle(cleanYoutubeTitle(data.title || project.title));
     setDescription(data.description || "");
     setTags(Array.isArray(data.tags) ? data.tags.join(", ") : "");
-    setMetadataMessage("Judul YouTube, deskripsi, dan tag berhasil dibuat otomatis. Silakan periksa atau edit sebelum menyimpan.");
+    setPlaylist(data.playlist_name || "");
+    setMetadataMessage("Instrumen YouTube berhasil dibuat dari video yang dipilih. Periksa atau edit sebelum menyimpan.");
   }
   function resetForm() {
     metadataRequestRef.current += 1;
@@ -685,14 +686,14 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     const existingTags = Array.isArray(item.tags) ? item.tags : [];
     if ((!hasDescription || existingTags.length === 0) && publicationProject) {
       setMetadataGenerating(true);
-      setMetadataMessage("Melengkapi deskripsi dan tag otomatis dari lirik video...");
+      setMetadataMessage("Melengkapi deskripsi dan tag otomatis dari data video...");
       const { data, error: metadataError } = await supabase.functions.invoke("generate-publication-metadata", {
         body: { project_id: item.project_id, source_type: item.source_type === "music_story" ? "music_story" : "video" }
       });
       if (requestId !== metadataRequestRef.current) return;
       setMetadataGenerating(false);
       if (metadataError || data?.error || !data?.description || !Array.isArray(data?.tags) || data.tags.length < 5) {
-        setMetadataMessage("Metadata otomatis belum berhasil dibuat: " + (data?.error || metadataError?.message || "Hasil AI belum lengkap") + ". Jadwal tetap aman dan tidak diubah.");
+        setMetadataMessage("Metadata otomatis belum berhasil dibuat: " + (data?.error || metadataError?.message || "Hasil metadata belum lengkap") + ". Jadwal tetap aman dan tidak diubah.");
         return;
       }
       const nextDescription = hasDescription ? item.description : String(data.description).trim();
@@ -733,7 +734,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
           body: { project_id: item.project_id, source_type: item.source_type === "music_story" ? "music_story" : "video" }
         });
         if (metadataError || data?.error || !data?.description || !Array.isArray(data?.tags) || data.tags.length < 5) {
-          throw new Error(data?.error || metadataError?.message || "Hasil AI belum lengkap");
+          throw new Error(data?.error || metadataError?.message || "Hasil metadata belum lengkap");
         }
         const nextDescription = String(item.description || "").trim() ? item.description : String(data.description).trim();
         const nextTags = Array.isArray(item.tags) && item.tags.length
@@ -949,12 +950,12 @@ function PublicationManager({ userId, initialProjectId = "" }) {
           </div>
         </>}
         <label htmlFor="publication-title">Judul YouTube</label>
-        <input id="publication-title" value={title} maxLength={100} onChange={event=>setTitle(event.target.value)} placeholder={metadataGenerating ? "AI sedang membuat judul YouTube..." : "Judul YouTube otomatis muncul setelah video dipilih."} />
+        <input id="publication-title" value={title} maxLength={100} onChange={event=>setTitle(event.target.value)} placeholder={metadataGenerating ? "Sistem sedang membuat judul YouTube..." : "Judul YouTube otomatis muncul setelah video dipilih."} />
         <div className="publication-count">{title.length}/100 karakter</div>
         <label htmlFor="publication-description">Deskripsi</label>
-        <textarea id="publication-description" rows="6" value={description} onChange={event=>setDescription(event.target.value)} placeholder={metadataGenerating ? "AI sedang menyusun deskripsi..." : "Deskripsi otomatis akan muncul setelah video dipilih."} />
+        <textarea id="publication-description" rows="6" value={description} onChange={event=>setDescription(event.target.value)} placeholder={metadataGenerating ? "Sistem sedang menyusun deskripsi..." : "Deskripsi otomatis akan muncul setelah video dipilih."} />
         <label htmlFor="publication-tags">Tag (pisahkan dengan koma)</label>
-        <input id="publication-tags" value={tags} onChange={event=>setTags(event.target.value)} placeholder={metadataGenerating ? "AI sedang menyusun tag..." : "Tag otomatis akan muncul setelah video dipilih."} />
+        <input id="publication-tags" value={tags} onChange={event=>setTags(event.target.value)} placeholder={metadataGenerating ? "Sistem sedang menyusun tag..." : "Tag otomatis akan muncul setelah video dipilih."} />
         {metadataMessage && <div className={"publication-feedback " + (metadataGenerating ? "" : metadataMessage.startsWith("Metadata otomatis gagal") ? "error" : "success")}>{metadataGenerating && <span className="metadata-loading-dot" />} {metadataMessage}</div>}
         <label htmlFor="publication-playlist">Playlist channel</label>
         <select id="publication-playlist" value={playlist} onChange={event=>setPlaylist(event.target.value)}>
