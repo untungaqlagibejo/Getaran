@@ -480,13 +480,16 @@ export default function BuatVideo({ userId }) {
     setEnvironmentBible(activeEnvironment);
     const count = Math.ceil(duration / 10);
     const revision = scenes.length ? storyboardRevision + 1 : 0;
-    const next = Array.from({ length: count }, (_, index) => {
+    const next = [];
+    for (let index = 0; index < count; index += 1) {
       const start = index * 10;
       const seconds = Math.min(10, Math.max(0.001, duration - start));
       const storyBeat = buildStoryBeat(index, count);
       const sceneLyrics = getLyricsForScene(index, count, lyricsText);
-      const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment, next.map(item => item.environmentBible));
-      const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision + index, next.map(item => item.sceneDirection));
+      const previousLocations = next.map(item => item.environmentBible);
+      const previousDirections = next.map(item => item.sceneDirection);
+      const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment, previousLocations);
+      const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision + index, previousDirections);
       const previous = scenes[index];
       const scene = {
         number: index + 1, totalScenes: count, lyric: sceneLyrics, start_seconds: start,
@@ -497,9 +500,8 @@ export default function BuatVideo({ userId }) {
       };
       const inferredCharacter = buildAutomaticCharacter(title, activeStory, inferSongCharacterGender(title, activeStory, lyricsText));
       scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, lyricsText, activeStory, activeEnvironment);
-
-      return scene;
-    });
+      next.push(scene);
+    }
     setBusy(true); setError(""); setNotice("Membuat variasi storyboard baru...");
     try {
       if (projectId) {
