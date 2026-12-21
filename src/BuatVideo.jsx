@@ -642,7 +642,7 @@ export default function BuatVideo({ userId }) {
     setNotice("Membuat seluruh prompt Flow dan memeriksa alur cerita, lokasi, serta pengulangan adegan...");
     try {
       const savedStory = storyConcept.trim();
-      const isGenericAutoStory = /mengangkat tema perjalanan emosional kehidupan\./i.test(savedStory);
+      const isGenericAutoStory = !savedStory || /^video musik 16:9 dengan klip flow maksimal 10 detik\.?$/i.test(savedStory) || /^bangun cerita visual yang selaras dengan tema lagu\.?$/i.test(savedStory) || /mengangkat tema perjalanan emosional kehidupan\./i.test(savedStory);
       const activeStory = !savedStory || isGenericAutoStory ? buildAutomaticStory(title, lyricsText) : savedStory;
       const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
       const count = Math.ceil(duration / 10);
