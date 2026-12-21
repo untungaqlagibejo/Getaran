@@ -46,47 +46,16 @@ function buildAutomaticStory(title) {
 
 
 function buildAutomaticEnvironment() {
-  return "Gunakan lokasi yang beragam dan masuk akal sesuai potongan lirik pada setiap adegan. Pertahankan kesinambungan hanya ketika adegan berlangsung di tempat yang sama; jangan mengunci seluruh video pada satu lokasi.";
+  return "Jaga dunia cerita dan karakter tetap konsisten, tetapi tentukan lokasi setiap adegan dari isi lirik dan perkembangan peristiwa. Jangan mengunci seluruh klip pada satu lokasi.";
 }
 
 function getLyricsForScene(index, count, lyricsText) {
-  const lines = String(lyricsText || "").split(/\r?\n|(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
-  if (!lines.length) return "";
-  const start = Math.floor(index * lines.length / Math.max(1, count));
-  const end = Math.max(start + 1, Math.floor((index + 1) * lines.length / Math.max(1, count)));
-  return lines.slice(start, end).join(" ").toLowerCase();
-}
-
-function buildSceneEnvironment(index, count, lyricsText, storyConcept, baseEnvironment) {
-  const lyric = getLyricsForScene(index, count, lyricsText);
-  const storyText = String(storyConcept || "").toLowerCase();
-  const places = [
-    { test: /kamar|ranjang|tidur|bantal|selimut|rumah|pulang|pintu|jendela/, name: "interior rumah sederhana yang hangat", time: "cahaya pagi atau sore yang lembut", detail: "ruang keluarga dan jendela rumah dengan tata ruang realistis" },
-    { test: /pantai|laut|ombak|pasir|pesisir|perahu/, name: "pantai terbuka di pesisir Jawa", time: "senja dengan cahaya keemasan dan angin laut", detail: "garis ombak, pasir, dan cakrawala laut" },
-    { test: /stasiun|kereta|rel|peron|tiket/, name: "peron stasiun kereta di Jawa", time: "sore mendung dengan cahaya alami", detail: "rel, bangku peron, dan kanopi stasiun" },
-    { test: /hujan|gerimis|payung|basah|mendung/, name: "jalan kota setelah hujan", time: "sore atau malam dengan pantulan cahaya di jalan basah", detail: "trotoar basah, genangan kecil, dan bangunan kota" },
-    { test: /jalan|melangkah|pergi|berjalan|perjalanan|kendara|motor|mobil/, name: "jalan pedestrian kawasan kota Indonesia", time: "pagi hari dengan cahaya alami", detail: "trotoar, pepohonan, dan bangunan di sepanjang jalan" },
-    { test: /sawah|desa|kampung|ladang|petani|padi/, name: "jalan kecil di pedesaan Jawa dekat persawahan", time: "pagi cerah dengan kabut tipis", detail: "hamparan sawah, pematang, dan rumah desa" },
-    { test: /gunung|bukit|lembah|kabut|pendaki/, name: "jalur perbukitan dengan pemandangan alam", time: "pagi berkabut dengan cahaya lembut", detail: "lereng hijau, pepohonan, dan cakrawala pegunungan" },
-    { test: /sungai|jembatan|air mengalir|tepi air/, name: "jembatan kecil di tepi sungai", time: "sore teduh", detail: "aliran sungai, pagar jembatan, dan pepohonan tepi air" },
-    { test: /kafe|cafe|kopi|meja|kursi|minum/, name: "kafe kecil bernuansa hangat", time: "sore menjelang malam", detail: "meja kayu, jendela besar, dan pencahayaan hangat" },
-    { test: /kantor|kerja|pekerjaan|sekolah|kelas|belajar/, name: "lingkungan aktivitas sehari-hari di kawasan kota", time: "siang hari dengan cahaya natural", detail: "ruang aktivitas sederhana dan area luar gedung" },
-    { test: /taman|bunga|pohon|bangku|daun/, name: "taman kota yang rindang", time: "sore dengan cahaya matahari menembus pepohonan", detail: "jalur taman, pepohonan, dan bangku taman" }
-  ];
-  const match = places.find(place => place.test.test(lyric)) || places.find(place => place.test.test(storyText));
-  const fallbackOptions = [
-    { name: "interior rumah sederhana", time: "pagi dengan cahaya lembut", detail: "ruang keluarga dan jendela rumah" },
-    { name: "jalan pedestrian kawasan kota", time: "siang dengan cahaya alami", detail: "trotoar dan deretan bangunan kota" },
-    { name: "kafe kecil dengan jendela menghadap jalan", time: "sore menjelang malam", detail: "meja kayu dan jendela besar" },
-    { name: "taman kota yang rindang", time: "senja dengan cahaya keemasan", detail: "jalur taman dan pepohonan" },
-    { name: "halte atau area keberangkatan transportasi umum", time: "sore mendung terang", detail: "bangku tunggu dan area kendaraan di kejauhan" }
-  ];
-  const fallback = fallbackOptions[Math.min(fallbackOptions.length - 1, Math.floor(index * fallbackOptions.length / Math.max(1, count)))];
-  const chosen = match || fallback;
-  const continuity = String(baseEnvironment || "").trim();
-  return "LOKASI ADEGAN " + (index + 1) + ": " + chosen.name + ". WAKTU/CUACA: " + chosen.time + ". CIRI VISUAL: " + chosen.detail + ". " +
-    (lyric ? "PETUNJUK LIRIK ADEGAN: " + lyric + ". " : "") +
-    (continuity ? "PANDUAN TAMBAHAN PENGGUNA: " + continuity + ". Gunakan hanya sebagai panduan kesinambungan, bukan perintah untuk memaksa semua adegan berada di satu tempat." : "Pilih detail lokasi yang paling sesuai dengan potongan lirik dan perkembangan cerita.");
+  const words = String(lyricsText || "").replace(/\[[^\]]*\]/g, " ").replace(/\r/g, " ").split(/\s+/).map(word => word.trim()).filter(Boolean);
+  if (!words.length) return "";
+  const total = Math.max(1, count);
+  const start = Math.floor(index * words.length / total);
+  const end = Math.max(start + (start < words.length ? 1 : 0), Math.floor((index + 1) * words.length / total));
+  return words.slice(start, end).join(" ").replace(/[.,!?;:]+$/g, "").toLowerCase();
 }
 
 function inferSongCharacterGender(title, storyConcept, lyricsText) {
