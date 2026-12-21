@@ -47,13 +47,34 @@ function buildAutomaticStory(title) {
 
 function buildAutomaticEnvironment(title, storyConcept) {
   const text = (String(title || "") + " " + String(storyConcept || "")).toLowerCase();
-  if (/mimpi|harapan|berjuang|perjuang|jatuh|bangkit|usaha|masa depan/.test(text)) {
-    return "LOKASI UTAMA: plaza pejalan kaki di kawasan kota yang tenang. TATA LETAK TETAP: jalur pedestrian membentang dari depan ke belakang; deretan pohon peneduh berada di sisi kiri; bangku besi berada di bawah pohon besar pertama; deretan lampu jalan hitam berada di sisi kanan; gedung-gedung kota terlihat jauh di belakang. PENANDA WAJIB: jalur pedestrian, pohon besar di kiri, bangku besi, lampu jalan hitam, dan gedung jauh harus tetap ada dan berada pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: sore menjelang senja, cahaya hangat alami, cuaca cerah sedikit berawan.";
-  }
-  if (/rindu|merindu|menunggu|jarak|kembali|pulang|perpisah|berpisah|kehilangan|ditinggal|mantan|luka|kecewa|bohong|khianat|air mata|terluka/.test(text)) {
-    return "LOKASI UTAMA: taman kota di tepi danau. TATA LETAK TETAP: danau selalu berada di sisi kanan area taman; bangku kayu berada di bawah pohon besar di sisi kiri; jalan setapak melengkung melintas di depan bangku menuju tepian danau; pagar rendah mengikuti tepian danau; lampu taman hitam berjajar di sepanjang jalan setapak. PENANDA WAJIB: danau, pohon besar, bangku kayu, jalan setapak melengkung, pagar tepian, dan lampu taman harus selalu ada dengan posisi relatif yang sama di semua klip. WAKTU DAN CUACA: sore menjelang malam, cahaya keemasan lembut, cuaca cerah sedikit berawan.";
-  }
-  return "LOKASI UTAMA: taman kota yang tenang di tepi danau. TATA LETAK TETAP: danau selalu berada di sisi kanan area taman; bangku kayu berada di bawah pohon besar di sisi kiri; jalan setapak melengkung melintas di depan bangku menuju tepian danau; pagar rendah mengikuti tepian danau; lampu taman hitam berjajar di sepanjang jalan setapak. PENANDA WAJIB: danau, pohon besar, bangku kayu, jalan setapak melengkung, pagar tepian, dan lampu taman harus selalu ada dengan posisi relatif yang sama di semua klip. WAKTU DAN CUACA: sore menjelang malam, cahaya keemasan lembut, suasana sinematik realistis.";
+  const environments = [
+    {
+      test: /mimpi|harapan|berjuang|perjuang|jatuh|bangkit|usaha|masa depan|berhasil|sukses/,
+      value: "LOKASI UTAMA: plaza pejalan kaki di kawasan kota yang tenang. TATA LETAK TETAP: jalur pedestrian membentang dari depan ke belakang; deretan pohon peneduh berada di sisi kiri; bangku besi berada di bawah pohon besar pertama; lampu jalan hitam berada di sisi kanan; gedung-gedung kota terlihat jauh di belakang. PENANDA WAJIB: jalur pedestrian, pohon besar di kiri, bangku besi, lampu jalan, dan gedung jauh harus tetap berada pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: pagi cerah setelah matahari terbit."
+    },
+    {
+      test: /rindu|merindu|menunggu|menanti|jarak|kembali|pulang|teringat|kenangan/,
+      value: "LOKASI UTAMA: peron stasiun kereta kecil di Jawa pada sore hari. TATA LETAK TETAP: rel berada di sisi kanan; bangku besi berada di sisi kiri; tiang jam terlihat di tengah belakang; kanopi stasiun membentang di atas peron; lampu peron berjajar dengan jarak teratur. PENANDA WAJIB: rel, bangku, jam, kanopi, dan lampu harus tetap berada pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: sore mendung terang, cahaya alami lembut."
+    },
+    {
+      test: /perpisah|berpisah|kehilangan|ditinggal|mantan|tak bersama|berakhir|patah hati|air mata|menangis/,
+      value: "LOKASI UTAMA: promenade tepi pantai di pesisir Jawa saat senja. TATA LETAK TETAP: laut berada di latar belakang; jalur batu membentang di depan; satu bangku kayu berada di kiri; satu lampu jalan berada di kanan; garis pantai terlihat jauh di belakang. PENANDA WAJIB: laut, jalur batu, bangku kayu, lampu jalan, dan garis pantai tetap pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: senja berawan tipis dengan cahaya redup."
+    },
+    {
+      test: /luka|kecewa|bohong|palsu|khianat|pengkhianat|terluka/,
+      value: "LOKASI UTAMA: jalan kecil kawasan kota tua setelah hujan. TATA LETAK TETAP: deretan bangunan lama berada di latar belakang; trotoar batu membentang di depan; satu halte kecil berada di kiri; satu lampu jalan berada di kanan; permukaan jalan tampak basah. PENANDA WAJIB: bangunan lama, trotoar, halte, lampu jalan, dan jalan basah tetap pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: malam awal setelah hujan ringan, pantulan cahaya lampu alami."
+    },
+    {
+      test: /cinta|sayang|kasih|kekasih|bersama|bahagia|janji|romantis|pelukan/,
+      value: "LOKASI UTAMA: halaman taman rumah tradisional Jawa yang asri. TATA LETAK TETAP: rumah joglo berada di latar belakang; pohon berbunga berada di kiri; bangku kayu berada di bawah pohon; jalan batu membentang di tengah menuju teras; lampu taman kecil berada di kanan. PENANDA WAJIB: rumah joglo, pohon berbunga, bangku, jalan batu, dan lampu taman tetap pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: sore cerah dengan cahaya keemasan hangat."
+    },
+    {
+      test: /perjalanan|pergi|berangkat|jalan|petualang|merantau/,
+      value: "LOKASI UTAMA: terminal bus antarkota kecil di Jawa. TATA LETAK TETAP: area keberangkatan membentang di depan; satu bangku panjang berada di kiri; bus-bus terparkir jauh di kanan; papan jadwal tanpa tulisan terbaca berada di belakang; atap terminal menaungi seluruh area. PENANDA WAJIB: bangku, bus, papan jadwal, atap, dan jalur keberangkatan tetap pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: pagi hari dengan cahaya alami."
+    }
+  ];
+  const match = environments.find(item => item.test.test(text));
+  return match ? match.value : "LOKASI UTAMA: jalan pedestrian di kawasan kota lama Indonesia pada pagi hari. TATA LETAK TETAP: deretan bangunan berarsitektur kolonial berada di latar belakang; trotoar batu membentang dari depan ke belakang; satu pohon peneduh besar berada di kiri; bangku besi berada di bawah pohon; lampu jalan klasik berada di kanan. PENANDA WAJIB: bangunan kota lama, trotoar batu, pohon besar, bangku besi, dan lampu jalan tetap berada pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: pagi cerah dengan cahaya lembut.";
 }
 
 function buildAutomaticCharacter(title, storyConcept, selectedGender = "Pria") {
@@ -261,7 +282,8 @@ export default function BuatVideo({ userId }) {
   const readyToRender = scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath));
 
   async function chooseMusic(file) {
-    setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible("");
+    setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible(""); setStoryConcept("");
+    setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null);
     setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
     if (!file) return;
     try {
