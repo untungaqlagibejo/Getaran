@@ -2315,23 +2315,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   }
 
   return <section className="content video-results-content">
-    {youtubeKit && <div className="shorts-crop-modal" role="dialog" aria-modal="true" aria-label="Instrumen YouTube">
-      <div className="shorts-crop-dialog">
-        <div className="studio-section-title"><span>PAKET PUBLIKASI YOUTUBE</span><strong>{youtubeKit.videoTitle}</strong></div>
-        <p>Instrumen YouTube dibuat otomatis dari judul dan lirik/subtitle video. Periksa dan edit sebelum disalin.</p>
-        <label>Judul YouTube<input maxLength={100} value={youtubeKit.title} onChange={event => setYoutubeKit(current => ({ ...current, title: event.target.value }))} /></label>
-        <label>Deskripsi YouTube<textarea rows={8} value={youtubeKit.description} onChange={event => setYoutubeKit(current => ({ ...current, description: event.target.value }))} /></label>
-        <label>Tag YouTube<textarea rows={3} value={youtubeKit.tags} onChange={event => setYoutubeKit(current => ({ ...current, tags: event.target.value }))} /></label>
-        <label>Rekomendasi playlist<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
-        <label>Rekomendasi komentar sematan<textarea rows={3} value={youtubeKit.pinnedComment} onChange={event => setYoutubeKit(current => ({ ...current, pinnedComment: event.target.value }))} /></label>
-        {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
-        <div className="shorts-crop-actions">
-          <button type="button" onClick={() => setYoutubeKit(null)}>Tutup</button>
-          <button type="button" className="studio-render-button" onClick={() => { const payload = "JUDUL YOUTUBE\n" + youtubeKit.title + "\n\nDESKRIPSI\n" + youtubeKit.description + "\n\nTAG\n" + youtubeKit.tags + "\n\nPLAYLIST\n" + youtubeKit.playlist + "\n\nKOMENTAR SEMATAN\n" + youtubeKit.pinnedComment; if (navigator.clipboard?.writeText) navigator.clipboard.writeText(payload).then(() => setYoutubeKitNotice("Seluruh instrumen YouTube berhasil disalin.")).catch(() => setYoutubeKitError("Gagal menyalin. Salin setiap kolom secara manual.")); else setYoutubeKitError("Clipboard tidak tersedia. Salin setiap kolom secara manual."); }}>Salin Semua Instrumen</button>
-        </div>
-      </div>
-    </div>}
     {youtubeKitError && <div className="music-message error">{youtubeKitError}</div>}
+
     {subtitleEditorVideo && <div className="shorts-crop-modal" role="dialog" aria-modal="true" aria-label="Edit subtitle video">
       <div className="shorts-crop-dialog">
         <div className="studio-section-title"><span>PERBAIKAN SUBTITLE</span><strong>{subtitleEditorVideo.title}</strong></div>
@@ -2469,6 +2454,21 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           <span className="video-result-category">{displayCategory(video.category)}</span>
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
+          {isLandscapeResults && youtubeKit?.videoId === video.id && <section className="youtube-kit-inline" aria-label="Paket publikasi YouTube">
+            <div className="youtube-kit-inline-heading"><strong>PAKET PUBLIKASI YOUTUBE</strong><span>{youtubeKit.videoTitle}</span></div>
+            <p>Instrumen dibuat otomatis dari judul dan lirik/subtitle video. Periksa dan edit sebelum disalin.</p>
+            <label>Judul YouTube<input maxLength={100} value={youtubeKit.title} onChange={event => setYoutubeKit(current => ({ ...current, title: event.target.value }))} /></label>
+            <label>Deskripsi YouTube<textarea rows={7} value={youtubeKit.description} onChange={event => setYoutubeKit(current => ({ ...current, description: event.target.value }))} /></label>
+            <label>Tag YouTube<textarea rows={3} value={youtubeKit.tags} onChange={event => setYoutubeKit(current => ({ ...current, tags: event.target.value }))} /></label>
+            <label>Rekomendasi playlist<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
+            <label>Rekomendasi komentar sematan<textarea rows={3} value={youtubeKit.pinnedComment} onChange={event => setYoutubeKit(current => ({ ...current, pinnedComment: event.target.value }))} /></label>
+            <small>Aturan lokal Getaran Virtual · tanpa OpenAI atau API berbayar.</small>
+            {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
+            <div className="youtube-kit-inline-actions">
+              <button type="button" onClick={() => { setYoutubeKit(null); setYoutubeKitNotice(""); }}>Tutup Paket</button>
+              <button type="button" className="studio-render-button" onClick={() => { const payload = "JUDUL YOUTUBE\n" + youtubeKit.title + "\n\nDESKRIPSI\n" + youtubeKit.description + "\n\nTAG\n" + youtubeKit.tags + "\n\nPLAYLIST\n" + youtubeKit.playlist + "\n\nKOMENTAR SEMATAN\n" + youtubeKit.pinnedComment; if (navigator.clipboard?.writeText) navigator.clipboard.writeText(payload).then(() => setYoutubeKitNotice("Seluruh instrumen YouTube berhasil disalin.")).catch(() => setYoutubeKitError("Gagal menyalin. Salin setiap kolom secara manual.")); else setYoutubeKitError("Clipboard tidak tersedia. Salin setiap kolom secara manual."); }}>Salin Semua Instrumen</button>
+            </div>
+          </section>}
 
           {isLandscapeResults && video.aspect_ratio === "16:9" && !video.externalUrl && <div className="shorts-folder-panel">
             {Number(video.output_duration_seconds || 0) < 110
