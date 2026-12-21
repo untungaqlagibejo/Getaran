@@ -200,7 +200,7 @@ function auditAllScenePrompts(scenes) {
 
 function removeLyricsFromPrompt(prompt) {
   return String(prompt || "").replace(
-    /LIRIK LAGU \/ SUMBER CERITA:[\\s\\S]*?(?=\\n\\nIDENTITAS LINGKUNGAN VISUAL \\(KUNCI WAJIB\\):)/i,
+    /LIRIK LAGU \/ SUMBER CERITA:[\s\S]*?(?=\n\nIDENTITAS LINGKUNGAN VISUAL \(KUNCI WAJIB\):)/i,
     "LIRIK LAGU: tidak disertakan dalam prompt visual. Gunakan konsep dan arahan adegan sebagai panduan."
   );
 }
