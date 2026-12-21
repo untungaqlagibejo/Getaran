@@ -45,40 +45,12 @@ function buildAutomaticStory(title) {
 }
 
 
-function buildAutomaticEnvironment(title, storyConcept) {
-  const text = (String(title || "") + " " + String(storyConcept || "")).toLowerCase();
-  const environments = [
-    {
-      test: /mimpi|harapan|berjuang|perjuang|jatuh|bangkit|usaha|masa depan|berhasil|sukses/,
-      value: "LOKASI UTAMA: plaza pejalan kaki di kawasan kota yang tenang. TATA LETAK TETAP: jalur pedestrian membentang dari depan ke belakang; deretan pohon peneduh berada di sisi kiri; bangku besi berada di bawah pohon besar pertama; lampu jalan hitam berada di sisi kanan; gedung-gedung kota terlihat jauh di belakang. PENANDA WAJIB: jalur pedestrian, pohon besar di kiri, bangku besi, lampu jalan, dan gedung jauh harus tetap berada pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: pagi cerah setelah matahari terbit."
-    },
-    {
-      test: /rindu|merindu|menunggu|menanti|jarak|kembali|pulang|teringat|kenangan/,
-      value: "LOKASI UTAMA: peron stasiun kereta kecil di Jawa pada sore hari. TATA LETAK TETAP: rel berada di sisi kanan; bangku besi berada di sisi kiri; tiang jam terlihat di tengah belakang; kanopi stasiun membentang di atas peron; lampu peron berjajar dengan jarak teratur. PENANDA WAJIB: rel, bangku, jam, kanopi, dan lampu harus tetap berada pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: sore mendung terang, cahaya alami lembut."
-    },
-    {
-      test: /perpisah|berpisah|kehilangan|ditinggal|mantan|tak bersama|berakhir|patah hati|air mata|menangis/,
-      value: "LOKASI UTAMA: promenade tepi pantai di pesisir Jawa saat senja. TATA LETAK TETAP: laut berada di latar belakang; jalur batu membentang di depan; satu bangku kayu berada di kiri; satu lampu jalan berada di kanan; garis pantai terlihat jauh di belakang. PENANDA WAJIB: laut, jalur batu, bangku kayu, lampu jalan, dan garis pantai tetap pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: senja berawan tipis dengan cahaya redup."
-    },
-    {
-      test: /luka|kecewa|bohong|palsu|khianat|pengkhianat|terluka/,
-      value: "LOKASI UTAMA: jalan kecil kawasan kota tua setelah hujan. TATA LETAK TETAP: deretan bangunan lama berada di latar belakang; trotoar batu membentang di depan; satu halte kecil berada di kiri; satu lampu jalan berada di kanan; permukaan jalan tampak basah. PENANDA WAJIB: bangunan lama, trotoar, halte, lampu jalan, dan jalan basah tetap pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: malam awal setelah hujan ringan, pantulan cahaya lampu alami."
-    },
-    {
-      test: /cinta|sayang|kasih|kekasih|bersama|bahagia|janji|romantis|pelukan/,
-      value: "LOKASI UTAMA: halaman taman rumah tradisional Jawa yang asri. TATA LETAK TETAP: rumah joglo berada di latar belakang; pohon berbunga berada di kiri; bangku kayu berada di bawah pohon; jalan batu membentang di tengah menuju teras; lampu taman kecil berada di kanan. PENANDA WAJIB: rumah joglo, pohon berbunga, bangku, jalan batu, dan lampu taman tetap pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: sore cerah dengan cahaya keemasan hangat."
-    },
-    {
-      test: /perjalanan|pergi|berangkat|jalan|petualang|merantau/,
-      value: "LOKASI UTAMA: terminal bus antarkota kecil di Jawa. TATA LETAK TETAP: area keberangkatan membentang di depan; satu bangku panjang berada di kiri; bus-bus terparkir jauh di kanan; papan jadwal tanpa tulisan terbaca berada di belakang; atap terminal menaungi seluruh area. PENANDA WAJIB: bangku, bus, papan jadwal, atap, dan jalur keberangkatan tetap pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: pagi hari dengan cahaya alami."
-    }
-  ];
-  const match = environments.find(item => item.test.test(text));
-  return match ? match.value : "LOKASI UTAMA: jalan pedestrian di kawasan kota lama Indonesia pada pagi hari. TATA LETAK TETAP: deretan bangunan berarsitektur kolonial berada di latar belakang; trotoar batu membentang dari depan ke belakang; satu pohon peneduh besar berada di kiri; bangku besi berada di bawah pohon; lampu jalan klasik berada di kanan. PENANDA WAJIB: bangunan kota lama, trotoar batu, pohon besar, bangku besi, dan lampu jalan tetap berada pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: pagi cerah dengan cahaya lembut.";
+function buildAutomaticEnvironment() {
+  return "Gunakan lokasi yang beragam dan masuk akal sesuai potongan lirik pada setiap adegan. Pertahankan kesinambungan hanya ketika adegan berlangsung di tempat yang sama; jangan mengunci seluruh video pada satu lokasi.";
 }
 
 function getLyricsForScene(index, count, lyricsText) {
-  const lines = String(lyricsText || "").split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+  const lines = String(lyricsText || "").split(/\\r?\\n|(?<=[.!?])\\s+/).map(line => line.trim()).filter(Boolean);
   if (!lines.length) return "";
   const start = Math.floor(index * lines.length / Math.max(1, count));
   const end = Math.max(start + 1, Math.floor((index + 1) * lines.length / Math.max(1, count)));
@@ -87,7 +59,7 @@ function getLyricsForScene(index, count, lyricsText) {
 
 function buildSceneEnvironment(index, count, lyricsText, storyConcept, baseEnvironment) {
   const lyric = getLyricsForScene(index, count, lyricsText);
-  const text = (lyric + " " + String(storyConcept || "")).toLowerCase();
+  const storyText = String(storyConcept || "").toLowerCase();
   const places = [
     { test: /kamar|ranjang|tidur|bantal|selimut|rumah|pulang|pintu|jendela/, name: "interior rumah sederhana yang hangat", time: "cahaya pagi atau sore yang lembut", detail: "ruang keluarga dan jendela rumah dengan tata ruang realistis" },
     { test: /pantai|laut|ombak|pasir|pesisir|perahu/, name: "pantai terbuka di pesisir Jawa", time: "senja dengan cahaya keemasan dan angin laut", detail: "garis ombak, pasir, dan cakrawala laut" },
@@ -101,7 +73,7 @@ function buildSceneEnvironment(index, count, lyricsText, storyConcept, baseEnvir
     { test: /kantor|kerja|pekerjaan|sekolah|kelas|belajar/, name: "lingkungan aktivitas sehari-hari di kawasan kota", time: "siang hari dengan cahaya natural", detail: "ruang aktivitas sederhana dan area luar gedung" },
     { test: /taman|bunga|pohon|bangku|daun/, name: "taman kota yang rindang", time: "sore dengan cahaya matahari menembus pepohonan", detail: "jalur taman, pepohonan, dan bangku taman" }
   ];
-  const match = places.find(place => place.test.test(text));
+  const match = places.find(place => place.test.test(lyric)) || places.find(place => place.test.test(storyText));
   const fallbackOptions = [
     { name: "interior rumah sederhana", time: "pagi dengan cahaya lembut", detail: "ruang keluarga dan jendela rumah" },
     { name: "jalan pedestrian kawasan kota", time: "siang dengan cahaya alami", detail: "trotoar dan deretan bangunan kota" },
