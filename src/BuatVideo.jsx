@@ -89,7 +89,7 @@ function buildSceneEnvironment(index, count, lyricsText, storyConcept, baseEnvir
     { name: "pelataran terbuka tepi kota", time: "senja", detail: "ruang terbuka dan siluet bangunan" }
   ];
   const previousLocation = previous.length
-    ? (previous[previous.length - 1].match(/LOKASI ADEGAN(?:\\s+\\d+)?\\s*:\\s*([^.]+)/i) || [,""])[1].trim()
+    ? (previous[previous.length - 1].match(/LOKASI ADEGAN(?:\s+\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim()
     : "";
   // Lokasi baru hanya dipilih jika potongan lirik memberi petunjuk tempat yang jelas.
   // Tanpa petunjuk lokasi baru, pertahankan lokasi adegan sebelumnya.
