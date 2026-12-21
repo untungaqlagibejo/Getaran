@@ -1716,22 +1716,36 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [shortEditBusy, setShortEditBusy] = useState(false);
   const [shortEditMessage, setShortEditMessage] = useState("");
   const [youtubeKitBusyId, setYoutubeKitBusyId] = useState("");
-  const [youtubeKit, setYoutubeKit] = useState(() => {
-    try {
-      const saved = window.localStorage.getItem("gv-youtube-kit-" + userId);
-      return saved ? JSON.parse(saved) : null;
-    } catch { return null; }
-  });
+  const [youtubeKit, setYoutubeKit] = useState(null);
   const [youtubeKitError, setYoutubeKitError] = useState("");
   const [youtubeKitNotice, setYoutubeKitNotice] = useState("");
 
   useEffect(() => {
     if (!youtubeKit?.videoId) return;
-    try {
-      window.localStorage.setItem("gv-youtube-kit-" + userId, JSON.stringify(youtubeKit));
-    } catch (storageError) {
-      setYoutubeKitError("Instrumen belum dapat disimpan di browser: " + (storageError?.message || "Penyimpanan penuh."));
-    }
+    const targetVideo = videos.find(video => video.id === youtubeKit.videoId);
+    if (!targetVideo) return;
+    const timer = window.setTimeout(async () => {
+      const nextSettings = {
+        ...(targetVideo.project_settings || {}),
+        youtube_kit: { ...youtubeKit }
+      };
+      const { error: saveError } = await supabase.from("gv_video_projects")
+        .update({ project_settings: nextSettings })
+        .eq("id", youtubeKit.videoId)
+        .eq("user_id", userId);
+      if (saveError) {
+        setYoutubeKitError("Gagal menyimpan instrumen permanen: " + saveError.message);
+        setYoutubeKitNotice("");
+        return;
+      }
+      setVideos(current => current.map(video => video.id === youtubeKit.videoId
+        ? { ...video, project_settings: nextSettings }
+        : video
+      ));
+      setYoutubeKitError("");
+      setYoutubeKitNotice("✓ Instrumen tersimpan permanen di Supabase.");
+    }, 700);
+    return () => window.clearTimeout(timer);
   }, [youtubeKit, userId]);
 
   async function createYoutubeKit(video) {
@@ -1874,6 +1888,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         ));
       } else {
         setVideos(rows);
+        const savedYoutubeKit = rows.find(video => video.project_settings?.youtube_kit)?.project_settings?.youtube_kit;
+        if (savedYoutubeKit) setYoutubeKit(savedYoutubeKit);
       }
     }
     setLoading(false);
