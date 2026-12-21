@@ -236,12 +236,12 @@ function buildSceneDirection(index, count, lyricText, storyConcept, variation = 
   ];
   const actions = matched ? matched.actions : defaultActions;
   const cameras = [
-    "KAMERA: tracking tiga-perempat dari depan.",
-    "KAMERA: follow shot stabil dari belakang.",
-    "KAMERA: side tracking sejajar dengan gerak tokoh.",
-    "KAMERA: wide shot statis, tokoh melintasi frame.",
-    "KAMERA: medium profile dengan gerak kamera perlahan mendekat.",
-    "KAMERA: low-angle tracking yang tetap natural."
+    "tracking tiga-perempat dari depan.",
+    "follow shot stabil dari belakang.",
+    "side tracking sejajar dengan gerak tokoh.",
+    "wide shot statis, tokoh melintasi frame.",
+    "medium profile dengan gerak kamera perlahan mendekat.",
+    "low-angle tracking yang tetap natural."
   ];
   const candidates = [];
   actions.forEach((action, actionIndex) => {
