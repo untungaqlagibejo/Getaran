@@ -103,6 +103,81 @@ function buildSceneEnvironment(index, count, lyricsText, storyConcept, baseEnvir
   return "LOKASI ADEGAN " + (index + 1) + ": " + chosen.name + ". WAKTU: " + chosen.time + ". CIRI VISUAL: " + chosen.detail + ". ARAH EMOSI: " + semantic + "." + continuity;
 }
 
+function alignSceneDirectionToEnvironment(direction, environment, index, previousDirections = []) {
+  const env = String(environment || "").toLowerCase();
+  const camera = (String(direction || "").match(/KAMERA:\s*[^.]+\.?/i) || ["KAMERA: follow shot stabil dari belakang."])[0];
+  const tail = String(direction || "").replace(/^AKSI:\s*.*?(?=\s+KAMERA:)/i, "").replace(/KAMERA:\s*[^.]+\.?/i, "").trim();
+  let options = null;
+  if (/halaman luar bangunan publik|teras terbuka|pilar/.test(env)) options = [
+    "Tokoh berjalan menyusuri teras, melewati pilar satu per satu, lalu menuju pintu keluar bangunan.",
+    "Tokoh berhenti di dekat pilar, mengamati halaman, lalu melanjutkan langkah menuju gerbang.",
+    "Tokoh melintasi halaman terbuka dari sisi teduh menuju jalur keluar bangunan."
+  ];
+  else if (/peron stasiun|stasiun kereta/.test(env)) options = [
+    "Tokoh berjalan sejajar dengan peron sambil memperhatikan papan informasi keberangkatan.",
+    "Tokoh melewati deretan bangku peron, lalu berhenti di area tunggu yang kosong.",
+    "Tokoh berjalan menjauhi gerbong yang berhenti dan menuju ujung peron."
+  ];
+  else if (/pantai|pesisir/.test(env)) options = [
+    "Tokoh berjalan menyusuri garis pantai, membiarkan ombak kecil menyentuh tepian pasir.",
+    "Tokoh berhenti menghadap cakrawala laut, lalu berjalan perlahan di atas pasir basah.",
+    "Tokoh melewati perahu yang tertambat dan melanjutkan langkah di sepanjang pesisir."
+  ];
+  else if (/kafe|cafe|warung/.test(env)) options = [
+    "Tokoh masuk ke kafe, melewati meja-meja, lalu memilih tempat duduk dekat jendela.",
+    "Tokoh berdiri di dekat meja kayu, mengamati suasana kafe, lalu duduk perlahan.",
+    "Tokoh berjalan keluar dari kafe sambil melewati area tempat duduk terbuka."
+  ];
+  else if (/interior rumah|rumah sederhana/.test(env)) options = [
+    "Tokoh berjalan melewati ruang keluarga, berhenti di dekat jendela, lalu memandang ke luar.",
+    "Tokoh membuka pintu rumah, melangkah masuk, lalu meletakkan barang yang dibawanya.",
+    "Tokoh duduk di tepi ranjang, menunduk sejenak, lalu berdiri menuju pintu."
+  ];
+  else if (/pedesaan jawa|jalan kecil pedesaan/.test(env)) options = [
+    "Tokoh menyusuri jalan desa di antara sawah dan rumah warga, lalu melewati pematang kecil.",
+    "Tokoh berjalan melewati halaman rumah desa dan melanjutkan langkah di jalan kampung.",
+    "Tokoh berhenti di tepi sawah, mengamati hamparan padi, lalu berjalan kembali."
+  ];
+  else if (/taman kota/.test(env)) options = [
+    "Tokoh menyusuri jalur taman di antara pepohonan, lalu melewati bangku taman.",
+    "Tokoh berhenti di dekat bangku taman, mengamati dedaunan, lalu melanjutkan langkah.",
+    "Tokoh berjalan melewati kolam taman dan menuju area pepohonan yang lebih rindang."
+  ];
+  else if (/jalan pedestrian|area pedestrian|trotoar|kawasan kota/.test(env)) options = [
+    "Tokoh menyusuri trotoar melewati deretan pertokoan, lalu melanjutkan perjalanan di jalur pedestrian.",
+    "Tokoh menunggu kendaraan lewat di tepi penyeberangan, lalu menyeberang saat aman.",
+    "Tokoh melewati halte dan pepohonan di sisi jalan, kemudian meneruskan langkah."
+  ];
+  if (!options) return direction;
+  const previous = new Set((Array.isArray(previousDirections) ? previousDirections : [])
+    .map(value => (String(value || "").match(/^AKSI:\s*(.*?)(?=\s+KAMERA:)/i) || [,""])[1].toLowerCase().replace(/\s+/g, " ").trim()));
+  const offset = Math.abs(Number(index) || 0) % options.length;
+  const ordered = options.slice(offset).concat(options.slice(0, offset));
+  const action = ordered.find(item => !previous.has(item.toLowerCase().replace(/\s+/g, " ").trim())) || ordered[0];
+  return "AKSI: " + action + " " + camera + (tail ? " " + tail : "");
+}
+
+function validateStoryboardBatch(scenes) {
+  const issues = [];
+  const list = Array.isArray(scenes) ? scenes : [];
+  if (!list.length) issues.push("Storyboard kosong.");
+  list.forEach((scene, index) => {
+    const prompt = String(scene.prompt || "");
+    const countLabel = label => (prompt.match(new RegExp(label, "gi")) || []).length;
+    ["LOKASI ADEGAN:", "KAMERA:", "AKSI VISUAL KHUSUS ADEGAN:", "REFERENSI KARAKTER FLOW:", "ATURAN OBJEK:"].forEach(label => {
+      if (countLabel(label) !== 1) issues.push("Adegan " + (index + 1) + ": label " + label + " harus muncul tepat satu kali.");
+    });
+    if (!prompt.trim()) issues.push("Adegan " + (index + 1) + ": prompt kosong.");
+    if (/LIRIK LAGU\s*\/\s*SUMBER CERITA/i.test(prompt)) issues.push("Adegan " + (index + 1) + ": lirik mentah masih masuk ke prompt.");
+    const direction = String(scene.sceneDirection || "");
+    const env = String(scene.environmentBible || "").toLowerCase();
+    if (/halaman luar bangunan publik|teras terbuka|pilar/.test(env) && /persimpangan|papan arah|halte|trotoar/i.test(direction)) {
+      issues.push("Adegan " + (index + 1) + ": aksi belum sesuai dengan lokasi teras/pilar.");
+    }
+  });
+  return issues;
+}
+
 function buildStoryBeat(index, count) {
   const p = count <= 1 ? 1 : index / (count - 1);
   if (p < 0.12) return "PEMBUKAAN: kenalkan tokoh dan keadaan awal melalui tindakan sederhana.";
@@ -290,6 +365,10 @@ function auditAllScenePrompts(scenes) {
     if (!/REFERENSI KARAKTER FLOW:/i.test(prompt)) add("warning", "Instruksi penggunaan karakter referensi Flow belum tercantum.");
     if (!/ATURAN OBJEK:/i.test(prompt)) add("warning", "Aturan penggunaan objek belum tercantum.");
     if (!/AKSI VISUAL KHUSUS ADEGAN:/i.test(prompt)) add("warning", "Aksi khusus adegan belum tercantum.");
+    if ((prompt.match(/LOKASI ADEGAN:/gi) || []).length !== 1) add("error", "Label lokasi harus muncul tepat satu kali.");
+    if ((prompt.match(/KAMERA:/gi) || []).length !== 1) add("error", "Label kamera harus muncul tepat satu kali.");
+    if (/KAMERA:\\s*KAMERA:|AKSI VISUAL KHUSUS ADEGAN:\\s*AKSI:/i.test(prompt)) add("error", "Terdapat label kamera atau aksi ganda.");
+    if (/LIRIK LAGU\\s*\\/\\s*SUMBER CERITA/i.test(prompt)) add("error", "Lirik mentah tidak boleh masuk ke prompt Flow.");
     if (/menghadap kamera|menatap langsung ke kamera|berpose ke arah kamera/i.test(lower)) add("warning", "Ada instruksi yang mungkin membuat karakter menghadap kamera.");
     const mentionsPhoto = /foto|fotografi|gambar|potret|album foto/.test(lyric);
     const photoAllowed = /foto hanya boleh muncul/i.test(lower);
@@ -537,7 +616,8 @@ export default function BuatVideo({ userId }) {
         const previousLocations = next.map(item => item.environmentBible);
         const previousDirections = next.map(item => item.sceneDirection);
         const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment, previousLocations);
-        const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision + index, previousDirections, sceneEnvironment);
+        const rawSceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision + index, previousDirections, sceneEnvironment);
+        const sceneDirection = alignSceneDirectionToEnvironment(rawSceneDirection, sceneEnvironment, index, previousDirections);
         const previous = scenes[index];
         const scene = {
           number: index + 1, totalScenes: count, lyric: sceneLyrics, start_seconds: start,
@@ -551,6 +631,9 @@ export default function BuatVideo({ userId }) {
         if (!scene.prompt || !scene.prompt.trim()) throw new Error("Prompt adegan " + (index + 1) + " kosong.");
         next.push(scene);
       }
+      // Pemeriksaan terpadu dilakukan sebelum data disimpan atau ditampilkan.
+      const batchIssues = validateStoryboardBatch(next);
+      if (batchIssues.length) throw new Error("Validasi seluruh adegan gagal: " + batchIssues.slice(0, 8).join(" "));
       if (projectId) {
         const { error: saveError } = await supabase.from("gv_music_story_projects").update({
           lyrics_text: lyricsText.trim(), story_concept: activeStory,
