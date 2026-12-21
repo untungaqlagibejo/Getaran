@@ -945,7 +945,7 @@ export default function BuatVideo({ userId }) {
           <p style={{ fontSize: 11, opacity: .68, marginTop: 8 }}>Catatan: ini pemeriksaan otomatis berbasis aturan, bukan penilaian AI terhadap kualitas cerita atau hasil visual Flow. Prompt yang ditandai tetap bisa Mas edit secara manual.</p>
         </div>}
       </div>
-      {scenes.map((scene,index) => <article key={scene.number} style={{ ...panelStyle, marginTop: 12 }}>
+      {scenes.filter((scene,index) => index < 4 || (Boolean(String(scenes[index - 1]?.prompt || "").trim()) && Boolean(scenes[index - 1]?.clip_storage_path || scenes[index - 1]?.videoPath) && Boolean(String(scenes[index - 1]?.clipExplanation || "").trim()))).map((scene,index) => <article key={scene.number} style={{ ...panelStyle, marginTop: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}><strong>ADEGAN {String(scene.number).padStart(2,"0")}</strong><span>{clock(scene.start_seconds)} – {clock(scene.end_seconds)} · {scene.seconds} detik</span></div>
         <textarea rows={7} value={scene.prompt} onChange={e => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: e.target.value } : s)); }} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.5 }}/>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
