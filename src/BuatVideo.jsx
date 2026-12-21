@@ -302,11 +302,69 @@ export default function BuatVideo({ userId }) {
     }
   }
 
+  async function getDriveAccessToken() {
+    const { data, error } = await supabase.functions.invoke("music-story-drive-worker-token", { body: { action: "access_token" } });
+    if (error) throw error;
+    if (!data?.access_token) throw new Error(data?.error || "Gagal mendapatkan akses Google Drive.");
+    return data.access_token;
+  }
+
+  async function driveApi(url, token, options = {}) {
+    const response = await fetch(url, {
+      ...options,
+      headers: { Authorization: "Bearer " + token, ...(options.headers || {}) }
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error("Google Drive: " + response.status + " " + detail.slice(0, 500));
+    }
+    return response;
+  }
+
+  async function ensureDriveFolder(name, parentId, token) {
+    let query = "name = '" + name.replace(/\\\\/g, "\\\\\\\\").replace(/'/g, "\\\\'") + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+    if (parentId) query += " and '" + parentId + "' in parents";
+    const searchUrl = "https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q: query, fields: "files(id,name)", pageSize: "20" });
+    const search = await driveApi(searchUrl, token);
+    const found = await search.json();
+    if (found.files?.length) return found.files[0].id;
+    const metadata = { name, mimeType: "application/vnd.google-apps.folder", ...(parentId ? { parents: [parentId] } : {}) };
+    const created = await driveApi("https://www.googleapis.com/drive/v3/files?fields=id,name", token, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(metadata)
+    });
+    const folder = await created.json();
+    if (!folder.id) throw new Error("Folder Google Drive gagal dibuat.");
+    return folder.id;
+  }
+
   async function uploadFile(file, folder, id) {
-    const path = userId + "/" + id + "/" + folder + "/" + Date.now() + "-" + safeName(file.name);
-    const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type || undefined });
-    if (uploadError) throw uploadError;
-    return path;
+    if (!file) throw new Error("File tidak ditemukan.");
+    const token = await getDriveAccessToken();
+    const root = await ensureDriveFolder("GETARAN VIRTUAL", null, token);
+    const videoFolder = await ensureDriveFolder("Buat Video", root, token);
+    const projectFolder = await ensureDriveFolder(id, videoFolder, token);
+    const targetFolder = await ensureDriveFolder(folder === "audio" ? "Musik" : "Klip Flow", projectFolder, token);
+    const filename = Date.now() + "-" + safeName(file.name);
+    const metadata = { name: filename, mimeType: file.type || "application/octet-stream", parents: [targetFolder] };
+    const session = await driveApi("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink", token, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": file.type || "application/octet-stream",
+        "X-Upload-Content-Length": String(file.size)
+      },
+      body: JSON.stringify(metadata)
+    });
+    const uploadUrl = session.headers.get("Location");
+    if (!uploadUrl) throw new Error("Google Drive tidak memberikan alamat upload.");
+    const uploaded = await driveApi(uploadUrl, token, {
+      method: "PUT",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file
+    });
+    const result = await uploaded.json();
+    if (!result.id) throw new Error("Google Drive tidak mengonfirmasi file tersimpan.");
+    return "drive:" + result.id;
   }
 
   async function createProject() {
@@ -323,8 +381,10 @@ export default function BuatVideo({ userId }) {
         analysis_data: { visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10 },
         storyboard_data: scenes, status: scenes.length && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
-      const { error: dbError } = await supabase.from("gv_music_story_projects").upsert(payload, { onConflict: "id" });
+      const { data: savedRow, error: dbError } = await supabase.from("gv_music_story_projects")
+        .upsert(payload, { onConflict: "id" }).select("id").single();
       if (dbError) throw dbError;
+      if (!savedRow?.id) throw new Error("Supabase belum mengonfirmasi metadata proyek tersimpan.");
       setProjectId(id); setMusicPath(audioPath);
       setNotice("Proyek dan identitas karakter tersimpan.");
       const { data } = await supabase.from("gv_music_story_projects").select("id,title,duration_seconds,status,render_status,render_progress,render_output_bucket,render_output_path,render_error,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
@@ -408,61 +468,27 @@ export default function BuatVideo({ userId }) {
 
   async function deleteProject(item) {
     if (!item?.id || busy) return;
-    const confirmed = window.confirm("Hapus proyek “" + (item.title || "Tanpa judul") + "”? Musik dan klip Flow di Supabase akan dihapus. Jika hasil render sudah tersimpan di Google Drive, file Drive tetap aman dan tidak ikut dihapus.");
+    const confirmed = window.confirm("Hapus data proyek “" + (item.title || "Tanpa judul") + "”? File musik dan klip yang sudah tersimpan di Google Drive tetap aman dan tidak ikut dihapus.");
     if (!confirmed) return;
-    setBusy(true); setError(""); setNotice("Menghapus proyek dan seluruh file terkait...");
+    setBusy(true); setError(""); setNotice("Menghapus metadata proyek...");
     try {
       const { data: project, error: readError } = await supabase.from("gv_music_story_projects")
-        .select("id,user_id,render_status,render_output_bucket,render_output_path")
-        .eq("id", item.id).eq("user_id", userId).single();
+        .select("id,render_status").eq("id", item.id).eq("user_id", userId).single();
       if (readError) throw readError;
       if (["queued", "processing"].includes(project.render_status)) {
         throw new Error("Proyek sedang dalam antrean atau proses render. Tunggu sampai render selesai sebelum menghapus.");
       }
-
-      const filesToRemove = [];
-      async function collectFolder(folderPath) {
-        let offset = 0;
-        while (true) {
-          const { data: entries, error: listError } = await supabase.storage.from(BUCKET)
-            .list(folderPath, { limit: 1000, offset, sortBy: { column: "name", order: "asc" } });
-          if (listError) throw listError;
-          const rows = entries || [];
-          for (const entry of rows) {
-            const childPath = folderPath + "/" + entry.name;
-            if (entry.id === null) await collectFolder(childPath);
-            else filesToRemove.push(childPath);
-          }
-          if (rows.length < 1000) break;
-          offset += rows.length;
-        }
-      }
-      await collectFolder(userId + "/" + item.id);
-
-      if (project.render_output_bucket && project.render_output_path && project.render_output_bucket !== BUCKET && project.render_output_bucket !== "google-drive") {
-        const { error: outputError } = await supabase.storage.from(project.render_output_bucket).remove([project.render_output_path]);
-        if (outputError) throw outputError;
-      }
-      for (let i = 0; i < filesToRemove.length; i += 1000) {
-        const { error: removeError } = await supabase.storage.from(BUCKET).remove(filesToRemove.slice(i, i + 1000));
-        if (removeError) throw removeError;
-      }
       const { error: deleteError } = await supabase.from("gv_music_story_projects")
         .delete().eq("id", item.id).eq("user_id", userId);
       if (deleteError) throw deleteError;
-
       setSavedProjects(current => current.filter(projectItem => projectItem.id !== item.id));
       if (projectId === item.id) {
-        setProjectId(""); setTitle(""); setMusic(null); setMusicPath(""); setDuration(0);
-        setStoryConcept(""); setEnvironmentBible(""); setScenes([]);
+        setProjectId(""); setMusicPath(""); setMusic(null); setScenes([]);
         setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
-        setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null);
       }
-      setNotice("Proyek berhasil dihapus beserta " + filesToRemove.length + " file penyimpanannya.");
-    } catch (e) {
-      setError("Gagal menghapus proyek: " + e.message);
-      setNotice("");
-    } finally { setBusy(false); }
+      setNotice("Metadata proyek dihapus. File sumber di Google Drive tetap tersimpan.");
+    } catch (e) { setError("Gagal menghapus proyek: " + e.message); setNotice(""); }
+    finally { setBusy(false); }
   }
 
   async function loadProject(id) {
