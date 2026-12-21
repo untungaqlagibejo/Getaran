@@ -77,6 +77,16 @@ function buildAutomaticEnvironment(title, storyConcept) {
   return match ? match.value : "LOKASI UTAMA: jalan pedestrian di kawasan kota lama Indonesia pada pagi hari. TATA LETAK TETAP: deretan bangunan berarsitektur kolonial berada di latar belakang; trotoar batu membentang dari depan ke belakang; satu pohon peneduh besar berada di kiri; bangku besi berada di bawah pohon; lampu jalan klasik berada di kanan. PENANDA WAJIB: bangunan kota lama, trotoar batu, pohon besar, bangku besi, dan lampu jalan tetap berada pada posisi relatif yang sama di semua klip. WAKTU DAN CUACA: pagi cerah dengan cahaya lembut.";
 }
 
+function inferSongCharacterGender(title, storyConcept, lyricsText) {
+  const text = (String(title || "") + " " + String(storyConcept || "") + " " + String(lyricsText || "")).toLowerCase();
+  const couple = /kita|berdua|pasangan|kekasih|bersama|cinta kita|kau dan aku|aku dan kamu|suami|istri|pernikahan|menikah/.test(text);
+  const female = /perempuan|wanita|gadis|ibu|bunda|dia (?:wanita|perempuan)|kekasihku|istriku|putriku|anak perempuanku/.test(text);
+  const male = /lelaki|pria|laki-laki|ayah|bapak|paman|suamiku|putraku|anak laki-lakiku/.test(text);
+  if (couple) return "Pasangan";
+  if (female && !male) return "Wanita";
+  return "Pria";
+}
+
 function buildAutomaticCharacter(title, storyConcept, selectedGender = "Pria") {
   // Gender dipilih langsung oleh pengguna, bukan ditebak dari tema atau lirik.
   const gender = ["Pria", "Wanita", "Pasangan"].includes(selectedGender) ? selectedGender : "Pria";
@@ -221,8 +231,8 @@ export default function BuatVideo({ userId }) {
   const [storyConcept, setStoryConcept] = useState("");
   const [environmentBible, setEnvironmentBible] = useState("");
   const [visualStyle, setVisualStyle] = useState("cinematic realistis");
+  const [lyricsText, setLyricsText] = useState("");
   const [character, setCharacter] = useState({ name: "", age: "", gender: "Pria", face: "", hair: "", skin: "", body: "", outfit: "", notes: "", portraitPrompt: "", bodyPrompt: "" });
-  const [characterAutoNotice, setCharacterAutoNotice] = useState("");
   const [projectId, setProjectId] = useState("");
   const flowInputRefs = useRef({});
   const [musicPath, setMusicPath] = useState("");
@@ -308,12 +318,12 @@ export default function BuatVideo({ userId }) {
     const id = projectId || crypto.randomUUID();
     try {
       const audioPath = musicPath || await uploadFile(music, "audio", id);
-      const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character) };
+      const profile = null;
       const payload = {
         id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
-        duration_seconds: duration, lyrics_text: "", story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
-        analysis_data: { character: profile, visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10 },
+        duration_seconds: duration, lyrics_text: lyricsText.trim(), story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
+        analysis_data: { visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10 },
         storyboard_data: scenes, status: scenes.length && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
       const { error: dbError } = await supabase.from("gv_music_story_projects").upsert(payload, { onConflict: "id" });
@@ -345,7 +355,7 @@ export default function BuatVideo({ userId }) {
       const seconds = Math.min(10, Math.max(0.001, duration - start));
       const progress = count <= 1 ? 1 : index / (count - 1);
       const storyBeat = progress < 0.2 ? "PEMBUKAAN: perkenalkan suasana, lokasi, dan keadaan tokoh secara jelas." : progress < 0.75 ? "PERKEMBANGAN: lanjutkan peristiwa dan emosi dari adegan sebelumnya; tunjukkan perubahan secara bertahap." : "PENUTUP: arahkan cerita menuju puncak emosi dan akhir yang terasa tuntas.";
-      const sceneDirection = buildSceneDirection(index, count, "", activeStory, revision);
+      const sceneDirection = buildSceneDirection(index, count, lyricsText, activeStory, revision);
       const previous = scenes[index];
       const scene = {
         number: index + 1, totalScenes: count, start_seconds: start,
@@ -354,17 +364,18 @@ export default function BuatVideo({ userId }) {
         previousPrompt: previous?.prompt || previous?.previousPrompt || "",
         previousSceneDirection: previous?.sceneDirection || ""
       };
-      scene.prompt = makePrompt(scene, character, visualStyle, scene.lyric, activeStory, activeEnvironment);
+      const inferredCharacter = buildAutomaticCharacter(title, activeStory, inferSongCharacterGender(title, activeStory, lyricsText));
+      scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, lyricsText, activeStory, activeEnvironment);
 
       return scene;
     });
     setBusy(true); setError(""); setNotice("Membuat variasi storyboard baru...");
     try {
       if (projectId) {
-        const profile = { name: character.name, age: character.age, gender: character.gender, face: character.face, hair: character.hair, skin: character.skin, body: character.body, outfit: character.outfit, notes: character.notes, portraitPrompt: getPortraitPrompt(character), bodyPrompt: getBodyPrompt(character) };
+        const profile = null;
         const { error: saveError } = await supabase.from("gv_music_story_projects").update({
-          lyrics_text: "", story_concept: activeStory,
-          analysis_data: { character: profile, visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10 },
+          lyrics_text: lyricsText.trim(), story_concept: activeStory,
+          analysis_data: { visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10 },
           storyboard_data: next, status: "storyboard_ready"
         }).eq("id", projectId).eq("user_id", userId);
         if (saveError) throw saveError;
@@ -538,7 +549,7 @@ export default function BuatVideo({ userId }) {
   return <section className="content" style={{ maxWidth: 1180 }}>
     <div className="eyebrow">FLOW VIDEO • STORYBOARD • KARAKTER KONSISTEN</div>
     <h1>Buat Video</h1>
-    <p className="login-intro">Unggah musik, siapkan identitas karakter, buat prompt adegan maksimal 10 detik untuk Flow, lalu unggah hasil klip untuk disusun.</p>
+    <p className="login-intro">Unggah musik, masukkan lirik, buat prompt adegan maksimal 10 detik untuk Flow dengan karakter yang mengikuti isi lagu, lalu unggah hasil klip untuk disusun.</p>
 
     {savedProjects.some(item => ["queued", "processing"].includes(item.render_status)) && <div style={{ ...panelStyle, marginTop: 18, borderColor: "#7f56d9" }}>
       <div className="card-kicker">RENDER BERJALAN</div>
@@ -578,35 +589,15 @@ export default function BuatVideo({ userId }) {
         {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><p style={{ fontSize: 12, opacity: .7 }}>File musik terpilih dan siap disimpan.</p></div>}{!music && musicPath && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>Musik proyek sudah tersimpan di penyimpanan.</p>}
         {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div></div>}
         <button type="button" onClick={createProject} disabled={!music || busy} style={{ ...buttonStyle, marginTop: 12, opacity: !music || busy ? .55 : 1 }}>{busy ? "Menyimpan..." : projectId ? "Simpan Perubahan Proyek" : "Simpan Proyek & Musik"}</button>
-        <p style={{ fontSize: 12, opacity: .7, marginTop: 12 }}>Pilih pemeran untuk cerita visual. Video menampilkan alur cerita lagu, bukan karakter yang bernyanyi.</p>
-        <label style={{ display: "block", marginTop: 8 }}>Pemeran cerita
-          <select value={character.gender} onChange={e => { setCharacter(current => ({ ...current, gender: e.target.value })); setCharacterAutoNotice(""); }} style={inputStyle}>
-            <option value="Pria">Pria — Arga</option>
-            <option value="Wanita">Wanita — Nara</option>
-            <option value="Pasangan">Pasangan — Arga & Nara</option>
-          </select>
-        </label>
-      </div>
-
-      <div style={panelStyle}>
-        <div className="card-kicker">02 / IDENTITAS KARAKTER</div><h3>Manajemen Karakter</h3>
-        <p style={{ fontSize: 13, opacity: .75 }}>Isi dua prompt sesuai kolom Potret dan Badan di Google Flow. Identitas ini akan disertakan pada setiap adegan.</p>
-        <button type="button" onClick={() => { const profile = buildAutomaticCharacter(title, storyConcept, character.gender); setCharacter(current => ({ ...current, ...profile })); setCharacterAutoNotice("Profil karakter dibuat sesuai pilihan gender Anda: " + character.gender + "."); }} style={{ ...buttonStyle, marginTop: 4, marginBottom: 10 }}>Buat Karakter Otomatis</button>
-        <p style={{ fontSize: 12, opacity: .7, marginTop: 0 }}>Pilih Pria untuk Arga, Wanita untuk Nara, atau Pasangan untuk Arga & Nara.</p>
-        {characterAutoNotice && <p role="status" style={{ fontSize: 12, color: "#16803d", marginTop: 6 }}>{characterAutoNotice}</p>}
-        <label>Nama karakter<input value={character.name} onChange={e => setCharacter({ ...character, name: e.target.value })} placeholder="Contoh: Arga & Nara" style={inputStyle}/></label>
-        
-        <label style={{ display: "block", marginTop: 8 }}>Prompt Potret<textarea value={character.portraitPrompt || getPortraitPrompt(character)} onChange={e => setCharacter({ ...character, portraitPrompt: e.target.value })} rows={5} placeholder="Deskripsikan wajah, usia, rambut, dan warna kulit setiap pemeran." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
-        <label style={{ display: "block", marginTop: 8 }}>Prompt Badan<textarea value={character.bodyPrompt || getBodyPrompt(character)} onChange={e => setCharacter({ ...character, bodyPrompt: e.target.value })} rows={4} placeholder="Deskripsikan bentuk tubuh, pakaian, dan penampilan fisik setiap pemeran." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
-        {savedProjects.some(item => item.id !== projectId) && <label style={{ display: "block", marginTop: 10 }}>Gunakan karakter dari proyek sebelumnya<select defaultValue="" onChange={e => useCharacterFromProject(e.target.value)} style={inputStyle}><option value="">Pilih proyek sumber karakter</option>{savedProjects.filter(item => item.id !== projectId).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
-        {profileSummary && <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>{profileSummary}</p>}
+        <p style={{ fontSize: 12, opacity: .7, marginTop: 12 }}>Karakter mengikuti isi lagu dan konsep cerita. Gunakan gambar karakter milik Mas sebagai referensi identitas di Google Flow.</p>
       </div>
     </div>
 
     <div style={{ ...panelStyle, marginTop: 16 }}>
       <div className="card-kicker">03 / CERITA VISUAL</div><h3>Dasar pembuatan adegan</h3>
-      <p style={{ fontSize: 13, opacity: .75 }}>Sistem menyusun konsep dan alur adegan dari judul lagu. Hasil otomatis tetap bisa Mas edit; tidak memakai API AI berbayar.</p>
+      <p style={{ fontSize: 13, opacity: .75 }}>Sistem menyusun konsep, pemeran, dan alur adegan berdasarkan judul serta lirik lagu. Identitas wajah dan penampilan mengikuti gambar karakter yang Mas lampirkan sendiri di Google Flow.</p>
       <label>Konsep cerita visual<textarea value={storyConcept} onChange={e => setStoryConcept(e.target.value)} rows={4} placeholder="Konsep cerita akan dibuat otomatis dari judul lagu, atau bisa ditulis sendiri." style={{ ...inputStyle, resize: "vertical" }}/></label>
+      <label style={{ display: "block", marginTop: 10 }}>Lirik lagu<textarea value={lyricsText} onChange={e => setLyricsText(e.target.value)} rows={6} placeholder="Tempel lirik lagu agar pemeran dan adegan mengikuti isi lagu." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
       <button type="button" onClick={generateStoryConcept} disabled={!title.trim()} style={{ ...buttonStyle, marginTop: 8, opacity: title.trim() ? 1 : .5 }}>Buat Cerita Otomatis</button>
        <label style={{ display: "block", marginTop: 10 }}>Identitas latar tetap (kunci lingkungan)<textarea value={environmentBible} onChange={e => setEnvironmentBible(e.target.value)} rows={6} placeholder="Akan dibuat otomatis saat storyboard dibuat. Jelaskan lokasi, posisi danau/pohon/bangku/jalan, bangunan, waktu, dan cuaca." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
        <p style={{ fontSize: 12, opacity: .72, marginTop: 6 }}>Deskripsi latar yang sama akan dimasukkan ke setiap prompt Flow. Elemen seperti danau, pohon, bangku, jalan, dan bangunan harus tetap ada dan tidak berpindah. Mas bisa mengeditnya sebelum membuat storyboard.</p>
