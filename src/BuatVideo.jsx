@@ -606,7 +606,9 @@ export default function BuatVideo({ userId }) {
     setError("");
     setNotice("Membuat 30 prompt adegan Flow...");
     try {
-      const activeStory = storyConcept.trim() || buildAutomaticStory(title, lyricsText);
+      const savedStory = storyConcept.trim();
+      const isGenericAutoStory = /mengangkat tema perjalanan emosional kehidupan\./i.test(savedStory);
+      const activeStory = !savedStory || isGenericAutoStory ? buildAutomaticStory(title, lyricsText) : savedStory;
       const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
       const count = Math.ceil(duration / 10);
       const revision = scenes.length ? storyboardRevision + 1 : 0;
