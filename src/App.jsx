@@ -2496,6 +2496,18 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         {isLandscapeResults && <button type="button" className="video-result-download" disabled={youtubeKitBusyId === video.id || (video.project_settings?.workflow_type === "music_story" && video.render_status !== "completed")} onClick={() => createYoutubeKit(video)}>
           {youtubeKitBusyId === video.id ? "Membuat Instrumen YT..." : "✦ Buat Instrumen YT"}
         </button>}
+        {isLandscapeResults && <div className="youtube-kit-thumbnail-upload">
+          <label className="video-result-management-item" htmlFor={"youtube-kit-thumbnail-" + video.id}
+            style={{ cursor: uploadingThumbnailId === video.id ? "wait" : "pointer", opacity: uploadingThumbnailId === video.id ? 0.65 : 1 }}>
+            {uploadingThumbnailId === video.id ? "Mengunggah Thumbnail..." : "＋ Tambahkan Thumbnail"}
+          </label>
+          <input id={"youtube-kit-thumbnail-" + video.id} className="video-result-file-input" type="file"
+            accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+            disabled={uploadingThumbnailId === video.id}
+            onChange={event => uploadVideoThumbnail(video, event)} />
+          <small>Pilih gambar thumbnail sendiri (JPG, PNG, atau WEBP; maksimal 10 MB).</small>
+          {video.thumbnailUrl && <img src={video.thumbnailUrl} alt="Thumbnail YouTube yang dipilih" style={{ display: "block", width: "100%", maxWidth: 420, aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 8, marginTop: 8 }} />}
+        </div>}
         {video.externalUrl && <a className="video-result-download" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
         {video.project_settings?.workflow_type === "music_story" && <button className="video-result-download" type="button"
           disabled={deletingId === video.id}
@@ -2550,18 +2562,6 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             </button>
             {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
             {youtubeKitError && <div className="music-message error">{youtubeKitError}</div>}
-            <div className="youtube-kit-thumbnail-upload">
-              <label className="video-result-management-item" htmlFor={"youtube-kit-thumbnail-" + video.id}
-                style={{ cursor: uploadingThumbnailId === video.id ? "wait" : "pointer", opacity: uploadingThumbnailId === video.id ? 0.65 : 1 }}>
-                {uploadingThumbnailId === video.id ? "Mengunggah Thumbnail..." : "＋ Tambahkan Thumbnail"}
-              </label>
-              <input id={"youtube-kit-thumbnail-" + video.id} className="video-result-file-input" type="file"
-                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-                disabled={uploadingThumbnailId === video.id}
-                onChange={event => uploadVideoThumbnail(video, event)} />
-              <small>Pilih gambar thumbnail sendiri (JPG, PNG, atau WEBP; maksimal 10 MB).</small>
-              {video.thumbnailUrl && <img src={video.thumbnailUrl} alt="Thumbnail YouTube yang dipilih" style={{ display: "block", width: "100%", maxWidth: 420, aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 8, marginTop: 8 }} />}
-            </div>
           </section>}
 
           {isLandscapeResults && video.aspect_ratio === "16:9" && !video.externalUrl && <div className="shorts-folder-panel">
