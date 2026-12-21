@@ -272,7 +272,7 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
   const identity = "REFERENSI KARAKTER FLOW: Gunakan hanya karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian. Jangan membuat deskripsi atau karakter pengganti. Pertahankan karakter yang sama persis di seluruh klip.";
   const location = scene.environmentBible || environmentBible || "Pilih lokasi yang paling sesuai dengan peristiwa adegan.";
   const rawAction = scene.sceneDirection || buildSceneDirection((scene.number || 1) - 1, scene.totalScenes || 1, "", storyConcept);
-  const action = String(rawAction).replace(/^\\s*AKSI:\\s*/i, "");
+  const action = String(rawAction).replace(/^\s*AKSI:\s*/i, "");
   const story = storyConcept ? String(storyConcept).trim() : "Bangun cerita visual yang selaras dengan tema lagu.";
   return [
     "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.",
@@ -284,7 +284,6 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
     "KONTEKS CERITA: " + story,
     "",
     "LOKASI ADEGAN: " + location,
-    "Pilih lokasi berdasarkan potongan lirik dan peristiwa klip ini. Pertahankan lokasi hanya selama adegan masih berada di tempat dan waktu yang sama.",
     "",
     identity,
     "",
