@@ -91,12 +91,40 @@ function buildRuleBasedYoutubeKit(video, sourceText = "") {
     "MUSIK AKUSTIK & SANTAI": ["musik santai", "musik akustik", "lagu santai", "musik indonesia"],
     "DANGDUT POP MODERN": ["dangdut pop", "dangdut modern", "lagu koplo", "musik dangdut"]
   };
-  const tags = [...new Set([
+  const relatedMusicTags = [
+    "getaran virtual", "official music video", "video musik indonesia", "lagu indonesia",
+    "musik indonesia terbaru", "lagu terbaru", "music video", "official video",
+    "lirik lagu", "lagu populer", "musik populer", "video klip indonesia",
+    "indonesian music", "indonesian song", "lagu viral", "musik viral",
+    "new music indonesia", "audio resmi", "lagu full"
+  ];
+  const titlePhrases = [];
+  for (let size = Math.min(3, titleWords.length); size >= 2; size -= 1) {
+    for (let index = 0; index <= titleWords.length - size; index += 1) {
+      titlePhrases.push(titleWords.slice(index, index + size).join(" "));
+    }
+  }
+  const contextPhrases = [];
+  const contextWords = [...new Set(words.filter(word => word.length > 3))];
+  for (let index = 0; index < contextWords.length - 1; index += 1) {
+    contextPhrases.push(contextWords[index] + " " + contextWords[index + 1]);
+  }
+  const tagCandidates = [...new Set([
+    ...titlePhrases,
     ...titleWords.filter(word => word.length > 2),
     ...((playlistTags[playlist]) || []),
-    "getaran virtual", "official music video", "video musik indonesia", "lagu indonesia",
-    "musik terbaru", "music video"
-  ])].filter(tag => tag.length <= 30).slice(0, 20);
+    ...contextPhrases,
+    ...relatedMusicTags
+  ])].filter(tag => tag.length <= 30);
+  const tags = [];
+  let tagCharacters = 0;
+  for (const tag of tagCandidates) {
+    const nextLength = tagCharacters + (tags.length ? 2 : 0) + tag.length;
+    if (nextLength <= 500) {
+      tags.push(tag);
+      tagCharacters = nextLength;
+    }
+  }
   return {
     title: youtubeTitle,
     description,
@@ -2459,7 +2487,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             <p>Instrumen dibuat otomatis dari judul dan lirik/subtitle video. Periksa dan edit sebelum disalin.</p>
             <label>Judul YouTube<input maxLength={100} value={youtubeKit.title} onChange={event => setYoutubeKit(current => ({ ...current, title: event.target.value }))} /></label>
             <label>Deskripsi YouTube<textarea rows={7} value={youtubeKit.description} onChange={event => setYoutubeKit(current => ({ ...current, description: event.target.value }))} /></label>
-            <label>Tag YouTube<textarea rows={3} value={youtubeKit.tags} onChange={event => setYoutubeKit(current => ({ ...current, tags: event.target.value }))} /></label>
+            <label>Tag YouTube ({youtubeKit.tags.length}/500 karakter)<textarea rows={3} maxLength={500} value={youtubeKit.tags} onChange={event => setYoutubeKit(current => ({ ...current, tags: event.target.value.slice(0, 500) }))} /></label>
             <label>Rekomendasi playlist<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
             <label>Rekomendasi komentar sematan<textarea rows={3} value={youtubeKit.pinnedComment} onChange={event => setYoutubeKit(current => ({ ...current, pinnedComment: event.target.value }))} /></label>
             <small>Aturan lokal Getaran Virtual · tanpa OpenAI atau API berbayar.</small>
