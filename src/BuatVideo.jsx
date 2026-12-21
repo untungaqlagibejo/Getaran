@@ -521,7 +521,7 @@ export default function BuatVideo({ userId }) {
 
   const sceneCount = duration > 0 ? Math.ceil(duration / 10) : 0;
   const readyToPlan = Boolean((music || musicPath) && duration > 0);
-  const readyToRender = scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath));
+  const readyToRender = scenes.length === sceneCount && sceneCount > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath));
 
   async function chooseMusic(file) {
     setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible(""); setStoryConcept("");
@@ -615,7 +615,7 @@ export default function BuatVideo({ userId }) {
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
         duration_seconds: duration, lyrics_text: lyricsText.trim(), story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
         analysis_data: { visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10 },
-        storyboard_data: scenes, status: scenes.length && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
+        storyboard_data: scenes, status: scenes.length === Math.ceil(duration / 10) && scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
       const { data: savedRow, error: dbError } = await supabase.from("gv_music_story_projects")
         .upsert(payload, { onConflict: "id" }).select("id").single();
@@ -711,7 +711,7 @@ export default function BuatVideo({ userId }) {
       const path = await uploadFile(file, "flow-clips", projectId);
       const next = scenes.map((scene, i) => i === index ? { ...scene, videoPath: path, clip_storage_path: path, videoName: file.name } : scene);
       setScenes(next);
-      const { error: dbError } = await supabase.from("gv_music_story_projects").update({ storyboard_data: next, status: next.every(scene => scene.clip_storage_path || scene.videoPath) ? "approved" : "producing", render_status: "not_started", render_progress: 0, render_error: null, render_output_bucket: null, render_output_path: null }).eq("id", projectId).eq("user_id", userId);
+      const { error: dbError } = await supabase.from("gv_music_story_projects").update({ storyboard_data: next, status: next.length === sceneCount && next.length > 0 && next.every(scene => scene.clip_storage_path || scene.videoPath) ? "approved" : "producing", render_status: "not_started", render_progress: 0, render_error: null, render_output_bucket: null, render_output_path: null }).eq("id", projectId).eq("user_id", userId);
       if (dbError) throw dbError;
       setNotice("Video Adegan " + (index + 1) + " berhasil diunggah ke Google Drive. " + (index + 1 < sceneCount ? "Sekarang tombol Prompt Adegan " + (index + 2) + " terbuka." : "Semua klip sesuai durasi musik sudah diunggah."));
     } catch (e) { setError("Gagal mengunggah video: " + e.message); }
@@ -883,7 +883,7 @@ export default function BuatVideo({ userId }) {
     </div>
 
     {scenes.length > 0 && <div style={{ marginTop: 18 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}><div><div className="card-kicker">04 / STORYBOARD FLOW</div><h2>Daftar adegan ({scenes.length})</h2></div><span className="setup-tag">{scenes.filter(s => s.videoPath).length}/{scenes.length} klip terunggah</span></div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}><div><div className="card-kicker">04 / STORYBOARD FLOW</div><h2>Daftar adegan ({scenes.length})</h2></div><span className="setup-tag">{scenes.filter(s => s.videoPath || s.clip_storage_path).length}/{sceneCount} klip terunggah</span></div>
       <div style={{ ...panelStyle, marginTop: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <div><strong>Pemeriksaan Semua Prompt</strong><p style={{ fontSize: 12, opacity: .72, margin: "5px 0 0" }}>Memeriksa kelengkapan format, identitas karakter, aturan objek, relevansi foto, dan pengulangan aksi secara otomatis di browser.</p></div>
@@ -910,7 +910,7 @@ export default function BuatVideo({ userId }) {
         {scene.videoName && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>✓ {scene.videoName} berhasil diunggah</p>}
       </article>)}
       <div style={{ ...panelStyle, marginTop: 14 }}>
-        <h3>Status kelengkapan</h3><p>{scenes.filter(s => s.videoPath).length} dari {scenes.length} klip sudah tersedia.</p>
+        <h3>Status kelengkapan</h3><p>{scenes.filter(s => s.videoPath || s.clip_storage_path).length} dari {sceneCount} klip sesuai durasi musik sudah tersedia.</p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" disabled={!projectId || !scenes.some(scene => scene.clip_storage_path || scene.videoPath) || busy || renderInfo.status === "queued" || renderInfo.status === "processing"} onClick={() => requestRender(true)} style={{ ...buttonStyle, background: "#7f56d9", opacity: projectId && scenes.some(scene => scene.clip_storage_path || scene.videoPath) && !busy ? 1 : .5 }}>Tes Render ({scenes.filter(scene => scene.clip_storage_path || scene.videoPath).length} klip)</button>
           <button type="button" disabled={!readyToRender || busy || !projectId || renderInfo.status === "queued" || renderInfo.status === "processing"} onClick={() => requestRender(false)} style={{ ...buttonStyle, opacity: readyToRender && !busy && projectId ? 1 : .5 }}>{busy ? "Mengirim..." : "Render Video Final"}</button>
