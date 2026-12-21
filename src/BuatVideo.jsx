@@ -50,7 +50,7 @@ function buildAutomaticEnvironment() {
 }
 
 function getLyricsForScene(index, count, lyricsText) {
-  const lines = String(lyricsText || "").split(/\\r?\\n|(?<=[.!?])\\s+/).map(line => line.trim()).filter(Boolean);
+  const lines = String(lyricsText || "").split(/\r?\n|(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
   if (!lines.length) return "";
   const start = Math.floor(index * lines.length / Math.max(1, count));
   const end = Math.max(start + 1, Math.floor((index + 1) * lines.length / Math.max(1, count)));
@@ -433,7 +433,9 @@ export default function BuatVideo({ userId }) {
       const seconds = Math.min(10, Math.max(0.001, duration - start));
       const progress = count <= 1 ? 1 : index / (count - 1);
       const storyBeat = progress < 0.2 ? "PEMBUKAAN: perkenalkan suasana, lokasi, dan keadaan tokoh secara jelas." : progress < 0.75 ? "PERKEMBANGAN: lanjutkan peristiwa dan emosi dari adegan sebelumnya; tunjukkan perubahan secara bertahap." : "PENUTUP: arahkan cerita menuju puncak emosi dan akhir yang terasa tuntas.";
-      const sceneLyrics = getLyricsForScene(index, count, lyricsText);\n      const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment);\n      const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision);
+      const sceneLyrics = getLyricsForScene(index, count, lyricsText);
+      const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment);
+      const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision);
       const previous = scenes[index];
       const scene = {
         number: index + 1, totalScenes: count, start_seconds: start,
@@ -643,7 +645,7 @@ export default function BuatVideo({ userId }) {
       <label>Konsep cerita visual<textarea value={storyConcept} onChange={e => setStoryConcept(e.target.value)} rows={4} placeholder="Konsep cerita akan dibuat otomatis dari judul lagu, atau bisa ditulis sendiri." style={{ ...inputStyle, resize: "vertical" }}/></label>
       <label style={{ display: "block", marginTop: 10 }}>Lirik lagu<textarea value={lyricsText} onChange={e => setLyricsText(e.target.value)} rows={6} placeholder="Tempel lirik lagu agar pemeran dan adegan mengikuti isi lagu." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
       <button type="button" onClick={generateStoryConcept} disabled={!title.trim()} style={{ ...buttonStyle, marginTop: 8, opacity: title.trim() ? 1 : .5 }}>Buat Cerita Otomatis</button>
-       <label style={{ display: "block", marginTop: 10 }}>Panduan kesinambungan lokasi (opsional)<textarea value={environmentBible} onChange={e => setEnvironmentBible(e.target.value)} rows={6} placeholder="Akan dibuat otomatis saat storyboard dibuat. Jelaskan lokasi, posisi danau/pohon/bangku/jalan, bangunan, waktu, dan cuaca." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
+       <label style={{ display: "block", marginTop: 10 }}>Panduan kesinambungan lokasi (opsional)<textarea value={environmentBible} onChange={e => setEnvironmentBible(e.target.value)} rows={6} placeholder="Opsional: tulis panduan suasana atau dunia cerita. Lokasi tetap boleh berubah mengikuti lirik tiap adegan." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
        <p style={{ fontSize: 12, opacity: .72, marginTop: 6 }}>Deskripsi latar yang sama akan dimasukkan ke setiap prompt Flow. Elemen seperti danau, pohon, bangku, jalan, dan bangunan harus tetap ada dan tidak berpindah. Mas bisa mengeditnya sebelum membuat storyboard.</p>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
       <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan && !busy ? 1 : .5 }}>{busy ? "Membuat Prompt..." : scenes.length ? "Buat Ulang " + sceneCount + " Prompt Adegan Flow" : "Buat " + (sceneCount || 0) + " Prompt Adegan Flow"}</button>
