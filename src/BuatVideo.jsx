@@ -572,11 +572,11 @@ export default function BuatVideo({ userId }) {
       if (dbError) throw dbError;
       setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setStoryConcept(data.story_concept || ""); setLyricsText(data.lyrics_text || ""); 
       setMusicPath(data.audio_storage_path || ""); setMusic(null);
-      setEnvironmentBible(data.analysis_data?.environment_bible || data.storyboard_data?.[0]?.environmentBible || "");
+      setEnvironmentBible(data.analysis_data?.environment_bible || "");
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
-      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map(scene => ({ ...scene, prompt: removeLyricsFromPrompt(scene.prompt), videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);
+      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map((scene, index, all) => ({ ...scene, lyric: scene.lyric || getLyricsForScene(index, all.length, data.lyrics_text || ""), prompt: removeLyricsFromPrompt(scene.prompt), videoPath: scene.videoPath || scene.clip_storage_path || "" })) : []);
       setStoryboardRevision(0);
       setStoryboardOrigin("saved");
       setPromptAudit(null);
