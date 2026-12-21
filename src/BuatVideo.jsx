@@ -175,7 +175,7 @@ function validateStoryboardBatch(scenes) {
   list.forEach((scene, index) => {
     const prompt = String(scene.prompt || "");
     const countLabel = label => (prompt.match(new RegExp(label, "gi")) || []).length;
-    ["LOKASI ADEGAN:", "KAMERA:", "AKSI VISUAL KHUSUS ADEGAN:", "REFERENSI KARAKTER FLOW:", "ATURAN OBJEK:"].forEach(label => {
+    ["LOKASI ADEGAN:", "AKSI VISUAL KHUSUS ADEGAN:", "REFERENSI KARAKTER FLOW:", "ATURAN OBJEK:"].forEach(label => {
       if (countLabel(label) !== 1) issues.push("Adegan " + (index + 1) + ": label " + label + " harus muncul tepat satu kali.");
     });
     if (!prompt.trim()) issues.push("Adegan " + (index + 1) + ": prompt kosong.");
@@ -404,7 +404,6 @@ function auditAllScenePrompts(scenes) {
     if (!/ATURAN OBJEK:/i.test(prompt)) add("warning", "Aturan penggunaan objek belum tercantum.");
     if (!/AKSI VISUAL KHUSUS ADEGAN:/i.test(prompt)) add("warning", "Aksi khusus adegan belum tercantum.");
     if ((prompt.match(/LOKASI ADEGAN:/gi) || []).length !== 1) add("error", "Label lokasi harus muncul tepat satu kali.");
-    if ((prompt.match(/KAMERA:/gi) || []).length !== 1) add("error", "Label kamera harus muncul tepat satu kali.");
     if (/KAMERA:\s*KAMERA:|AKSI VISUAL KHUSUS ADEGAN:\s*AKSI:/i.test(prompt)) add("error", "Terdapat label kamera atau aksi ganda.");
     if (prompt.toLowerCase().includes("lirik lagu / sumber cerita")) add("error", "Lirik mentah tidak boleh masuk ke prompt Flow.");
     if (/menghadap kamera|menatap langsung ke kamera|berpose ke arah kamera/i.test(lower)) add("warning", "Ada instruksi yang mungkin membuat karakter menghadap kamera.");
@@ -447,7 +446,6 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
     "",
     "ARAH CERITA: " + (scene.storyBeat || "Lanjutkan cerita secara wajar dari klip sebelumnya."),
     "AKSI VISUAL KHUSUS ADEGAN: " + action,
-    "KAMERA: Gunakan satu gerakan kamera sinematik yang halus dan mendukung aksi utama; pertahankan arah pandang, jarak, dan kontinuitas posisi karakter agar mudah disambung dengan klip sebelumnya.",
     "",
     "ARAHAN VISUAL: Buat satu aksi utama yang jelas, realistis, dan selesai dalam durasi klip. Gerakan tubuh, ekspresi, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh aksi atau cerita. Jika digunakan, arahkan sisi aktifnya secara alami kepada karakter, bukan kepada kamera. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
