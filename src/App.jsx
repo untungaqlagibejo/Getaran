@@ -545,7 +545,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     setLoading(true); setError("");
     const [projectResult, storyResult, publicationResult] = await Promise.all([
       supabase.from("gv_video_projects")
-        .select("id,title,aspect_ratio,status,output_path,thumbnail_asset_id,video_asset_id,category,project_settings,created_at")
+        .select("id,title,quote_text,aspect_ratio,status,output_path,thumbnail_asset_id,video_asset_id,category,project_settings,created_at")
         .eq("user_id", userId).in("status", ["ready","completed","published"])
         .order("created_at", { ascending: false }),
       supabase.from("gv_music_story_projects")
@@ -638,22 +638,38 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     setTitle("");
     setDescription("");
     setTags("");
+    setPlaylist("");
     setMetadataGenerating(true);
-    setMetadataMessage("Sistem sedang menyusun judul, deskripsi, tag, dan playlist dari data video yang dipilih...");
-    const { data, error: metadataError } = await supabase.functions.invoke("generate-publication-metadata", {
-      body: { project_id: id, source_type: project.source_type === "music_story" ? "music_story" : "video" }
-    });
-    if (requestId !== metadataRequestRef.current) return;
-    setMetadataGenerating(false);
-    if (metadataError || data?.error) {
-      setMetadataMessage("Metadata otomatis gagal dibuat: " + (data?.error || metadataError?.message || "Kesalahan tidak diketahui") + ". Kamu tetap bisa mengisi kolom secara manual.");
-      return;
+    setMetadataMessage("Menyusun instrumen dengan standar yang sama seperti menu Video 16:9...");
+    try {
+      let sourceText = String(project.quote_text || "");
+      if (project.source_type === "music_story") {
+        const { data: story, error: storyError } = await supabase.from("gv_music_story_projects")
+          .select("title,lyrics_text,story_concept,storyboard_data")
+          .eq("id", project.id).eq("user_id", userId).maybeSingle();
+        if (storyError) throw new Error("Gagal membaca data Music Story: " + storyError.message);
+        if (story) {
+          const storyboardText = Array.isArray(story.storyboard_data)
+            ? story.storyboard_data.map(scene => [scene?.action, scene?.description, scene?.prompt].filter(Boolean).join(" ")).join(" ")
+            : Array.isArray(story.storyboard_data?.scenes)
+              ? story.storyboard_data.scenes.map(scene => [scene?.action, scene?.description, scene?.prompt, scene?.lyric].filter(Boolean).join(" ")).join(" ")
+              : "";
+          sourceText = [story.lyrics_text, story.story_concept, storyboardText].filter(Boolean).join(" ").slice(0, 12000);
+        }
+      }
+      if (requestId !== metadataRequestRef.current) return;
+      const data = buildRuleBasedYoutubeKit(project, sourceText);
+      setTitle(data.title);
+      setDescription(data.description);
+      setTags(data.tags.join(", "));
+      setPlaylist(data.playlist_name || "");
+      setMetadataMessage("Instrumen YouTube berhasil dibuat dengan format yang sama seperti Video 16:9. Periksa atau edit sebelum menyimpan.");
+    } catch (metadataError) {
+      if (requestId !== metadataRequestRef.current) return;
+      setMetadataMessage("Instrumen YouTube gagal dibuat: " + (metadataError instanceof Error ? metadataError.message : "Kesalahan tidak diketahui") + ".");
+    } finally {
+      if (requestId === metadataRequestRef.current) setMetadataGenerating(false);
     }
-    setTitle(cleanYoutubeTitle(data.title || project.title));
-    setDescription(data.description || "");
-    setTags(Array.isArray(data.tags) ? data.tags.join(", ") : "");
-    setPlaylist(data.playlist_name || "");
-    setMetadataMessage("Instrumen YouTube berhasil dibuat dari video yang dipilih. Periksa atau edit sebelum menyimpan.");
   }
   function resetForm() {
     metadataRequestRef.current += 1;
