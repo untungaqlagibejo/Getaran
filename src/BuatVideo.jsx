@@ -450,6 +450,7 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
     "",
     "ARAHAN VISUAL: Buat satu aksi utama yang jelas, realistis, dan selesai dalam durasi klip. Gerakan tubuh, ekspresi, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh aksi atau cerita. Jika digunakan, arahkan sisi aktifnya secara alami kepada karakter, bukan kepada kamera. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
+    scene.number > 1 && scene.previousSceneDirection ? "KELANJUTAN DARI ADEGAN " + (scene.number - 1) + ": Klip sebelumnya sudah diunggah oleh pengguna. Arah aksi adegan sebelumnya: " + scene.previousSceneDirection + ". Lanjutkan peristiwa itu secara logis, jangan mengulang aksi pembuka, dan pertahankan karakter serta lokasi kecuali lirik adegan ini memberi alasan jelas untuk berubah." : "",
     "KONTINUITAS: Pertahankan karakter referensi Flow dan gaya visual yang sama. Jaga alur antar-klip; perpindahan lokasi harus punya alasan cerita. Satu adegan kontinu tanpa montage. Jangan menambahkan teks, subtitle, logo, watermark, atau pemeran yang tidak diperlukan."
   ].join("\n");
 }
@@ -637,60 +638,65 @@ export default function BuatVideo({ userId }) {
 
   async function generateStoryboard() {
     if (!readyToPlan || busy) return;
+    if (scenes.length >= sceneCount) {
+      setNotice("Semua prompt adegan sudah dibuat. Tidak ada adegan berikutnya.");
+      return;
+    }
+    const previousScene = scenes[scenes.length - 1];
+    if (previousScene && !(previousScene.clip_storage_path || previousScene.videoPath)) {
+      setError("Unggah hasil Flow Adegan " + previousScene.number + " terlebih dahulu. Prompt berikutnya baru akan dibuka setelah video sebelumnya tersimpan.");
+      setNotice("");
+      return;
+    }
     setBusy(true);
     setError("");
-    setNotice("Membuat seluruh prompt Flow dan memeriksa alur cerita, lokasi, serta pengulangan adegan...");
+    const nextNumber = scenes.length + 1;
+    setNotice("Membuat Prompt Adegan " + nextNumber + "...");
     try {
       const savedStory = storyConcept.trim();
-      const isGenericAutoStory = !savedStory || /^video musik 16:9 dengan klip flow maksimal 10 detik\.?$/i.test(savedStory) || /^bangun cerita visual yang selaras dengan tema lagu\.?$/i.test(savedStory) || /mengangkat tema perjalanan emosional kehidupan\./i.test(savedStory);
+      const isGenericAutoStory = !savedStory || /^video musik 16:9 dengan klip flow maksimal 10 detik\\.?$/i.test(savedStory) || /^bangun cerita visual yang selaras dengan tema lagu\\.?$/i.test(savedStory) || /mengangkat tema perjalanan emosional kehidupan\\./i.test(savedStory);
       const activeStory = !savedStory || isGenericAutoStory ? buildAutomaticStory(title, lyricsText) : savedStory;
       const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
-      const count = Math.ceil(duration / 10);
-      const revision = scenes.length ? storyboardRevision + 1 : 0;
-      const next = [];
-      for (let index = 0; index < count; index += 1) {
-        const start = index * 10;
-        const seconds = Math.min(10, Math.max(0.001, duration - start));
-        const sceneLyrics = getLyricsForScene(index, count, lyricsText);
-        const storyBeat = buildStoryBeat(index, count, sceneLyrics);
-        const previousLocations = next.map(item => item.environmentBible);
-        const previousDirections = next.map(item => item.sceneDirection);
-        const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment, previousLocations);
-        const rawSceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision + index, previousDirections, sceneEnvironment);
-        const sceneDirection = alignSceneDirectionToEnvironment(rawSceneDirection, sceneEnvironment, index, previousDirections);
-        const previous = scenes[index];
-        const scene = {
-          number: index + 1, totalScenes: count, lyric: sceneLyrics, start_seconds: start,
-          end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
-          sceneDirection, environmentBible: sceneEnvironment, prompt: "", videoPath: "", videoName: "",
-          previousPrompt: previous?.prompt || previous?.previousPrompt || "",
-          previousSceneDirection: previous?.sceneDirection || ""
-        };
-        const inferredCharacter = buildAutomaticCharacter(title, activeStory, inferSongCharacterGender(title, activeStory, lyricsText));
-        scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, lyricsText, activeStory, activeEnvironment);
-        if (!scene.prompt || !scene.prompt.trim()) throw new Error("Prompt adegan " + (index + 1) + " kosong.");
-        next.push(scene);
-      }
-      // Pemeriksaan terpadu dilakukan sebelum data disimpan atau ditampilkan.
+      const index = scenes.length;
+      const start = index * 10;
+      const seconds = Math.min(10, Math.max(0.001, duration - start));
+      const sceneLyrics = getLyricsForScene(index, sceneCount, lyricsText);
+      const storyBeat = buildStoryBeat(index, sceneCount, sceneLyrics);
+      const previousLocations = scenes.map(item => item.environmentBible);
+      const previousDirections = scenes.map(item => item.sceneDirection);
+      const sceneEnvironment = buildSceneEnvironment(index, sceneCount, lyricsText, activeStory, activeEnvironment, previousLocations);
+      const rawSceneDirection = buildSceneDirection(index, sceneCount, sceneLyrics, activeStory, storyboardRevision + index, previousDirections, sceneEnvironment);
+      const sceneDirection = alignSceneDirectionToEnvironment(rawSceneDirection, sceneEnvironment, index, previousDirections);
+      const scene = {
+        number: index + 1, totalScenes: sceneCount, lyric: sceneLyrics, start_seconds: start,
+        end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
+        sceneDirection, environmentBible: sceneEnvironment, prompt: "", videoPath: "", videoName: "",
+        previousPrompt: "", previousSceneDirection: previousScene?.sceneDirection || "",
+        previousClipName: previousScene?.videoName || "",
+        previousClipPath: previousScene?.clip_storage_path || previousScene?.videoPath || ""
+      };
+      const inferredCharacter = buildAutomaticCharacter(title, activeStory, inferSongCharacterGender(title, activeStory, lyricsText));
+      scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, lyricsText, activeStory, activeEnvironment);
+      if (!scene.prompt || !scene.prompt.trim()) throw new Error("Prompt adegan " + (index + 1) + " kosong.");
+      const next = [...scenes, scene];
       const batchIssues = validateStoryboardBatch(next);
-      if (batchIssues.length) throw new Error("Validasi seluruh adegan gagal: " + batchIssues.slice(0, 8).join(" "));
-      if (projectId) {
-        const { error: saveError } = await supabase.from("gv_music_story_projects").update({
-          lyrics_text: lyricsText.trim(), story_concept: activeStory,
-          analysis_data: { visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10 },
-          storyboard_data: next, status: "storyboard_ready"
-        }).eq("id", projectId).eq("user_id", userId);
-        if (saveError) throw saveError;
-      }
+      if (batchIssues.length) throw new Error("Validasi Adegan " + (index + 1) + " gagal: " + batchIssues.slice(0, 5).join(" "));
+      if (!projectId) throw new Error("Simpan Proyek & Musik terlebih dahulu sebelum membuat prompt.");
+      const { error: saveError } = await supabase.from("gv_music_story_projects").update({
+        lyrics_text: lyricsText.trim(), story_concept: activeStory,
+        analysis_data: { visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10 },
+        storyboard_data: next, status: "storyboard_ready"
+      }).eq("id", projectId).eq("user_id", userId);
+      if (saveError) throw saveError;
       setEnvironmentBible(activeEnvironment);
-      if (!storyConcept.trim()) setStoryConcept(activeStory);
+      if (!storyConcept.trim() || isGenericAutoStory) setStoryConcept(activeStory);
       setScenes(next);
-      setStoryboardRevision(revision);
+      setStoryboardRevision(current => current + 1);
       setStoryboardOrigin("generated");
       setPromptAudit(null);
-      setNotice("Berhasil membuat " + count + " prompt adegan Flow. Semua prompt siap dibuka dan disalin.");
+      setNotice("Prompt Adegan " + (index + 1) + " siap. Buat videonya di Google Flow, lalu upload hasilnya agar prompt adegan berikutnya terbuka.");
     } catch (e) {
-      setError("Gagal membuat prompt adegan Flow: " + (e?.message || String(e)));
+      setError("Gagal membuat Prompt Adegan " + nextNumber + ": " + (e?.message || String(e)));
       setNotice("");
     } finally {
       setBusy(false);
@@ -707,7 +713,7 @@ export default function BuatVideo({ userId }) {
       setScenes(next);
       const { error: dbError } = await supabase.from("gv_music_story_projects").update({ storyboard_data: next, status: next.every(scene => scene.clip_storage_path || scene.videoPath) ? "approved" : "producing", render_status: "not_started", render_progress: 0, render_error: null, render_output_bucket: null, render_output_path: null }).eq("id", projectId).eq("user_id", userId);
       if (dbError) throw dbError;
-      setNotice("Video adegan " + (index + 1) + " berhasil diunggah.");
+      setNotice("Video Adegan " + (index + 1) + " berhasil diunggah ke Google Drive. " + (index + 1 < sceneCount ? "Sekarang tombol Prompt Adegan " + (index + 2) + " terbuka." : "Semua klip sesuai durasi musik sudah diunggah."));
     } catch (e) { setError("Gagal mengunggah video: " + e.message); }
     finally { setBusy(false); }
   }
@@ -871,8 +877,8 @@ export default function BuatVideo({ userId }) {
        <label style={{ display: "block", marginTop: 10 }}>Panduan kesinambungan lokasi (opsional)<textarea value={environmentBible} onChange={e => setEnvironmentBible(e.target.value)} rows={6} placeholder="Opsional: tulis panduan suasana atau dunia cerita. Lokasi tetap boleh berubah mengikuti lirik tiap adegan." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
        <p style={{ fontSize: 12, opacity: .72, marginTop: 6 }}>Panduan ini hanya menjaga kesinambungan saat adegan masih berada di lokasi yang sama. Sistem tetap boleh mengganti lokasi jika peristiwa dan potongan lirik mengharuskannya.</p>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
-      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan && !busy ? 1 : .5 }}>{busy ? "Membuat Prompt..." : scenes.length ? "Buat Ulang " + sceneCount + " Prompt Adegan Flow" : "Buat " + (sceneCount || 0) + " Prompt Adegan Flow"}</button>
-      {scenes.length > 0 && <p style={{ fontSize: 12, opacity: .72, marginTop: 7 }}>Status storyboard: {storyboardOrigin === "saved" ? "memuat hasil tersimpan dari proyek" : "hasil terbaru dibuat pada sesi ini"}. Klik tombol di atas untuk membuat variasi aksi baru. Lokasi dan aksi mengikuti lirik serta kesinambungan adegan, bukan dikunci sama untuk seluruh klip.</p>}
+      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy || scenes.length >= sceneCount || (scenes.length > 0 && !(scenes[scenes.length - 1].clip_storage_path || scenes[scenes.length - 1].videoPath))} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan && !busy && scenes.length < sceneCount && (scenes.length === 0 || scenes[scenes.length - 1].clip_storage_path || scenes[scenes.length - 1].videoPath) ? 1 : .5 }}>{busy ? "Membuat Prompt..." : scenes.length >= sceneCount ? "Semua Prompt Selesai" : scenes.length === 0 ? "Buat Prompt Adegan 1" : (scenes[scenes.length - 1].clip_storage_path || scenes[scenes.length - 1].videoPath) ? "Buat Prompt Adegan " + (scenes.length + 1) : "Upload Hasil Adegan " + scenes[scenes.length - 1].number + " Dahulu"}</button>
+      {scenes.length > 0 && <p style={{ fontSize: 12, opacity: .72, marginTop: 7 }}>Prompt dibuat satu per satu. Setelah prompt muncul, buat videonya di Google Flow dan upload hasilnya. Tombol adegan berikutnya baru aktif setelah klip sebelumnya berhasil diunggah. Lokasi dan aksi mengikuti lirik serta kesinambungan adegan.</p>}
       <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Prompt disusun otomatis dari konsep cerita, identitas karakter, dan gaya visual. AI berbayar tidak digunakan pada tahap ini.</p>
     </div>
 
