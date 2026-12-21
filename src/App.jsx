@@ -437,7 +437,7 @@ function ReuploadAudioEditor() {
         <button type="button" className="primary-button" onClick={()=>navigator.clipboard?.writeText(item.prompt)} style={{marginTop:8}}>Salin Prompt Flow</button>
       </div>)}
     </div>
-\n  </section>;
+  </section>;
 }
 
 function PublicationManager({ userId, initialProjectId = "" }) {
