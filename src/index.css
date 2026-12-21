@@ -704,3 +704,32 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 
 
 
+
+
+/* Paket publikasi YouTube tampil di sisi kanan video yang dipilih */
+.video-results-content .youtube-kit-inline{
+  display:flex;flex-direction:column;gap:8px;margin:10px 0 14px;padding:12px;
+  border:1px solid #7664bb66;border-radius:9px;background:#171d2b;color:#e8eaf2;
+}
+.video-results-content .youtube-kit-inline-heading{display:flex;flex-direction:column;gap:4px}
+.video-results-content .youtube-kit-inline-heading strong{color:#c9bcff;font-size:10px;letter-spacing:.7px}
+.video-results-content .youtube-kit-inline-heading span{color:#aeb9ce;font-size:10px;overflow-wrap:anywhere}
+.video-results-content .youtube-kit-inline>p{margin:0;color:#9ba8bd;font-size:9px;line-height:1.5}
+.video-results-content .youtube-kit-inline label{display:flex;flex-direction:column;gap:4px;color:#cbd5e1;font-size:9px;font-weight:700}
+.video-results-content .youtube-kit-inline input,
+.video-results-content .youtube-kit-inline textarea{
+  width:100%;box-sizing:border-box;padding:8px;border:1px solid #3b465c;border-radius:6px;
+  background:#0d1422;color:#f1f5f9;font:inherit;font-size:10px;line-height:1.5;resize:vertical;
+}
+.video-results-content .youtube-kit-inline small{color:#8290a7;font-size:8px}
+.video-results-content .youtube-kit-inline-actions{display:flex;gap:7px;flex-wrap:wrap}
+.video-results-content .youtube-kit-inline-actions button{
+  flex:1 1 120px;padding:8px;border:1px solid #46516a;border-radius:6px;
+  background:#20283a;color:#e5eaf4;font-size:9px;font-weight:700;cursor:pointer;
+}
+.video-results-content .youtube-kit-inline-actions .studio-render-button{
+  border-color:#8069df;background:#8069df;color:#fff;
+}
+@media(max-width:760px){
+  .video-results-content .youtube-kit-inline{margin:8px 0;padding:10px}
+}
