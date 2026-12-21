@@ -639,7 +639,7 @@ export default function BuatVideo({ userId }) {
 
   async function generateStoryboard(scenesOverride, allowBusy = false) {
     const currentScenes = Array.isArray(scenesOverride) ? scenesOverride : scenes;
-    if (!readyToPlan) { setError("Musik dan durasi proyek belum siap. Muat ulang proyek lalu coba lagi."); setNotice(""); return; }
+    if ((!readyToPlan && !allowBusy) || !(Number(duration) > 0)) { setError("Data musik atau durasi proyek belum siap. Buka kembali proyek yang sama lalu coba lagi."); setNotice(""); return; }
     if (busy && !allowBusy) { setError("Proses lain masih berjalan. Tunggu sampai selesai lalu coba lagi."); setNotice(""); return; }
     if (currentScenes.length >= sceneCount) {
       setNotice("Semua prompt adegan sudah dibuat. Tidak ada adegan berikutnya.");
@@ -691,12 +691,13 @@ export default function BuatVideo({ userId }) {
       const batchIssues = validateStoryboardBatch(next);
       if (batchIssues.length) throw new Error("Validasi Adegan " + (index + 1) + " gagal: " + batchIssues.slice(0, 5).join(" "));
       if (!projectId) throw new Error("Simpan Proyek & Musik terlebih dahulu sebelum membuat prompt.");
-      const { error: saveError } = await supabase.from("gv_music_story_projects").update({
+      const { data: savedPromptRows, error: saveError } = await supabase.from("gv_music_story_projects").update({
         lyrics_text: lyricsText.trim(), story_concept: activeStory,
         analysis_data: { visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10 },
         storyboard_data: next, status: "storyboard_ready"
-      }).eq("id", projectId).eq("user_id", userId);
+      }).eq("id", projectId).eq("user_id", userId).select("id");
       if (saveError) throw saveError;
+      if (!savedPromptRows || savedPromptRows.length === 0) throw new Error("Prompt Adegan " + (index + 1) + " tidak tersimpan ke proyek. Periksa akses data proyek.");
       setEnvironmentBible(activeEnvironment);
       if (!storyConcept.trim() || isGenericAutoStory) setStoryConcept(activeStory);
       setScenes(next);
