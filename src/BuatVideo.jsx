@@ -417,6 +417,13 @@ function auditAllScenePrompts(scenes) {
   });
 }
 
+function createSceneSlots(duration, existing = [], lyricsText = "") {
+  const count = duration > 0 ? Math.ceil(duration / 10) : 0;
+  const scenes = Array.isArray(existing) ? existing.slice(0, count) : [];
+  while (scenes.length < count) { const index = scenes.length; const start = index * 10; scenes.push({ number: index + 1, totalScenes: count, lyric: getLyricsForScene(index, count, lyricsText), start_seconds: start, end_seconds: Math.min(duration, start + 10), seconds: Math.min(10, Math.max(0.001, duration - start)), storyBeat: "", sceneDirection: "", environmentBible: "", prompt: "", videoPath: "", videoName: "", previousPrompt: "", clipExplanation: "" }); }
+  return scenes.map((scene, index) => ({ ...scene, number: index + 1, totalScenes: count, start_seconds: scene.start_seconds ?? index * 10, end_seconds: scene.end_seconds ?? Math.min(duration, (index + 1) * 10), seconds: scene.seconds ?? Math.min(10, Math.max(0.001, duration - index * 10)), prompt: scene.prompt || "", videoPath: scene.videoPath || scene.clip_storage_path || "", clipExplanation: scene.clipExplanation || "" }));
+}
+
 function removeLyricsFromPrompt(prompt) {
   return String(prompt || "").replace(
     /LIRIK LAGU \/ SUMBER CERITA:[\s\S]*?(?=\n\nIDENTITAS LINGKUNGAN VISUAL \(KUNCI WAJIB\):)/i,
@@ -640,11 +647,9 @@ export default function BuatVideo({ userId }) {
     const currentScenes = Array.isArray(scenesOverride) ? scenesOverride : scenes;
     if ((!readyToPlan && !allowBusy) || !(Number(duration) > 0)) { setError("Data musik atau durasi proyek belum siap. Buka kembali proyek yang sama lalu coba lagi."); setNotice(""); return; }
     if (busy && !allowBusy) { setError("Proses lain masih berjalan. Tunggu sampai selesai lalu coba lagi."); setNotice(""); return; }
-    if (currentScenes.length >= sceneCount) {
-      setNotice("Semua prompt adegan sudah dibuat. Tidak ada adegan berikutnya.");
-      return;
-    }
-    const previousScene = currentScenes[currentScenes.length - 1];
+    const nextIndex = currentScenes.findIndex(scene => !String(scene.prompt || "").trim());
+    if (nextIndex < 0) { setNotice("Semua prompt adegan sudah dibuat. Tidak ada adegan berikutnya."); return; }
+    const previousScene = nextIndex > 0 ? currentScenes[nextIndex - 1] : null;
     if (previousScene && !(previousScene.clip_storage_path || previousScene.videoPath)) {
       setError("Unggah hasil Flow Adegan " + previousScene.number + " terlebih dahulu.");
       setNotice("");
@@ -657,14 +662,14 @@ export default function BuatVideo({ userId }) {
     }
     setBusy(true);
     setError("");
-    const nextNumber = currentScenes.length + 1;
+    const nextNumber = nextIndex + 1;
     setNotice("Membuat Prompt Adegan " + nextNumber + "...");
     try {
       const savedStory = storyConcept.trim();
       const isGenericAutoStory = !savedStory || /^video musik 16:9 dengan klip flow maksimal 10 detik\\.?$/i.test(savedStory) || /^bangun cerita visual yang selaras dengan tema lagu\\.?$/i.test(savedStory) || /mengangkat tema perjalanan emosional kehidupan\\./i.test(savedStory);
       const activeStory = !savedStory || isGenericAutoStory ? buildAutomaticStory(title, lyricsText) : savedStory;
       const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
-      const index = currentScenes.length;
+      const index = nextIndex;
       const start = index * 10;
       const seconds = Math.min(10, Math.max(0.001, duration - start));
       const sceneLyrics = getLyricsForScene(index, sceneCount, lyricsText);
@@ -686,8 +691,8 @@ export default function BuatVideo({ userId }) {
       const inferredCharacter = buildAutomaticCharacter(title, activeStory, inferSongCharacterGender(title, activeStory, lyricsText));
       scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, lyricsText, activeStory, activeEnvironment);
       if (!scene.prompt || !scene.prompt.trim()) throw new Error("Prompt adegan " + (index + 1) + " kosong.");
-      const next = [...currentScenes, scene];
-      const batchIssues = validateStoryboardBatch(next);
+      const next = currentScenes.map((item, itemIndex) => itemIndex === index ? scene : item);
+      const batchIssues = validateStoryboardBatch(next.filter(item => String(item.prompt || "").trim()));
       if (batchIssues.length) throw new Error("Validasi Adegan " + (index + 1) + " gagal: " + batchIssues.slice(0, 5).join(" "));
       if (!projectId) throw new Error("Simpan Proyek & Musik terlebih dahulu sebelum membuat prompt.");
       const { data: savedPromptRows, error: saveError } = await supabase.from("gv_music_story_projects").update({
@@ -763,7 +768,7 @@ export default function BuatVideo({ userId }) {
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
-      setScenes(Array.isArray(data.storyboard_data) ? data.storyboard_data.map((scene, index, all) => ({ ...scene, lyric: scene.lyric || getLyricsForScene(index, all.length, data.lyrics_text || ""), prompt: removeLyricsFromPrompt(scene.prompt), videoPath: scene.videoPath || scene.clip_storage_path || "", clipExplanation: scene.clipExplanation || "" })) : []);
+      setScenes(createSceneSlots(Number(data.duration_seconds || 0), (Array.isArray(data.storyboard_data) ? data.storyboard_data : []).map((scene, index) => ({ ...scene, lyric: scene.lyric || getLyricsForScene(index, Math.ceil(Number(data.duration_seconds || 0) / 10), data.lyrics_text || ""), prompt: removeLyricsFromPrompt(scene.prompt), videoPath: scene.videoPath || scene.clip_storage_path || "", clipExplanation: scene.clipExplanation || "" })), data.lyrics_text || ""));
       setStoryboardRevision(0);
       setStoryboardOrigin("saved");
       setPromptAudit(null);
@@ -886,13 +891,13 @@ export default function BuatVideo({ userId }) {
        <label style={{ display: "block", marginTop: 10 }}>Panduan kesinambungan lokasi (opsional)<textarea value={environmentBible} onChange={e => setEnvironmentBible(e.target.value)} rows={6} placeholder="Opsional: tulis panduan suasana atau dunia cerita. Lokasi tetap boleh berubah mengikuti lirik tiap adegan." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
        <p style={{ fontSize: 12, opacity: .72, marginTop: 6 }}>Panduan ini hanya menjaga kesinambungan saat adegan masih berada di lokasi yang sama. Sistem tetap boleh mengganti lokasi jika peristiwa dan potongan lirik mengharuskannya.</p>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
-      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy || scenes.length >= sceneCount || (scenes.length > 0 && (!(scenes[scenes.length - 1].clip_storage_path || scenes[scenes.length - 1].videoPath) || !String(scenes[scenes.length - 1].clipExplanation || "").trim()))} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan && !busy && scenes.length < sceneCount && (scenes.length === 0 || ((scenes[scenes.length - 1].clip_storage_path || scenes[scenes.length - 1].videoPath) && String(scenes[scenes.length - 1].clipExplanation || "").trim())) ? 1 : .5 }}>{busy ? "Membuat Prompt..." : scenes.length >= sceneCount ? "Semua Prompt Selesai" : scenes.length === 0 ? "Buat Prompt Adegan 1" : !(scenes[scenes.length - 1].clip_storage_path || scenes[scenes.length - 1].videoPath) ? "Upload Hasil Adegan " + scenes[scenes.length - 1].number + " Dahulu" : !String(scenes[scenes.length - 1].clipExplanation || "").trim() ? "Isi Penjelasan Adegan " + scenes[scenes.length - 1].number + " Dahulu" : "Buat Prompt Adegan " + (scenes.length + 1)}</button>
+      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy || scenes.every(scene => String(scene.prompt || "").trim()) || (scenes.findIndex(scene => !String(scene.prompt || "").trim()) > 0 && (!(scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].clip_storage_path || scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].videoPath) || !String(scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].clipExplanation || "").trim()))} style={{ ...buttonStyle, marginTop: 14 }}>{busy ? "Membuat Prompt..." : scenes.every(scene => String(scene.prompt || "").trim()) ? "Semua Prompt Selesai" : scenes.findIndex(scene => !String(scene.prompt || "").trim()) === 0 ? "Buat Prompt Adegan 1" : "Buat Prompt Adegan " + (scenes.findIndex(scene => !String(scene.prompt || "").trim()) + 1)}</button>
       {scenes.length > 0 && <p style={{ fontSize: 12, opacity: .72, marginTop: 7 }}>Prompt dibuat satu per satu. Setelah membuat video di Google Flow, upload klip lalu isi penjelasan visualnya. Prompt adegan berikutnya baru aktif setelah video terunggah DAN penjelasannya diisi. Penjelasan menjadi acuan kelanjutan aksi, posisi karakter, lokasi, dan properti.</p>}
       <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Prompt disusun otomatis dari konsep cerita, identitas karakter, dan gaya visual. AI berbayar tidak digunakan pada tahap ini.</p>
     </div>
 
     {scenes.length > 0 && <div style={{ marginTop: 18 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}><div><div className="card-kicker">04 / STORYBOARD FLOW</div><h2>Daftar adegan ({scenes.length})</h2></div><span className="setup-tag">{scenes.filter(s => s.videoPath || s.clip_storage_path).length}/{sceneCount} klip terunggah</span></div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}><div><div className="card-kicker">04 / STORYBOARD FLOW</div><h2>Daftar adegan ({sceneCount})</h2></div><span className="setup-tag">{scenes.filter(s => s.videoPath || s.clip_storage_path).length}/{sceneCount} klip terunggah</span></div>
       <div style={{ ...panelStyle, marginTop: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <div><strong>Pemeriksaan Semua Prompt</strong><p style={{ fontSize: 12, opacity: .72, margin: "5px 0 0" }}>Memeriksa kelengkapan format, identitas karakter, aturan objek, relevansi foto, dan pengulangan aksi secara otomatis di browser.</p></div>
@@ -916,7 +921,7 @@ export default function BuatVideo({ userId }) {
           {scene.previousPrompt && <button type="button" style={{ ...buttonStyle, background: "#667085" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: s.previousPrompt, previousPrompt: s.prompt } : s)); }}>Pulihkan Prompt Sebelumnya</button>}
           <label title={!projectId ? "Simpan Proyek & Musik terlebih dahulu." : "Pilih video hasil Flow"} style={{ ...buttonStyle, position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", background: scene.videoPath ? "#16803d" : "#344054", opacity: busy || !projectId ? .55 : 1, cursor: busy || !projectId ? "not-allowed" : "pointer", overflow: "hidden" }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}<input ref={el => { flowInputRefs.current[index] = el; }} type="file" accept={ACCEPT_VIDEO} onChange={e => { const file = e.target.files?.[0]; if (file) uploadSceneVideo(index, file); e.target.value = ""; }} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} /></label>
         </div>
-        {(scene.videoName || scene.clip_storage_path || scene.videoPath) && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>✓ {scene.videoName || "Video berhasil diunggah"}</p>}{index === scenes.length - 1 && <div style={{ marginTop: 12 }}><label style={{ display: "block", fontSize: 13, fontWeight: 700 }}>Penjelasan hasil video Adegan {scene.number}<textarea value={scene.clipExplanation || ""} onChange={e => { const value = e.target.value; setScenes(current => current.map((item,i) => i === index ? { ...item, clipExplanation: value } : item)); }} rows={4} placeholder="Jelaskan aksi karakter, posisi/arah gerak saat video berakhir, kondisi lokasi, gerakan kamera, dan kejadian penting." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>{scene.number < sceneCount && <button type="button" onClick={async () => { const value = String(scene.clipExplanation || "").trim(); if (!value) { setError("Isi penjelasan hasil video terlebih dahulu."); return; } if (!projectId) { setError("Proyek belum tersimpan. Simpan Proyek & Musik terlebih dahulu."); return; } if (!(Number(duration) > 0)) { setError("Durasi musik proyek belum tersedia. Buka kembali proyek yang sama lalu coba lagi."); return; } const next = scenes.map((item,i) => i === index ? { ...item, clipExplanation: value } : item); setError(""); setNotice("Penjelasan tersimpan. Sedang membuat prompt adegan berikutnya..."); setScenes(next); await generateStoryboard(next, true); }} style={{ ...buttonStyle, marginTop: 9, opacity: 1, cursor: "pointer" }}>Simpan Penjelasan & Buat Prompt Adegan {scene.number + 1}</button>}<p style={{ fontSize: 11, opacity: .7, marginTop: 5 }}>{scene.number < sceneCount ? "Gunakan tombol ini setelah penjelasan selesai. Sistem akan menyimpan penjelasan lalu membuat prompt berikutnya." : "Ini adegan terakhir. Tidak ada prompt adegan berikutnya."}</p></div>}
+        {(scene.videoName || scene.clip_storage_path || scene.videoPath) && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>✓ {scene.videoName || "Video berhasil diunggah"}</p>}{scene.number === (scenes.find(item => !String(item.prompt || "").trim())?.number - 1 || sceneCount) && <div style={{ marginTop: 12 }}><label style={{ display: "block", fontSize: 13, fontWeight: 700 }}>Penjelasan hasil video Adegan {scene.number}<textarea value={scene.clipExplanation || ""} onChange={e => { const value = e.target.value; setScenes(current => current.map((item,i) => i === index ? { ...item, clipExplanation: value } : item)); }} rows={4} placeholder="Jelaskan aksi karakter, posisi/arah gerak saat video berakhir, kondisi lokasi, gerakan kamera, dan kejadian penting." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>{scene.number < sceneCount && <button type="button" onClick={async () => { const value = String(scene.clipExplanation || "").trim(); if (!value) { setError("Isi penjelasan hasil video terlebih dahulu."); return; } if (!projectId) { setError("Proyek belum tersimpan. Simpan Proyek & Musik terlebih dahulu."); return; } if (!(Number(duration) > 0)) { setError("Durasi musik proyek belum tersedia. Buka kembali proyek yang sama lalu coba lagi."); return; } const next = scenes.map((item,i) => i === index ? { ...item, clipExplanation: value } : item); setError(""); setNotice("Penjelasan tersimpan. Sedang membuat prompt adegan berikutnya..."); setScenes(next); await generateStoryboard(next, true); }} style={{ ...buttonStyle, marginTop: 9, opacity: 1, cursor: "pointer" }}>Simpan Penjelasan & Buat Prompt Adegan {scene.number + 1}</button>}<p style={{ fontSize: 11, opacity: .7, marginTop: 5 }}>{scene.number < sceneCount ? "Gunakan tombol ini setelah penjelasan selesai. Sistem akan menyimpan penjelasan lalu membuat prompt berikutnya." : "Ini adegan terakhir. Tidak ada prompt adegan berikutnya."}</p></div>}
       </article>)}
       <div style={{ ...panelStyle, marginTop: 14 }}>
         <h3>Status kelengkapan</h3><p>{scenes.filter(s => s.videoPath || s.clip_storage_path).length} dari {sceneCount} klip sesuai durasi musik sudah tersedia.</p>
