@@ -143,52 +143,37 @@ function getBodyPrompt(character) {
 }
 const UNIVERSAL_PROMPT_RULE = "ATURAN UNIVERSAL ORIENTASI OBJEK: Semua benda yang digunakan karakter harus berada pada posisi, arah, dan perspektif yang wajar terhadap karakter. Kamera hanya mengamati; jangan memutar benda agar menghadap penonton. Jaga anatomi, posisi tangan, dan interaksi fisik tetap realistis.";
 
-function buildSceneDirection(index, count, lyricText, storyConcept, variation = 0) {
-  const directions = [
-    "Establishing shot lokasi cerita. Karakter berjalan perlahan memasuki ruang, memperlihatkan suasana dan tujuan adegan.",
-    "Medium shot karakter berhenti sejenak, mengamati lingkungan sekitar dengan ekspresi yang sesuai lirik.",
-    "Side tracking shot karakter berjalan menyusuri lokasi; gerakan tubuh natural, tanpa membawa atau memegang benda yang tidak disebutkan.",
-    "Karakter duduk sendiri dan menunduk sejenak, lalu menarik napas dalam. Fokus pada bahasa tubuh, bukan properti.",
-    "Close-up ekspresi wajah saat karakter mengingat sesuatu; tangan tetap rileks dan tidak memegang foto atau benda.",
-    "Over-shoulder shot karakter memandang keluar jendela, dengan latar lingkungan terlihat alami.",
-    "Karakter melakukan aktivitas sederhana yang sesuai lokasi, misalnya merapikan meja atau membuka tirai; jangan menambahkan properti simbolis tanpa alasan cerita.",
-    "Wide shot karakter berada di ruang terbuka, berjalan melewati area dan berhenti untuk mengamati pemandangan.",
-    "Karakter menyentuh permukaan lingkungan seperti pagar atau dinding sambil berjalan, bukan memegang foto.",
-    "Medium close-up karakter menoleh perlahan ke arah sumber suara atau cahaya di dalam adegan.",
-    "Karakter berdiri di dekat kursi kosong atau ruang yang menyiratkan ketidakhadiran seseorang; jangan menambahkan foto.",
-    "Tracking shot dari belakang saat karakter melangkah menjauh menyusuri jalan atau koridor.",
-    "Karakter duduk di tepi tempat tidur atau bangku, menatap ke bawah lalu mengangkat pandangan dengan emosi tertahan.",
-    "Detail shot tangan karakter melakukan gerakan alami pada lingkungan, misalnya menggenggam ujung pakaian atau menyentuh pagar; tanpa properti tambahan.",
-    "Karakter berjalan melewati tempat yang memiliki makna dalam cerita, memperlihatkan perubahan ekspresi secara bertahap.",
-    "Wide shot memperlihatkan karakter berhenti di bawah cahaya alami, dengan komposisi ruang yang berbeda dari adegan sebelumnya.",
-    "Karakter membuka pintu atau melangkah ke area lain secara wajar, sebagai perpindahan cerita yang halus.",
-    "Side profile karakter memandang kejauhan; kamera bergerak perlahan untuk menangkap ekspresi dan suasana.",
-    "Karakter melakukan tindakan kecil yang menunjukkan keputusan baru, seperti berdiri dari duduk lalu mulai berjalan.",
-    "Karakter berjalan dengan langkah lebih mantap melewati lokasi, menunjukkan perubahan emosi dibanding bagian awal.",
-    "Close-up wajah karakter yang mulai tenang; tidak ada gestur memegang benda kecuali diminta lirik.",
-    "Karakter berhenti, memejamkan mata sebentar, lalu membuka mata dan menghela napas secara natural.",
-    "Wide shot karakter melanjutkan perjalanan menuju area yang lebih terang atau terbuka, memberi kesan resolusi cerita.",
-    "Final shot karakter menjauh atau berdiri tenang dalam komposisi penutup; akhiri dengan visual yang terasa tuntas."
-  ];
+function buildSceneDirection(index, count, lyricText, storyConcept, variation = 0, previousDirections = []) {
   const lyric = String(lyricText || "").toLowerCase();
-  const explicitlyRequestsPhoto = /foto|fotografi|gambar|potret|album foto/.test(lyric);
-  const directionIndex = ((index + variation) % directions.length + directions.length) % directions.length;
-  const lyricActions = [
-    { test: /kilometer|tempuh|perjalanan|melangkah|berjalan|menyusuri|pergi|jauh/, action: "Tokoh melakukan perjalanan menyusuri jalur yang terlihat memanjang ke depan. Kamera mengikuti dari belakang atau samping, memperlihatkan perubahan lingkungan dan arah tujuannya." },
-    { test: /rindu|kangen|menunggu|menanti/, action: "Tokoh berhenti sejenak di lokasi yang relevan, mengamati kejauhan seolah menunggu seseorang. Tunjukkan kerinduan melalui gestur kecil dan ekspresi tertahan, tanpa properti tambahan." },
-    { test: /hujan|udan|gerimis|udan deres/, action: "Tokoh bergerak melewati lingkungan yang basah setelah hujan. Perlihatkan langkah hati-hati, tetesan air, dan pantulan suasana secara natural." },
-    { test: /pulang|omah|rumah|kampung|desa/, action: "Tokoh mendekati tempat tinggal atau lingkungan asalnya. Kamera mengikuti dari samping, memperlihatkan suasana tempat yang dituju." },
-    { test: /pisah|berpisah|ditinggal|kehilangan|lungo/, action: "Tokoh berjalan menjauh dari tempat pertemuan, lalu berhenti sejenak sebelum melanjutkan langkah. Gambarkan perpisahan melalui jarak dan bahasa tubuh." },
-    { test: /cinta|sayang|kekasih|bersama|berdua/, action: "Jika alur dan karakter referensi mendukung, dua tokoh berbagi momen sederhana secara natural, seperti berjalan berdampingan atau saling memperhatikan. Jangan menambahkan tokoh yang tidak tersedia di referensi." },
-    { test: /air mata|nangis|menangis|luka|kecewa/, action: "Tokoh menahan emosi, menunduk sejenak, lalu menarik napas dan mengangkat pandangan. Fokus pada bahasa tubuh yang halus dan realistis." }
+  const previous = (Array.isArray(previousDirections) ? previousDirections : []).map(value => String(value || "").toLowerCase());
+  const rules = [
+    { test: /kilometer|tempuh|perjalanan|melangkah|berjalan|menyusuri|pergi|jauh/, action: "AKSI: Tokoh berjalan menyusuri jalur pedestrian yang memanjang ke depan dengan langkah terarah. KAMERA: side tracking shot sejajar dari samping, mengikuti gerak tokoh secara stabil dan memperlihatkan lingkungan yang bergeser alami." },
+    { test: /nyusul|menyusul|mengejar|nguber|mencari|nggoleki|golek/, action: "AKSI: Tokoh mempercepat langkah beberapa saat sambil mengamati arah jalan di depannya, seolah berusaha menyusul seseorang yang telah lebih dulu pergi. KAMERA: tracking shot dari belakang-samping, menjaga tokoh tetap menjadi fokus." },
+    { test: /sakwise|setelah|sesudah|ngrampungke|rampungke|urusan|pekerjaan|gawean|selesai/, action: "AKSI: Tokoh berjalan perlahan di tepi jalur pedestrian, lalu memilih duduk di bangku yang memang tersedia di lokasi. Ia menunduk sebentar, menarik napas dalam, kemudian mengangkat pandangan ke arah jalan seolah sedang menunggu seseorang menyelesaikan urusannya. KAMERA: medium shot tiga-perempat dari samping dengan slow push-in yang halus. Satu rangkaian gerak kontinu, tanpa benda tambahan." },
+    { test: /rindu|kangen|menunggu|menanti|ngenteni/, action: "AKSI: Tokoh berdiri di sisi jalur pedestrian dan mengamati jalan yang memanjang ke kejauhan, lalu menahan pandangan dengan ekspresi rindu. KAMERA: medium close-up profil dari samping, gerak kamera sangat perlahan." },
+    { test: /janji|mulih|pulang|bali|kembali/, action: "AKSI: Tokoh melanjutkan langkah dengan harapan, sesekali menoleh ke arah jalan yang menjadi arah kedatangan seseorang, lalu kembali berjalan. KAMERA: tracking shot dari samping-belakang dengan gerakan stabil." },
+    { test: /hujan|udan|gerimis|udan deres/, action: "AKSI: Tokoh berjalan hati-hati melewati jalur yang basah setelah hujan, memperhatikan pijakan dan pantulan air. KAMERA: low-to-medium side tracking shot yang mengikuti langkah secara natural." },
+    { test: /pisah|berpisah|ditinggal|kehilangan|lungo/, action: "AKSI: Tokoh berjalan menjauh dari area yang baru ditinggalkan, memperlambat langkah sesaat, lalu terus bergerak tanpa menoleh kembali. KAMERA: tracking shot dari belakang dengan jarak medium." },
+    { test: /air mata|nangis|menangis|luka|kecewa|sedih/, action: "AKSI: Tokoh menundukkan kepala, menahan emosi, menarik napas perlahan, lalu mengangkat pandangan dengan ekspresi yang tertahan. KAMERA: medium close-up dari samping, slow push-in." },
+    { test: /cinta|sayang|kekasih|bersama|berdua/, action: "AKSI: Tokoh menunjukkan kehangatan melalui senyum kecil dan gestur sederhana ke arah orang yang memang sudah tersedia dalam referensi adegan. Jangan menciptakan pemeran baru. KAMERA: medium two-shot yang tenang jika dua karakter memang tersedia; jika tidak, tetap pada tokoh utama." }
   ];
-  const matchedAction = lyricActions.find(item => item.test.test(lyric));
-  const direction = matchedAction ? matchedAction.action : (directions[directionIndex] || directions[directions.length - 1]);
-  const propRule = explicitlyRequestsPhoto
-    ? "Foto hanya muncul jika benar-benar menjadi bagian peristiwa lirik."
-    : "Jangan tambahkan foto, album, bingkai foto, atau properti simbolis yang tidak disebutkan atau dibutuhkan cerita.";
-  return "VARIASI AKSI ADEGAN " + (index + 1) + " DARI " + count + ": " + direction + " " + propRule +
-    " Variasikan sudut kamera, gerakan, dan aktivitas dari klip lain tanpa mengubah identitas karakter.";
+  const matched = rules.find(rule => rule.test.test(lyric));
+  const fallback = [
+    "AKSI: Tokoh berjalan perlahan memasuki area baru dan mengamati suasana sekitar. KAMERA: wide establishing shot yang bergerak maju perlahan.",
+    "AKSI: Tokoh memperlambat langkah dan memandang ke satu arah dengan ekspresi tertahan. KAMERA: medium profile shot, kamera stabil.",
+    "AKSI: Tokoh melanjutkan perjalanan melewati lingkungan yang relevan, tanpa berhenti. KAMERA: side tracking shot dengan kecepatan konstan.",
+    "AKSI: Tokoh duduk sejenak, menunduk, lalu menarik napas dalam. KAMERA: medium three-quarter shot dengan slow push-in.",
+    "AKSI: Tokoh berdiri dan kembali bergerak setelah mengambil keputusan kecil. KAMERA: medium shot dari belakang-samping.",
+    "AKSI: Tokoh melewati batas lokasi menuju area berikutnya secara wajar. KAMERA: follow shot dari belakang, satu gerakan kontinu."
+  ];
+  let selected = matched?.action || fallback[((index + variation) % fallback.length + fallback.length) % fallback.length];
+  if (!matched && previous.includes(selected.toLowerCase())) {
+    selected = fallback.find(item => !previous.includes(item.toLowerCase())) || selected;
+  }
+  const propRule = /foto|fotografi|gambar|potret|album foto/.test(lyric)
+    ? "Properti visual hanya boleh muncul jika benar-benar disebutkan atau diperlukan oleh lirik."
+    : "Jangan tambahkan foto, album, bingkai foto, atau properti simbolis yang tidak diperlukan cerita.";
+  return selected + " " + propRule + " Durasi 10 detik: tampilkan satu aksi utama dengan awal, perubahan, dan akhir yang terbaca jelas. Jangan mengulang aksi utama pada klip sebelumnya; variasikan framing dan gerakan kamera tanpa mengubah identitas karakter.";
 }
 
 function auditAllScenePrompts(scenes) {
@@ -247,7 +232,7 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
     identity,
     "",
     "ARAH CERITA: " + (scene.storyBeat || "Lanjutkan cerita secara wajar dari klip sebelumnya."),
-    "AKSI DAN KAMERA: " + action,
+    "AKSI VISUAL KHUSUS ADEGAN: " + action,
     "",
     "ARAHAN VISUAL: Buat satu aksi utama yang jelas, realistis, dan selesai dalam durasi klip. Gerakan tubuh, ekspresi, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh aksi atau cerita. Jika digunakan, arahkan sisi aktifnya secara alami kepada karakter, bukan kepada kamera. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
@@ -450,7 +435,7 @@ export default function BuatVideo({ userId }) {
       const storyBeat = progress < 0.2 ? "PEMBUKAAN: perkenalkan suasana, lokasi, dan keadaan tokoh secara jelas." : progress < 0.75 ? "PERKEMBANGAN: lanjutkan peristiwa dan emosi dari adegan sebelumnya; tunjukkan perubahan secara bertahap." : "PENUTUP: arahkan cerita menuju puncak emosi dan akhir yang terasa tuntas.";
       const sceneLyrics = getLyricsForScene(index, count, lyricsText);
       const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment);
-      const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision);
+      const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision, next.map(item => item.sceneDirection));
       const previous = scenes[index];
       const scene = {
         number: index + 1, totalScenes: count, start_seconds: start,
@@ -661,10 +646,10 @@ export default function BuatVideo({ userId }) {
       <label style={{ display: "block", marginTop: 10 }}>Lirik lagu<textarea value={lyricsText} onChange={e => setLyricsText(e.target.value)} rows={6} placeholder="Tempel lirik lagu agar pemeran dan adegan mengikuti isi lagu." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
       <button type="button" onClick={generateStoryConcept} disabled={!title.trim()} style={{ ...buttonStyle, marginTop: 8, opacity: title.trim() ? 1 : .5 }}>Buat Cerita Otomatis</button>
        <label style={{ display: "block", marginTop: 10 }}>Panduan kesinambungan lokasi (opsional)<textarea value={environmentBible} onChange={e => setEnvironmentBible(e.target.value)} rows={6} placeholder="Opsional: tulis panduan suasana atau dunia cerita. Lokasi tetap boleh berubah mengikuti lirik tiap adegan." style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}/></label>
-       <p style={{ fontSize: 12, opacity: .72, marginTop: 6 }}>Deskripsi latar yang sama akan dimasukkan ke setiap prompt Flow. Elemen seperti danau, pohon, bangku, jalan, dan bangunan harus tetap ada dan tidak berpindah. Mas bisa mengeditnya sebelum membuat storyboard.</p>
+       <p style={{ fontSize: 12, opacity: .72, marginTop: 6 }}>Panduan ini hanya menjaga kesinambungan saat adegan masih berada di lokasi yang sama. Sistem tetap boleh mengganti lokasi jika peristiwa dan potongan lirik mengharuskannya.</p>
       <label style={{ display: "block", marginTop: 10 }}>Gaya visual<select value={visualStyle} onChange={e => setVisualStyle(e.target.value)} style={{ ...inputStyle, maxWidth: 320 }}><option>cinematic realistis</option><option>romantic cinematic</option><option>dramatic film look</option><option>acoustic warm natural</option><option>urban night cinematic</option></select></label>
       <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || busy} style={{ ...buttonStyle, marginTop: 14, opacity: readyToPlan && !busy ? 1 : .5 }}>{busy ? "Membuat Prompt..." : scenes.length ? "Buat Ulang " + sceneCount + " Prompt Adegan Flow" : "Buat " + (sceneCount || 0) + " Prompt Adegan Flow"}</button>
-      {scenes.length > 0 && <p style={{ fontSize: 12, opacity: .72, marginTop: 7 }}>Status storyboard: {storyboardOrigin === "saved" ? "memuat hasil tersimpan dari proyek" : "hasil terbaru dibuat pada sesi ini"}. Klik tombol di atas untuk membuat variasi aksi adegan baru. Identitas latar tetap dipakai pada semua klip.</p>}
+      {scenes.length > 0 && <p style={{ fontSize: 12, opacity: .72, marginTop: 7 }}>Status storyboard: {storyboardOrigin === "saved" ? "memuat hasil tersimpan dari proyek" : "hasil terbaru dibuat pada sesi ini"}. Klik tombol di atas untuk membuat variasi aksi baru. Lokasi dan aksi mengikuti lirik serta kesinambungan adegan, bukan dikunci sama untuk seluruh klip.</p>}
       <p style={{ fontSize: 12, opacity: .7, marginTop: 8 }}>Prompt disusun otomatis dari konsep cerita, identitas karakter, dan gaya visual. AI berbayar tidak digunakan pada tahap ini.</p>
     </div>
 
