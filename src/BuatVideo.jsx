@@ -447,6 +447,7 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
     "",
     "ARAH CERITA: " + (scene.storyBeat || "Lanjutkan cerita secara wajar dari klip sebelumnya."),
     "AKSI VISUAL KHUSUS ADEGAN: " + action,
+    "KAMERA: Gunakan satu gerakan kamera sinematik yang halus dan mendukung aksi utama; pertahankan arah pandang, jarak, dan kontinuitas posisi karakter agar mudah disambung dengan klip sebelumnya.",
     "",
     "ARAHAN VISUAL: Buat satu aksi utama yang jelas, realistis, dan selesai dalam durasi klip. Gerakan tubuh, ekspresi, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh aksi atau cerita. Jika digunakan, arahkan sisi aktifnya secara alami kepada karakter, bukan kepada kamera. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
