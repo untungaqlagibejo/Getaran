@@ -69,6 +69,43 @@ function classifyCategory(text) {
   return winner;
 }
 
+function buildRuleBasedYoutubeKit(video, sourceText = "") {
+  const songTitle = cleanYoutubeTitle(video.title || "Musik Getaran Virtual");
+  const context = [songTitle, video.quote_text || "", video.category || "", sourceText].join(" ").trim();
+  const playlist = PLAYLISTS.includes(video.category) ? video.category : classifyCategory(context);
+  const playlistDescription = PLAYLIST_DESCRIPTIONS[playlist] || PLAYLIST_DESCRIPTIONS["MUSIK AKUSTIK & SANTAI"];
+  const youtubeTitle = cleanYoutubeTitle(songTitle + " | Official Music Video");
+  const shortContext = String(sourceText || video.quote_text || "").replace(/\\s+/g, " ").trim().slice(0, 260);
+  const description = [
+    songTitle + " — Official Music Video dari Getaran Virtual.",
+    shortContext ? "\\n\\n" + shortContext : "",
+    "\\n\\n" + playlistDescription,
+    "\\n\\nNikmati musik dari Getaran Virtual. Jika lagu ini berkesan, tekan Like, tuliskan pendapatmu di kolom komentar, dan Subscribe agar tidak ketinggalan rilisan terbaru.",
+    "\\n\\n#GetaranVirtual #MusikIndonesia #OfficialMusicVideo"
+  ].join("").trim();
+  const words = context.toLocaleLowerCase("id-ID").match(/[a-z0-9]+/g) || [];
+  const titleWords = songTitle.toLocaleLowerCase("id-ID").match(/[a-z0-9]+/g) || [];
+  const playlistTags = {
+    "LAGU GALAU & PATAH HATI": ["lagu galau", "lagu patah hati", "lagu sedih", "musik galau"],
+    "LAGU CINTA & ROMANTIS": ["lagu cinta", "lagu romantis", "musik romantis", "lagu kasih sayang"],
+    "MUSIK AKUSTIK & SANTAI": ["musik santai", "musik akustik", "lagu santai", "musik indonesia"],
+    "DANGDUT POP MODERN": ["dangdut pop", "dangdut modern", "lagu koplo", "musik dangdut"]
+  };
+  const tags = [...new Set([
+    ...titleWords.filter(word => word.length > 2),
+    ...((playlistTags[playlist]) || []),
+    "getaran virtual", "official music video", "video musik indonesia", "lagu indonesia",
+    "musik terbaru", "music video"
+  ])].filter(tag => tag.length <= 30).slice(0, 20);
+  return {
+    title: youtubeTitle,
+    description,
+    tags,
+    playlist_name: playlist,
+    pinned_comment: "Terima kasih sudah mendengarkan karya Getaran Virtual. Bagian mana dari lagu ini yang paling kamu suka? Tulis di komentar ya. Jangan lupa Like dan Subscribe!"
+  };
+}
+
 const navigation = [
   { label: "Ringkasan", icon: "⌂" },
   { label: "Buat Video", icon: "🎬" },
@@ -1650,26 +1687,36 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
   async function createYoutubeKit(video) {
     const isMusicStory = video.project_settings?.workflow_type === "music_story";
-    const projectId = isMusicStory ? video.source_project_id : video.id;
-    if (!projectId) { setYoutubeKitError("ID proyek video tidak ditemukan."); return; }
+    if (isMusicStory && !video.source_project_id) { setYoutubeKitError("ID proyek Music Story tidak ditemukan."); return; }
     setYoutubeKitBusyId(video.id);
     setYoutubeKitError("");
     setYoutubeKitNotice("");
     setYoutubeKit(null);
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("generate-publication-metadata", {
-        body: { project_id: projectId, source_type: isMusicStory ? "music_story" : "video" }
-      });
-      if (invokeError || data?.error) throw new Error(data?.error || invokeError?.message || "Metadata gagal dibuat.");
+      let sourceText = String(video.quote_text || "");
+      if (isMusicStory) {
+        const { data: story, error: storyError } = await supabase.from("gv_music_story_projects")
+          .select("title,lyrics_text,story_concept,storyboard_data")
+          .eq("id", video.source_project_id).eq("user_id", userId).maybeSingle();
+        if (storyError) throw new Error("Gagal membaca data Music Story: " + storyError.message);
+        if (story) {
+          const storyboardText = Array.isArray(story.storyboard_data)
+            ? story.storyboard_data.map(scene => [scene?.action, scene?.description, scene?.prompt].filter(Boolean).join(" ")).join(" ")
+            : "";
+          sourceText = [story.lyrics_text, story.story_concept, storyboardText].filter(Boolean).join(" ").slice(0, 12000);
+        }
+      }
+      const data = buildRuleBasedYoutubeKit(video, sourceText);
       setYoutubeKit({
         videoId: video.id,
         videoTitle: video.title || "",
-        title: data.title || "",
-        description: data.description || "",
-        tags: Array.isArray(data.tags) ? data.tags.join(", ") : "",
-        playlist: data.playlist_name || "",
-        pinnedComment: data.pinned_comment || ""
+        title: data.title,
+        description: data.description,
+        tags: data.tags.join(", "),
+        playlist: data.playlist_name,
+        pinnedComment: data.pinned_comment
       });
+      setYoutubeKitNotice("Instrumen dibuat menggunakan aturan lokal Getaran Virtual. Tidak memakai OpenAI atau API berbayar.");
     } catch (err) {
       setYoutubeKitError("Gagal membuat instrumen YouTube: " + (err instanceof Error ? err.message : "Kesalahan tidak diketahui"));
     } finally {
