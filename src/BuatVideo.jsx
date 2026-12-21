@@ -102,13 +102,14 @@ function buildSceneEnvironment(index, count, lyricsText, storyConcept, baseEnvir
     { test: /taman|bunga|pohon|bangku|daun/, name: "taman kota yang rindang", time: "sore dengan cahaya matahari menembus pepohonan", detail: "jalur taman, pepohonan, dan bangku taman" }
   ];
   const match = places.find(place => place.test.test(text));
-  const fallback = [
+  const fallbackOptions = [
     { name: "interior rumah sederhana", time: "pagi dengan cahaya lembut", detail: "ruang keluarga dan jendela rumah" },
     { name: "jalan pedestrian kawasan kota", time: "siang dengan cahaya alami", detail: "trotoar dan deretan bangunan kota" },
     { name: "kafe kecil dengan jendela menghadap jalan", time: "sore menjelang malam", detail: "meja kayu dan jendela besar" },
     { name: "taman kota yang rindang", time: "senja dengan cahaya keemasan", detail: "jalur taman dan pepohonan" },
     { name: "halte atau area keberangkatan transportasi umum", time: "sore mendung terang", detail: "bangku tunggu dan area kendaraan di kejauhan" }
-  ][Math.min(fallback.length - 1, Math.floor(index * 5 / Math.max(1, count)))];
+  ];
+  const fallback = fallbackOptions[Math.min(fallbackOptions.length - 1, Math.floor(index * fallbackOptions.length / Math.max(1, count)))];
   const chosen = match || fallback;
   const continuity = String(baseEnvironment || "").trim();
   return "LOKASI ADEGAN " + (index + 1) + ": " + chosen.name + ". WAKTU/CUACA: " + chosen.time + ". CIRI VISUAL: " + chosen.detail + ". " +
