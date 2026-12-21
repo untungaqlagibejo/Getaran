@@ -88,10 +88,14 @@ function buildSceneEnvironment(index, count, lyricsText, storyConcept, baseEnvir
     { name: "area halte transportasi umum", time: "sore mendung", detail: "halte dan jalur kendaraan" },
     { name: "pelataran terbuka tepi kota", time: "senja", detail: "ruang terbuka dan siluet bangunan" }
   ];
-  let chosen = explicit || fallback[index % fallback.length];
-  if (!explicit && previous.some(value => value.includes(chosen.name.toLowerCase()))) {
-    chosen = fallback.find(option => !previous.some(value => value.includes(option.name.toLowerCase()))) || chosen;
-  }
+  const previousLocation = previous.length
+    ? (previous[previous.length - 1].match(/LOKASI ADEGAN(?:\\s+\\d+)?\\s*:\\s*([^.]+)/i) || [,""])[1].trim()
+    : "";
+  // Lokasi baru hanya dipilih jika potongan lirik memberi petunjuk tempat yang jelas.
+  // Tanpa petunjuk lokasi baru, pertahankan lokasi adegan sebelumnya.
+  let chosen = explicit || (previousLocation
+    ? { name: previousLocation, time: "waktu berlanjut secara wajar", detail: "lingkungan yang sama dengan adegan sebelumnya" }
+    : fallback[0]);
   const semantic = /tekad|kuat|tetep|tetap|ora nyerah|pantang|bertahan|sabar|rekasa|angel|susah|adhem|adem|mines|pait/.test(lyric)
     ? "keteguhan hati menghadapi keadaan sulit"
     : /rindu|kangen|menunggu|menanti|ngenteni/.test(lyric) ? "kerinduan dan penantian"
@@ -181,13 +185,26 @@ function validateStoryboardBatch(scenes) {
   return issues;
 }
 
-function buildStoryBeat(index, count) {
-  const p = count <= 1 ? 1 : index / (count - 1);
-  if (p < 0.12) return "PEMBUKAAN: kenalkan tokoh dan keadaan awal melalui tindakan sederhana.";
-  if (p < 0.38) return "PENGENALAN KONFLIK: munculkan tujuan atau masalah tokoh.";
-  if (p < 0.68) return "PERKEMBANGAN: tingkatkan tekanan atau kedalaman emosi; setiap klip membawa perubahan.";
-  if (p < 0.86) return "PUNCAK EMOSI: tampilkan keputusan atau titik balik cerita.";
-  return "PENUTUP: tunjukkan akibat perjalanan tokoh dan akhiri dengan tindakan tuntas.";
+function buildStoryBeat(index, count, lyricText = "") {
+  const last = Math.max(1, count - 1);
+  const progress = index / last;
+  const lyric = String(lyricText || "").toLowerCase();
+  const cue = /rindu|kangen|menunggu|menanti|ngenteni/.test(lyric)
+    ? "Adegan memperlihatkan penantian atau kerinduan melalui tindakan yang terlihat."
+    : /pisah|berpisah|ditinggal|kehilangan|lungo/.test(lyric)
+      ? "Adegan memperlihatkan jarak atau perpisahan melalui perubahan tindakan tokoh."
+      : /hujan|udan|rekasa|susah|angel|pait|adhem|adem|lelah|capek/.test(lyric)
+        ? "Adegan menghadirkan kesulitan nyata yang harus dihadapi tokoh."
+        : /tekad|tetep|tetap|kuat|bertahan|ora nyerah|pantang|berjuang|perjuang/.test(lyric)
+          ? "Adegan memperlihatkan keteguhan tokoh melalui keputusan dan tindakan nyata."
+          : /pulang|mulih|kembali|bali|tujuan|nyusul|menyusul|mencari|golek/.test(lyric)
+            ? "Adegan menggerakkan tokoh lebih dekat pada tujuan atau pertemuan yang dicari."
+            : "Adegan harus membawa satu perubahan kecil yang dapat dilihat, bukan mengulang pengenalan tokoh.";
+  if (index === 0) return "PEMBUKAAN: perkenalkan keadaan awal tokoh dan tujuan yang mulai terlihat. " + cue;
+  if (progress < 0.2) return "KONFLIK AWAL: setelah pembukaan, munculkan hambatan atau kebutuhan yang mendorong tokoh bertindak. " + cue;
+  if (progress < 0.7) return "PERKEMBANGAN: lanjutkan akibat adegan sebelumnya dan tingkatkan tekanan atau perubahan emosi. " + cue;
+  if (progress < 0.9) return "PUNCAK EMOSI: tampilkan titik balik atau keputusan penting yang lahir dari perjalanan sebelumnya. " + cue;
+  return "PENUTUP: tunjukkan akibat keputusan tokoh dan selesaikan perjalanan dengan tindakan yang terasa tuntas. " + cue;
 }
 
 function inferSongCharacterGender(title, storyConcept, lyricsText) {
@@ -596,7 +613,7 @@ export default function BuatVideo({ userId }) {
   function generateStoryConcept() {
     const generated = buildAutomaticStory(title, lyricsText);
     setStoryConcept(generated);
-    setNotice("Konsep cerita otomatis dibuat dari judul lagu. Lokasi tiap adegan akan ditentukan lagi dari potongan liriknya.");
+    setNotice("Konsep cerita otomatis dibuat dari judul dan lirik lagu. Lokasi tiap adegan mengikuti petunjuk lirik; tanpa petunjuk lokasi baru, lokasi berlanjut secara konsisten.");
     setError("");
   }
 
@@ -604,7 +621,7 @@ export default function BuatVideo({ userId }) {
     if (!readyToPlan || busy) return;
     setBusy(true);
     setError("");
-    setNotice("Membuat 30 prompt adegan Flow...");
+    setNotice("Membuat seluruh prompt Flow dan memeriksa alur cerita, lokasi, serta pengulangan adegan...");
     try {
       const savedStory = storyConcept.trim();
       const isGenericAutoStory = /mengangkat tema perjalanan emosional kehidupan\./i.test(savedStory);
@@ -616,7 +633,7 @@ export default function BuatVideo({ userId }) {
       for (let index = 0; index < count; index += 1) {
         const start = index * 10;
         const seconds = Math.min(10, Math.max(0.001, duration - start));
-        const storyBeat = buildStoryBeat(index, count);
+        const storyBeat = buildStoryBeat(index, count, sceneLyrics);
         const sceneLyrics = getLyricsForScene(index, count, lyricsText);
         const previousLocations = next.map(item => item.environmentBible);
         const previousDirections = next.map(item => item.sceneDirection);
