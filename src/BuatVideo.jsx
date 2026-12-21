@@ -58,6 +58,56 @@ function getLyricsForScene(index, count, lyricsText) {
   return words.slice(start, end).join(" ").replace(/[.,!?;:]+$/g, "").toLowerCase();
 }
 
+function buildSceneEnvironment(index, count, lyricsText, storyConcept, baseEnvironment, previousEnvironments = []) {
+  const lyric = getLyricsForScene(index, count, lyricsText);
+  const previous = (Array.isArray(previousEnvironments) ? previousEnvironments : []).map(value => String(value || "").toLowerCase());
+  const places = [
+    { test: /kamar|ranjang|tidur|rumah|pulang|pintu|jendela|omah/, name: "interior rumah sederhana", time: "pagi atau sore", detail: "ruang keluarga dan jendela rumah" },
+    { test: /pantai|laut|ombak|pasir|pesisir|perahu|segara/, name: "pantai pesisir Jawa", time: "senja keemasan", detail: "garis ombak, pasir, dan cakrawala" },
+    { test: /stasiun|kereta|rel|peron|sepur/, name: "peron stasiun kereta", time: "sore mendung", detail: "rel, bangku peron, dan kanopi" },
+    { test: /hujan|gerimis|payung|basah|mendung|udan|adhem|adem/, name: "jalan kota setelah hujan", time: "sore", detail: "trotoar basah dan pantulan cahaya" },
+    { test: /sawah|desa|kampung|ladang|petani|padi|ndeso/, name: "jalan kecil pedesaan Jawa", time: "pagi berkabut", detail: "sawah, pematang, dan rumah desa" },
+    { test: /gunung|bukit|lembah|kabut|pendaki/, name: "jalur perbukitan", time: "pagi berkabut", detail: "lereng hijau dan cakrawala pegunungan" },
+    { test: /sungai|jembatan|tepi air|kali/, name: "jembatan kecil di tepi sungai", time: "sore teduh", detail: "aliran sungai dan pepohonan" },
+    { test: /kafe|cafe|kopi|meja|kursi|minum|warung|ngopi/, name: "kafe kecil bernuansa hangat", time: "sore menjelang malam", detail: "meja kayu dan jendela besar" },
+    { test: /kantor|kerja|pekerjaan|sekolah|kelas|belajar|gawean/, name: "lingkungan aktivitas kawasan kota", time: "siang", detail: "ruang aktivitas dan area luar gedung" },
+    { test: /taman|bunga|pohon|bangku|daun|kembang/, name: "taman kota yang rindang", time: "sore", detail: "jalur taman dan pepohonan" },
+    { test: /jalan|dalan|trotoar|pedestrian|kendaraan|motor|mobil|perjalanan|kilometer|tempuh|melangkah|menyusuri/, name: "jalan pedestrian kawasan kota Indonesia", time: "pagi", detail: "trotoar, pepohonan, dan bangunan kota" }
+  ];
+  const explicit = places.find(place => place.test.test(lyric));
+  const fallback = [
+    { name: "area pedestrian pusat kota", time: "pagi", detail: "trotoar lebar dan bangunan kota" },
+    { name: "halaman luar bangunan publik", time: "siang teduh", detail: "teras terbuka dan pilar" },
+    { name: "taman kota yang rindang", time: "sore", detail: "jalur taman dan ruang terbuka" },
+    { name: "gang permukiman Jawa yang tenang", time: "pagi", detail: "rumah sederhana dan jalan lingkungan" },
+    { name: "area halte transportasi umum", time: "sore mendung", detail: "halte dan jalur kendaraan" },
+    { name: "pelataran terbuka tepi kota", time: "senja", detail: "ruang terbuka dan siluet bangunan" }
+  ];
+  let chosen = explicit || fallback[index % fallback.length];
+  if (!explicit && previous.some(value => value.includes(chosen.name.toLowerCase()))) {
+    chosen = fallback.find(option => !previous.some(value => value.includes(option.name.toLowerCase()))) || chosen;
+  }
+  const semantic = /tekad|kuat|tetep|tetap|ora nyerah|pantang|bertahan|sabar|rekasa|angel|susah|adhem|adem|mines|pait/.test(lyric)
+    ? "keteguhan hati menghadapi keadaan sulit"
+    : /rindu|kangen|menunggu|menanti|ngenteni/.test(lyric) ? "kerinduan dan penantian"
+    : /pisah|berpisah|ditinggal|kehilangan|lungo/.test(lyric) ? "perpisahan dan proses melepaskan"
+    : /cinta|sayang|kekasih|bersama|berdua/.test(lyric) ? "kedekatan dan hubungan antartokoh"
+    : /perjalanan|kilometer|tempuh|melangkah|berjalan|menyusuri|pergi|jauh/.test(lyric) ? "perjalanan dan usaha mencapai tujuan"
+    : "perkembangan emosi tokoh";
+  const extra = String(baseEnvironment || "").trim();
+  return "LOKASI ADEGAN " + (index + 1) + ": " + chosen.name + ". WAKTU: " + chosen.time + ". CIRI VISUAL: " + chosen.detail + ". ARAH EMOSI: " + semantic + ". " +
+    (extra ? "PANDUAN DUNIA CERITA: " + extra + ". Jangan mengunci seluruh adegan pada satu lokasi." : "Jaga perpindahan lokasi sesuai peristiwa dan kesinambungan cerita.");
+}
+
+function buildStoryBeat(index, count) {
+  const p = count <= 1 ? 1 : index / (count - 1);
+  if (p < 0.12) return "PEMBUKAAN: kenalkan tokoh dan keadaan awal melalui tindakan sederhana.";
+  if (p < 0.38) return "PENGENALAN KONFLIK: munculkan tujuan atau masalah tokoh.";
+  if (p < 0.68) return "PERKEMBANGAN: tingkatkan tekanan atau kedalaman emosi; setiap klip membawa perubahan.";
+  if (p < 0.86) return "PUNCAK EMOSI: tampilkan keputusan atau titik balik cerita.";
+  return "PENUTUP: tunjukkan akibat perjalanan tokoh dan akhiri dengan tindakan tuntas.";
+}
+
 function inferSongCharacterGender(title, storyConcept, lyricsText) {
   const text = (String(title || "") + " " + String(storyConcept || "") + " " + String(lyricsText || "")).toLowerCase();
   const couple = /kita|berdua|pasangan|kekasih|bersama|cinta kita|kau dan aku|aku dan kamu|suami|istri|pernikahan|menikah/.test(text);
