@@ -451,8 +451,9 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
     "ARAHAN VISUAL: Buat satu aksi utama yang jelas, realistis, dan selesai dalam durasi klip. Gerakan tubuh, ekspresi, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh aksi atau cerita. Jika digunakan, arahkan sisi aktifnya secara alami kepada karakter, bukan kepada kamera. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
     scene.number > 1 && scene.previousSceneDirection ? "KELANJUTAN DARI ADEGAN " + (scene.number - 1) + ": Klip sebelumnya sudah diunggah oleh pengguna. Arah aksi adegan sebelumnya: " + scene.previousSceneDirection + ". Penjelasan pengguna tentang hasil visual klip sebelumnya: " + (scene.previousClipExplanation || "Tidak ada penjelasan.") + ". Jadikan penjelasan ini acuan utama untuk posisi akhir karakter, aksi yang sudah terjadi, kondisi lokasi, properti, dan arah gerak. Lanjutkan dari keadaan akhir tersebut secara logis, jangan mengulang aksi pembuka, dan pertahankan karakter serta lokasi kecuali lirik adegan ini memberi alasan jelas untuk berubah." : "",
-    "KONTINUITAS: Pertahankan karakter referensi Flow dan gaya visual yang sama. Jaga alur antar-klip; perpindahan lokasi harus punya alasan cerita. Satu adegan kontinu tanpa montage. Jangan menambahkan teks, subtitle, logo, watermark, atau pemeran yang tidak diperlukan."
-  ].join("\n");
+    "KONTINUITAS: Pertahankan karakter referensi Flow dan gaya visual yang sama. Jaga alur antar-klip; perpindahan lokasi harus punya alasan cerita. Satu adegan kontinu tanpa montage. Jangan menambahkan teks, subtitle, logo, watermark, atau pemeran yang tidak diperlukan.",
+    scene.number > 1 ? "SETELAH VIDEO SELESAI DIBUAT, BERIKAN PENJELASAN SINGKAT DAN JELAS TENTANG HASIL VIDEO YANG BENAR-BENAR DIHASILKAN. Jelaskan aksi dan gerakan karakter, posisi serta arah gerak karakter pada akhir klip, kondisi lokasi, pergerakan kamera, dan perubahan penting yang terlihat. Penjelasan harus sesuai dengan hasil video aktual, bukan mengulang rencana prompt." : ""
+  ].filter(Boolean).join("\n");
 }
 
 export default function BuatVideo({ userId }) {
