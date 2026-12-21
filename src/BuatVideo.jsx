@@ -23,8 +23,8 @@ function readAudioDuration(file) {
   });
 }
 
-function buildAutomaticStory(title) {
-  const text = String(title || "").toLowerCase();
+function buildAutomaticStory(title, lyricsText = "") {
+  const text = (String(title || "") + " " + String(lyricsText || "")).toLowerCase();
   const themes = [
     { test: /perpisah|berpisah|kehilangan|ditinggal|mantan|tak bersama|berakhir/, name: "perpisahan dan kehilangan", start: "Kisah dibuka dengan kenangan kebersamaan yang masih terasa dekat.", middle: "Tokoh utama menghadapi kenyataan bahwa hubungan telah berubah dan harus menjalani hari tanpa orang yang dicintai.", end: "Cerita bergerak menuju penerimaan, melepaskan masa lalu, dan melanjutkan hidup." },
     { test: /rindu|merindu|menunggu|jarak|kembali|pulang/, name: "kerinduan dan penantian", start: "Kisah dimulai dengan tokoh utama yang teringat seseorang dari kejauhan.", middle: "Kerinduan tumbuh melalui tempat, benda, dan momen yang mengingatkan pada orang tersebut.", end: "Cerita ditutup dengan harapan untuk bertemu kembali atau ketegaran menerima jarak." },
@@ -32,6 +32,9 @@ function buildAutomaticStory(title) {
     { test: /luka|kecewa|bohong|palsu|khianat|air mata|terluka/, name: "luka dan pengkhianatan", start: "Kisah dimulai dari hubungan yang tampak dekat, tetapi menyimpan kegelisahan.", middle: "Petunjuk kekecewaan terungkap dan tokoh utama bergulat dengan rasa sakit serta kepercayaan yang runtuh.", end: "Cerita berakhir dengan keputusan untuk menghargai diri sendiri dan bangkit dari luka." },
     { test: /mimpi|harapan|berjuang|perjuang|jatuh|bangkit|usaha|masa depan/, name: "perjuangan dan harapan", start: "Kisah dibuka dengan tokoh utama yang memiliki tujuan dan harapan.", middle: "Rintangan datang, tokoh utama mengalami keraguan tetapi terus berusaha.", end: "Cerita ditutup dengan langkah maju, keberanian, dan harapan terhadap masa depan." }
   ];
+  themes.unshift(
+    { test: /kilometer|tempuh|perjalanan|tekad|tekad-tekadke|ora nyerah|pantang|bertahan|rekasa|adhem|adem|mines|pait|nglakoni|ngelakoni/, name: "perjalanan dan keteguhan hati", start: "Kisah dibuka dengan tokoh utama yang menempuh perjalanan untuk mencapai seseorang atau tujuan yang berarti.", middle: "Perjalanan menghadirkan jarak, keadaan sulit, dan ujian yang menguji keteguhan tokoh; setiap peristiwa mengubah cara tokoh memandang tujuan dan perasaannya.", end: "Cerita ditutup dengan keputusan tokoh untuk tetap melangkah dan menerima makna dari perjalanan yang telah ditempuh." }
+  );
   const theme = themes.find(item => item.test.test(text)) || {
     name: "perjalanan emosional kehidupan",
     start: "Kisah dibuka dengan suasana yang memperkenalkan tokoh utama dan keadaan hidupnya.",
@@ -591,7 +594,7 @@ export default function BuatVideo({ userId }) {
   }
 
   function generateStoryConcept() {
-    const generated = buildAutomaticStory(title);
+    const generated = buildAutomaticStory(title, lyricsText);
     setStoryConcept(generated);
     setNotice("Konsep cerita otomatis dibuat dari judul lagu. Lokasi tiap adegan akan ditentukan lagi dari potongan liriknya.");
     setError("");
@@ -603,7 +606,7 @@ export default function BuatVideo({ userId }) {
     setError("");
     setNotice("Membuat 30 prompt adegan Flow...");
     try {
-      const activeStory = storyConcept.trim() || buildAutomaticStory(title);
+      const activeStory = storyConcept.trim() || buildAutomaticStory(title, lyricsText);
       const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
       const count = Math.ceil(duration / 10);
       const revision = scenes.length ? storyboardRevision + 1 : 0;
