@@ -141,7 +141,7 @@ function getPortraitPrompt(character) {
 function getBodyPrompt(character) {
   return character.bodyPrompt || [character.body, character.outfit].filter(Boolean).join(". ");
 }
-const UNIVERSAL_PROMPT_RULE = "ATURAN UNIVERSAL ORIENTASI OBJEK: Untuk setiap adegan dan semua jenis prompt visual, arahkan setiap objek/properti secara alami kepada karakter yang sedang melihat atau menggunakannya, bukan kepada kamera atau penonton. Foto yang dipegang harus menghadap karakter; kamera boleh melihat sisi belakang atau samping foto. Layar laptop, ponsel, tablet, dan monitor harus menghadap karakter yang mengoperasikannya; kamera mengamati dari sudut samping atau belakang bahu, bukan dengan memutar layar ke kamera. Buku, surat, cermin, kamera, alat kerja, kemudi, gagang pintu, serta benda lainnya harus memiliki sisi aktif, halaman, layar, tombol, pegangan, dan posisi yang benar terhadap karakter. Jaga anatomi, posisi tangan, arah pandang, perspektif, dan hubungan fisik tetap masuk akal. Jangan membalik atau memutar objek secara tidak wajar demi memperlihatkan isi atau bagian depannya kepada kamera. Kamera adalah pengamat, bukan alasan untuk mengubah cara karakter menggunakan benda.";
+const UNIVERSAL_PROMPT_RULE = "ATURAN UNIVERSAL ORIENTASI OBJEK: Semua benda yang digunakan karakter harus berada pada posisi, arah, dan perspektif yang wajar terhadap karakter. Kamera hanya mengamati; jangan memutar benda agar menghadap penonton. Jaga anatomi, posisi tangan, dan interaksi fisik tetap realistis.";
 
 function buildSceneDirection(index, count, lyricText, storyConcept, variation = 0) {
   const directions = [
@@ -173,12 +173,22 @@ function buildSceneDirection(index, count, lyricText, storyConcept, variation = 
   const lyric = String(lyricText || "").toLowerCase();
   const explicitlyRequestsPhoto = /foto|fotografi|gambar|potret|album foto/.test(lyric);
   const directionIndex = ((index + variation) % directions.length + directions.length) % directions.length;
-  const direction = directions[directionIndex] || directions[directions.length - 1];
+  const lyricActions = [
+    { test: /kilometer|tempuh|perjalanan|melangkah|berjalan|menyusuri|pergi|jauh/, action: "Tokoh melakukan perjalanan menyusuri jalur yang terlihat memanjang ke depan. Kamera mengikuti dari belakang atau samping, memperlihatkan perubahan lingkungan dan arah tujuannya." },
+    { test: /rindu|kangen|menunggu|menanti/, action: "Tokoh berhenti sejenak di lokasi yang relevan, mengamati kejauhan seolah menunggu seseorang. Tunjukkan kerinduan melalui gestur kecil dan ekspresi tertahan, tanpa properti tambahan." },
+    { test: /hujan|udan|gerimis|udan deres/, action: "Tokoh bergerak melewati lingkungan yang basah setelah hujan. Perlihatkan langkah hati-hati, tetesan air, dan pantulan suasana secara natural." },
+    { test: /pulang|omah|rumah|kampung|desa/, action: "Tokoh mendekati tempat tinggal atau lingkungan asalnya. Kamera mengikuti dari samping, memperlihatkan suasana tempat yang dituju." },
+    { test: /pisah|berpisah|ditinggal|kehilangan|lungo/, action: "Tokoh berjalan menjauh dari tempat pertemuan, lalu berhenti sejenak sebelum melanjutkan langkah. Gambarkan perpisahan melalui jarak dan bahasa tubuh." },
+    { test: /cinta|sayang|kekasih|bersama|berdua/, action: "Jika alur dan karakter referensi mendukung, dua tokoh berbagi momen sederhana secara natural, seperti berjalan berdampingan atau saling memperhatikan. Jangan menambahkan tokoh yang tidak tersedia di referensi." },
+    { test: /air mata|nangis|menangis|luka|kecewa/, action: "Tokoh menahan emosi, menunduk sejenak, lalu menarik napas dan mengangkat pandangan. Fokus pada bahasa tubuh yang halus dan realistis." }
+  ];
+  const matchedAction = lyricActions.find(item => item.test.test(lyric));
+  const direction = matchedAction ? matchedAction.action : (directions[directionIndex] || directions[directions.length - 1]);
   const propRule = explicitlyRequestsPhoto
-    ? "Foto hanya boleh muncul bila memang relevan dengan lirik adegan ini; jika muncul, sisi bergambar wajib menghadap karakter yang melihatnya."
-    : "JANGAN tampilkan foto, album, bingkai foto, atau karakter memegang foto. Jangan menjadikan foto sebagai properti default. Gunakan aksi tubuh dan lingkungan sebagai penceritaan.";
+    ? "Foto hanya muncul jika benar-benar menjadi bagian peristiwa lirik."
+    : "Jangan tambahkan foto, album, bingkai foto, atau properti simbolis yang tidak disebutkan atau dibutuhkan cerita.";
   return "VARIASI AKSI ADEGAN " + (index + 1) + " DARI " + count + ": " + direction + " " + propRule +
-    " Aksi, komposisi kamera, dan aktivitas harus berbeda dari adegan sebelumnya; jangan mengulang pose atau properti yang sama.";
+    " Variasikan sudut kamera, gerakan, dan aktivitas dari klip lain tanpa mengubah identitas karakter.";
 }
 
 function auditAllScenePrompts(scenes) {
@@ -218,24 +228,31 @@ function removeLyricsFromPrompt(prompt) {
 }
 
 function makePrompt(scene, character, visualStyle, lyricText, storyConcept, environmentBible) {
-  const identity = "TOKOH CERITA BERDASARKAN LAGU: " + (character.gender === "Pasangan" ? "tampilkan sepasang tokoh pria dan wanita sebagai pasangan bila sesuai alur cerita." : character.gender === "Wanita" ? "tokoh utama adalah seorang wanita dewasa." : "tokoh utama adalah seorang pria dewasa.") + " Jumlah dan peran tokoh mengikuti peristiwa cerita; jangan menambahkan pemeran tanpa alasan.\n\nREFERENSI KARAKTER FLOW: WAJIB gunakan karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow sebagai satu-satunya sumber identitas visual. Jangan membuat deskripsi wajah, rambut, warna kulit, bentuk tubuh, atau pakaian baru. Jangan mengganti, menafsirkan ulang, atau menciptakan karakter pengganti. Pertahankan karakter Flow yang sama persis di semua klip.";
-  return "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.\n" +
-    "RASIO ASPEK: 16:9 (horizontal).\n" +
-    "RESOLUSI: 360p.\n" +
-    "MODEL VIDEO: Omni 1.2 Flash (model default).\n" +
-    "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".\n\n" +
-    "KONSEP CERITA UTAMA: " + (storyConcept || "Buat alur visual yang berkembang dari tema judul lagu.") + "\n\n" +
-    "KONTEKS CERITA / MAKNA ADEGAN: " + (storyConcept || "Bangun visual yang sesuai dengan tema judul lagu dan kesinambungan cerita.") + "\n\n" +
-    "LOKASI DAN SUASANA KHUSUS ADEGAN INI: " + (scene.environmentBible || environmentBible || "Tentukan lokasi dari potongan lirik dan peristiwa adegan ini.") + "\n\n" +
-    "ATURAN LOKASI: lokasi boleh dan harus berubah ketika lirik, peristiwa, atau perkembangan cerita membutuhkan tempat berbeda. Jangan mengunci seluruh klip pada satu lokasi. Jaga kesinambungan hanya untuk adegan yang memang berlangsung di tempat dan waktu yang sama; perpindahan lokasi harus terasa wajar dan sesuai alur. Jangan membuat perpindahan acak tanpa alasan cerita.\n\n" +
-    identity + "\n\n" +
-    "ARAH ALUR ADEGAN: " + (scene.storyBeat || "Lanjutkan alur cerita secara runtut dari klip sebelumnya.") + "\n\n" +
-    "AKSI VISUAL KHUSUS ADEGAN: " + (scene.sceneDirection || buildSceneDirection(scene.number - 1, scene.totalScenes || 1, "", storyConcept)) + "\n\n" +
-    UNIVERSAL_PROMPT_RULE + "\n\n" +
-    "ATURAN UTAMA VIDEO LATAR GETARAN VIRTUAL: BUAT VIDEO CERITA NARATIF YANG MEMVISUALKAN ISI, MAKNA, DAN PERISTIWA DALAM LIRIK. KARAKTER ADALAH PEMERAN DALAM CERITA, BUKAN PENYANYI. DILARANG menampilkan karakter sedang menyanyikan lagu, menggerakkan bibir mengikuti musik/lirik (lip-sync), memegang mikrofon, tampil di panggung, konser, karaoke, atau studio rekaman. Jangan membuat adegan performa musik. Jika ada karakter, tampilkan mereka sedang mengalami dan melakukan tindakan nyata sesuai konsep cerita: berinteraksi, berjalan, bekerja, bertemu, berpisah, menunggu, mengingat, atau aktivitas lain yang relevan dengan cerita. Jika adegan lebih kuat tanpa manusia, tampilkan lokasi, suasana, dan objek yang bermakna. Musik hanya menjadi audio latar; visual harus menceritakan lagu, bukan memperlihatkan orang menyanyikannya.\n\n" +
-    "ARAHAN PERILAKU KARAKTER: karakter berinteraksi secara natural dengan benda dan lingkungan dalam cerita, tidak berpose untuk kamera. Arah pandangan mengikuti aktivitas yang sedang dilakukan.\n\n" +
-    "ADEGAN: gambarkan konsep cerita secara visual, emosional, dan natural. Tampilkan satu aksi cerita utama yang sederhana dan dapat selesai dalam " + scene.seconds + " detik. Gerakan tubuh dan ekspresi realistis, kamera bergerak halus, pencahayaan sinematik. Jangan mengganti aksi cerita dengan adegan bernyanyi atau performa musik.\n\n" +
-    "KONTINUITAS: pertahankan identitas karakter, gaya visual, dan kesinambungan alur dari klip sebelumnya. Lokasi, waktu, dan suasana boleh berubah mengikuti lirik dan perkembangan cerita; buat transisi yang masuk akal, bukan perpindahan mendadak tanpa sebab. Jangan menambahkan teks, subtitle, logo, watermark, atau karakter baru yang tidak diperlukan. Satu adegan kontinu, tanpa montage.";
+  const identity = "REFERENSI KARAKTER FLOW: Gunakan hanya karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian. Jangan membuat deskripsi atau karakter pengganti. Pertahankan karakter yang sama persis di seluruh klip.";
+  const location = scene.environmentBible || environmentBible || "Pilih lokasi yang paling sesuai dengan peristiwa adegan.";
+  const action = scene.sceneDirection || buildSceneDirection((scene.number || 1) - 1, scene.totalScenes || 1, "", storyConcept);
+  const story = storyConcept ? String(storyConcept).trim() : "Bangun cerita visual yang selaras dengan tema lagu.";
+  return [
+    "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.",
+    "RASIO ASPEK: 16:9 (horizontal).",
+    "RESOLUSI: 360p.",
+    "MODEL VIDEO: Omni 1.2 Flash.",
+    "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".",
+    "",
+    "KONTEKS CERITA: " + story,
+    "",
+    "LOKASI ADEGAN: " + location,
+    "Lokasi boleh berubah mengikuti peristiwa dan petunjuk lirik. Pertahankan kesinambungan hanya jika adegan masih berada di tempat dan waktu yang sama.",
+    "",
+    identity,
+    "",
+    "ARAH CERITA: " + (scene.storyBeat || "Lanjutkan cerita secara wajar dari klip sebelumnya."),
+    "AKSI DAN KAMERA: " + action,
+    "",
+    "ARAHAN VISUAL: Buat satu aksi utama yang jelas, realistis, dan selesai dalam durasi klip. Gerakan tubuh, ekspresi, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
+    "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh aksi atau cerita. Jika digunakan, arahkan sisi aktifnya secara alami kepada karakter, bukan kepada kamera. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
+    "KONTINUITAS: Pertahankan karakter referensi Flow dan gaya visual yang sama. Jaga alur antar-klip; perpindahan lokasi harus punya alasan cerita. Satu adegan kontinu tanpa montage. Jangan menambahkan teks, subtitle, logo, watermark, atau pemeran yang tidak diperlukan."
+  ].join("\n");
 }
 
 export default function BuatVideo({ userId }) {
