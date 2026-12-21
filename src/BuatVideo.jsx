@@ -367,8 +367,8 @@ function auditAllScenePrompts(scenes) {
     if (!/AKSI VISUAL KHUSUS ADEGAN:/i.test(prompt)) add("warning", "Aksi khusus adegan belum tercantum.");
     if ((prompt.match(/LOKASI ADEGAN:/gi) || []).length !== 1) add("error", "Label lokasi harus muncul tepat satu kali.");
     if ((prompt.match(/KAMERA:/gi) || []).length !== 1) add("error", "Label kamera harus muncul tepat satu kali.");
-    if (/KAMERA:\\s*KAMERA:|AKSI VISUAL KHUSUS ADEGAN:\\s*AKSI:/i.test(prompt)) add("error", "Terdapat label kamera atau aksi ganda.");
-    if (/LIRIK LAGU\\s*\\/\\s*SUMBER CERITA/i.test(prompt)) add("error", "Lirik mentah tidak boleh masuk ke prompt Flow.");
+    if (/KAMERA:\s*KAMERA:|AKSI VISUAL KHUSUS ADEGAN:\s*AKSI:/i.test(prompt)) add("error", "Terdapat label kamera atau aksi ganda.");
+    if (prompt.toLowerCase().includes("lirik lagu / sumber cerita")) add("error", "Lirik mentah tidak boleh masuk ke prompt Flow.");
     if (/menghadap kamera|menatap langsung ke kamera|berpose ke arah kamera/i.test(lower)) add("warning", "Ada instruksi yang mungkin membuat karakter menghadap kamera.");
     const mentionsPhoto = /foto|fotografi|gambar|potret|album foto/.test(lyric);
     const photoAllowed = /foto hanya boleh muncul/i.test(lower);
