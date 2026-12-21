@@ -166,7 +166,7 @@ function getBodyPrompt(character) {
 }
 const UNIVERSAL_PROMPT_RULE = "ATURAN UNIVERSAL ORIENTASI OBJEK: Semua benda yang digunakan karakter harus berada pada posisi, arah, dan perspektif yang wajar terhadap karakter. Kamera hanya mengamati; jangan memutar benda agar menghadap penonton. Jaga anatomi, posisi tangan, dan interaksi fisik tetap realistis.";
 
-function buildSceneDirection(index, count, lyricText, storyConcept, variation = 0, previousDirections = []) {
+function buildSceneDirection(index, count, lyricText, storyConcept, variation = 0, previousDirections = [], sceneEnvironment = "") {
   const lyric = String(lyricText || "").toLowerCase();
   const previous = new Set((Array.isArray(previousDirections) ? previousDirections : [])
     .map(value => String(value || "").toLowerCase().replace(/\s+/g, " ").trim()));
@@ -256,10 +256,21 @@ function buildSceneDirection(index, count, lyricText, storyConcept, variation = 
     const fallback = defaultActions.flatMap(action => cameras.map(camera => "AKSI: " + action + " KAMERA: " + camera));
     selected = fallback.find(candidate => !previous.has(candidate.toLowerCase().replace(/\s+/g, " ").trim())) || ordered[0];
   }
+  const environment = String(sceneEnvironment || "").toLowerCase();
+  if (/halaman luar bangunan publik|teras terbuka|pilar/.test(environment)) {
+    const camera = (selected.match(/KAMERA:\s*.+$/i) || ["KAMERA: follow shot stabil dari belakang."])[0];
+    const openingAction = /search|journey/.test(matched?.key || "")
+      ? "Tokoh mempercepat langkah melintasi teras terbuka, melewati deretan pilar, lalu menuju jalur keluar bangunan."
+      : "Tokoh melintasi teras terbuka, memperhatikan aktivitas sekitar, lalu bergerak menuju jalur keluar bangunan.";
+    selected = "AKSI: " + openingAction + " " + camera;
+  }
   const propRule = /foto|fotografi|gambar|potret|album foto/.test(lyric)
     ? "Properti visual hanya muncul jika diperlukan oleh adegan."
-    : "Jangan menambahkan foto, album, bingkai, atau properti simbolis yang tidak diperlukan.";
-  return selected + " " + propRule + " Durasi 10 detik: satu aksi utama dengan awal, perubahan, dan akhir yang terbaca. Hindari pengulangan aksi, posisi tubuh, dan framing dominan dari klip sebelumnya.";
+    : "Jangan menambahkan foto, album, bingkai, atau properti simbolis yang tidak diperlukan."; 
+  const repetitionRule = index > 0
+    ? "Hindari pengulangan aksi, posisi tubuh, dan framing dominan dari klip sebelumnya."
+    : "Ini klip pembuka: belum ada klip sebelumnya. Perkenalkan tokoh dan keadaan awal tanpa merujuk adegan terdahulu.";
+  return selected + " " + propRule + " Durasi 10 detik: satu aksi utama dengan awal, perubahan, dan akhir yang terbaca. " + repetitionRule;
 }
 function auditAllScenePrompts(scenes) {
   const prompts = Array.isArray(scenes) ? scenes : [];
@@ -526,7 +537,7 @@ export default function BuatVideo({ userId }) {
         const previousLocations = next.map(item => item.environmentBible);
         const previousDirections = next.map(item => item.sceneDirection);
         const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment, previousLocations);
-        const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision + index, previousDirections);
+        const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision + index, previousDirections, sceneEnvironment);
         const previous = scenes[index];
         const scene = {
           number: index + 1, totalScenes: count, lyric: sceneLyrics, start_seconds: start,
@@ -763,7 +774,7 @@ export default function BuatVideo({ userId }) {
         <textarea rows={7} value={scene.prompt} onChange={e => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: e.target.value } : s)); }} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.5 }}/>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
           <button type="button" style={buttonStyle} onClick={() => navigator.clipboard?.writeText(scene.prompt).then(() => setNotice("Prompt adegan " + scene.number + " disalin."))}>Salin Prompt Flow</button>
-          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => { if (i !== index) return s; const promptRevision = (s.promptRevision || 0) + 1; const updated = { ...s, previousPrompt: s.prompt, promptRevision, sceneDirection: buildSceneDirection(i, current.length, s.lyric || "", storyConcept, promptRevision, current.slice(0, i).map(item => item.sceneDirection)) }; return { ...updated, prompt: makePrompt(updated, character, visualStyle, "", storyConcept) }; })); }}>Buat Ulang Prompt</button>
+          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => { if (i !== index) return s; const promptRevision = (s.promptRevision || 0) + 1; const updated = { ...s, previousPrompt: s.prompt, promptRevision, sceneDirection: buildSceneDirection(i, current.length, s.lyric || "", storyConcept, promptRevision, current.slice(0, i).map(item => item.sceneDirection), s.environmentBible) }; return { ...updated, prompt: makePrompt(updated, character, visualStyle, "", storyConcept) }; })); }}>Buat Ulang Prompt</button>
           {scene.previousPrompt && <button type="button" style={{ ...buttonStyle, background: "#667085" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: s.previousPrompt, previousPrompt: s.prompt } : s)); }}>Pulihkan Prompt Sebelumnya</button>}
           <label title={!projectId ? "Simpan Proyek & Musik terlebih dahulu." : "Pilih video hasil Flow"} style={{ ...buttonStyle, position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", background: scene.videoPath ? "#16803d" : "#344054", opacity: busy || !projectId ? .55 : 1, cursor: busy || !projectId ? "not-allowed" : "pointer", overflow: "hidden" }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}<input ref={el => { flowInputRefs.current[index] = el; }} type="file" accept={ACCEPT_VIDEO} disabled={busy || !projectId} onChange={e => { const file = e.target.files?.[0]; if (file) uploadSceneVideo(index, file); e.target.value = ""; }} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} /></label>
         </div>
