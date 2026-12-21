@@ -43,10 +43,19 @@ def patch_project(values, expected_status=None):
                headers={"Prefer": "return=representation"})
 
 
-def download_object(path, destination):
-    encoded = quote(path, safe="/")
-    response = HTTP.get(f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{encoded}",
-                        headers=HEADERS, stream=True, timeout=300)
+def download_object(path, destination, drive_token=None):
+    if str(path).startswith("drive:"):
+        file_id = str(path)[6:]
+        if not file_id or not drive_token:
+            raise RuntimeError("ID file Google Drive atau token akses tidak tersedia.")
+        response = HTTP.get(
+            f"https://www.googleapis.com/drive/v3/files/{quote(file_id, safe='')}?alt=media",
+            headers={"Authorization": f"Bearer {drive_token}"}, stream=True, timeout=900
+        )
+    else:
+        encoded = quote(path, safe="/")
+        response = HTTP.get(f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{encoded}",
+                            headers=HEADERS, stream=True, timeout=300)
     if not response.ok:
         raise RuntimeError(f"Gagal mengunduh {path}: HTTP {response.status_code} {response.text[:500]}")
     with open(destination, "wb") as output:
@@ -174,7 +183,9 @@ def validate_project(project):
     user_id = str(project["user_id"])
     prefix = f"{user_id}/{PROJECT_ID}/"
     audio_path = str(project.get("audio_storage_path") or "")
-    if not audio_path.startswith(prefix):
+    is_drive_file = lambda value: value.startswith("drive:") and bool(value[6:]) and all(ch.isalnum() or ch in "_-" for ch in value[6:])
+    is_owned_legacy_path = lambda value: value.startswith(prefix)
+    if not (is_drive_file(audio_path) or is_owned_legacy_path(audio_path)):
         raise RuntimeError("Lokasi file musik proyek tidak valid.")
     full_duration = float(project.get("duration_seconds") or 0)
     if not math.isfinite(full_duration) or full_duration <= 0 or full_duration > 3600:
@@ -198,8 +209,8 @@ def validate_project(project):
         if not 0 < seconds <= 10.0001 or abs(seconds - expected) > 0.15:
             raise RuntimeError(f"Rentang waktu adegan {index + 1} tidak valid.")
         if path:
-            if not path.startswith(prefix):
-                raise RuntimeError(f"Video adegan {index + 1} berada di luar folder proyek.")
+            if not (is_drive_file(path) or is_owned_legacy_path(path)):
+                raise RuntimeError(f"Lokasi video adegan {index + 1} tidak valid.")
             selected.append({**scene, "start_seconds": selected_duration})
             selected_duration += seconds
         elif not TEST_MODE:
@@ -219,8 +230,9 @@ def render(project):
     user_id = str(project["user_id"])
     with tempfile.TemporaryDirectory(prefix="gv-music-story-") as temp:
         folder = Path(temp)
+        drive_token = get_drive_token()
         audio_path = folder / "music-source"
-        download_object(audio_storage_path, audio_path)
+        download_object(audio_storage_path, audio_path, drive_token)
         audio_duration = probe_duration(audio_path)
         duration_mismatch = (audio_duration + 0.1 < duration) if TEST_MODE else (abs(audio_duration - duration) > 1.5)
         if duration_mismatch:
@@ -228,7 +240,7 @@ def render(project):
         clip_paths = []
         for index, scene in enumerate(scenes):
             clip = folder / f"scene-{index + 1:03d}.mp4"
-            download_object(scene["clip_storage_path"], clip)
+            download_object(scene["clip_storage_path"], clip, drive_token)
             clip_duration = probe_duration(clip)
             required = float(scene["seconds"])
             if clip_duration + 0.15 < required:
