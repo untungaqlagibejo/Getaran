@@ -54,8 +54,10 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Durasi atau jumlah adegan proyek tidak valid." }, 409);
     }
     const prefix = user.id + "/" + project.id + "/";
-    if (!project.audio_storage_path || !project.audio_storage_path.startsWith(prefix)) {
-      return json({ error: "File musik proyek tidak valid." }, 409);
+    const isDriveFile = (value: string) => /^drive:[A-Za-z0-9_-]+$/.test(value);
+    const isOwnedLegacyPath = (value: string) => value.startsWith(prefix);
+    if (!project.audio_storage_path || (!isDriveFile(project.audio_storage_path) && !isOwnedLegacyPath(project.audio_storage_path))) {
+      return json({ error: "Lokasi file musik proyek tidak valid." }, 409);
     }
     let cursor = 0;
     const uploadedScenes = [];
@@ -70,7 +72,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Data durasi atau urutan adegan ke-" + (i + 1) + " tidak valid." }, 409);
       }
       if (path) {
-        if (!path.startsWith(prefix)) return json({ error: "Lokasi video adegan ke-" + (i + 1) + " tidak valid." }, 409);
+        if (!isDriveFile(path) && !isOwnedLegacyPath(path)) return json({ error: "Lokasi video adegan ke-" + (i + 1) + " tidak valid." }, 409);
         uploadedScenes.push(scene);
       } else if (!testMode) {
         return json({ error: "Video adegan ke-" + (i + 1) + " belum diunggah." }, 409);
