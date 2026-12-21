@@ -475,37 +475,38 @@ export default function BuatVideo({ userId }) {
 
   async function generateStoryboard() {
     if (!readyToPlan || busy) return;
-    const activeStory = storyConcept.trim() || buildAutomaticStory(title);
-    const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
-    setEnvironmentBible(activeEnvironment);
-    const count = Math.ceil(duration / 10);
-    const revision = scenes.length ? storyboardRevision + 1 : 0;
-    const next = [];
-    for (let index = 0; index < count; index += 1) {
-      const start = index * 10;
-      const seconds = Math.min(10, Math.max(0.001, duration - start));
-      const storyBeat = buildStoryBeat(index, count);
-      const sceneLyrics = getLyricsForScene(index, count, lyricsText);
-      const previousLocations = next.map(item => item.environmentBible);
-      const previousDirections = next.map(item => item.sceneDirection);
-      const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment, previousLocations);
-      const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision + index, previousDirections);
-      const previous = scenes[index];
-      const scene = {
-        number: index + 1, totalScenes: count, lyric: sceneLyrics, start_seconds: start,
-        end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
-        sceneDirection, environmentBible: sceneEnvironment, prompt: "", videoPath: "", videoName: "",
-        previousPrompt: previous?.prompt || previous?.previousPrompt || "",
-        previousSceneDirection: previous?.sceneDirection || ""
-      };
-      const inferredCharacter = buildAutomaticCharacter(title, activeStory, inferSongCharacterGender(title, activeStory, lyricsText));
-      scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, lyricsText, activeStory, activeEnvironment);
-      next.push(scene);
-    }
-    setBusy(true); setError(""); setNotice("Membuat variasi storyboard baru...");
+    setBusy(true);
+    setError("");
+    setNotice("Membuat 30 prompt adegan Flow...");
     try {
+      const activeStory = storyConcept.trim() || buildAutomaticStory(title);
+      const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
+      const count = Math.ceil(duration / 10);
+      const revision = scenes.length ? storyboardRevision + 1 : 0;
+      const next = [];
+      for (let index = 0; index < count; index += 1) {
+        const start = index * 10;
+        const seconds = Math.min(10, Math.max(0.001, duration - start));
+        const storyBeat = buildStoryBeat(index, count);
+        const sceneLyrics = getLyricsForScene(index, count, lyricsText);
+        const previousLocations = next.map(item => item.environmentBible);
+        const previousDirections = next.map(item => item.sceneDirection);
+        const sceneEnvironment = buildSceneEnvironment(index, count, lyricsText, activeStory, activeEnvironment, previousLocations);
+        const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision + index, previousDirections);
+        const previous = scenes[index];
+        const scene = {
+          number: index + 1, totalScenes: count, lyric: sceneLyrics, start_seconds: start,
+          end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
+          sceneDirection, environmentBible: sceneEnvironment, prompt: "", videoPath: "", videoName: "",
+          previousPrompt: previous?.prompt || previous?.previousPrompt || "",
+          previousSceneDirection: previous?.sceneDirection || ""
+        };
+        const inferredCharacter = buildAutomaticCharacter(title, activeStory, inferSongCharacterGender(title, activeStory, lyricsText));
+        scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, lyricsText, activeStory, activeEnvironment);
+        if (!scene.prompt || !scene.prompt.trim()) throw new Error("Prompt adegan " + (index + 1) + " kosong.");
+        next.push(scene);
+      }
       if (projectId) {
-        const profile = null;
         const { error: saveError } = await supabase.from("gv_music_story_projects").update({
           lyrics_text: lyricsText.trim(), story_concept: activeStory,
           analysis_data: { visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10 },
@@ -513,14 +514,15 @@ export default function BuatVideo({ userId }) {
         }).eq("id", projectId).eq("user_id", userId);
         if (saveError) throw saveError;
       }
+      setEnvironmentBible(activeEnvironment);
       if (!storyConcept.trim()) setStoryConcept(activeStory);
       setScenes(next);
       setStoryboardRevision(revision);
       setStoryboardOrigin("generated");
       setPromptAudit(null);
-      setNotice("Storyboard baru berhasil dibuat: " + count + " adegan. Variasi aksi diperbarui; prompt sebelumnya tetap disimpan pada setiap adegan.");
+      setNotice("Berhasil membuat " + count + " prompt adegan Flow. Semua prompt siap dibuka dan disalin.");
     } catch (e) {
-      setError("Storyboard baru gagal disimpan. Prompt lama tetap dipertahankan: " + e.message);
+      setError("Gagal membuat prompt adegan Flow: " + (e?.message || String(e)));
       setNotice("");
     } finally {
       setBusy(false);
