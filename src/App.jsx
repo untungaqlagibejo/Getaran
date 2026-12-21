@@ -1643,6 +1643,37 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [shortEditFiles, setShortEditFiles] = useState([null, null]);
   const [shortEditBusy, setShortEditBusy] = useState(false);
   const [shortEditMessage, setShortEditMessage] = useState("");
+  const [youtubeKitBusyId, setYoutubeKitBusyId] = useState("");
+  const [youtubeKit, setYoutubeKit] = useState(null);
+  const [youtubeKitError, setYoutubeKitError] = useState("");
+
+  async function createYoutubeKit(video) {
+    const isMusicStory = video.project_settings?.workflow_type === "music_story";
+    const projectId = isMusicStory ? video.source_project_id : video.id;
+    if (!projectId) { setYoutubeKitError("ID proyek video tidak ditemukan."); return; }
+    setYoutubeKitBusyId(video.id);
+    setYoutubeKitError("");
+    setYoutubeKit(null);
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("generate-publication-metadata", {
+        body: { project_id: projectId, source_type: isMusicStory ? "music_story" : "video" }
+      });
+      if (invokeError || data?.error) throw new Error(data?.error || invokeError?.message || "Metadata gagal dibuat.");
+      setYoutubeKit({
+        videoId: video.id,
+        videoTitle: video.title || "",
+        title: data.title || "",
+        description: data.description || "",
+        tags: Array.isArray(data.tags) ? data.tags.join(", ") : "",
+        playlist: data.playlist_name || "",
+        pinnedComment: data.pinned_comment || ""
+      });
+    } catch (err) {
+      setYoutubeKitError("Gagal membuat instrumen YouTube: " + (err instanceof Error ? err.message : "Kesalahan tidak diketahui"));
+    } finally {
+      setYoutubeKitBusyId("");
+    }
+  }
 
   const categories = PLAYLISTS;
 
@@ -2235,6 +2266,22 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   }
 
   return <section className="content video-results-content">
+    {youtubeKit && <div className="shorts-crop-modal" role="dialog" aria-modal="true" aria-label="Instrumen YouTube">
+      <div className="shorts-crop-dialog">
+        <div className="studio-section-title"><span>PAKET PUBLIKASI YOUTUBE</span><strong>{youtubeKit.videoTitle}</strong></div>
+        <p>Instrumen YouTube dibuat otomatis dari judul dan lirik/subtitle video. Periksa dan edit sebelum disalin.</p>
+        <label>Judul YouTube<input maxLength={100} value={youtubeKit.title} onChange={event => setYoutubeKit(current => ({ ...current, title: event.target.value }))} /></label>
+        <label>Deskripsi YouTube<textarea rows={8} value={youtubeKit.description} onChange={event => setYoutubeKit(current => ({ ...current, description: event.target.value }))} /></label>
+        <label>Tag YouTube<textarea rows={3} value={youtubeKit.tags} onChange={event => setYoutubeKit(current => ({ ...current, tags: event.target.value }))} /></label>
+        <label>Rekomendasi playlist<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
+        <label>Rekomendasi komentar sematan<textarea rows={3} value={youtubeKit.pinnedComment} onChange={event => setYoutubeKit(current => ({ ...current, pinnedComment: event.target.value }))} /></label>
+        <div className="shorts-crop-actions">
+          <button type="button" onClick={() => setYoutubeKit(null)}>Tutup</button>
+          <button type="button" className="studio-render-button" onClick={() => navigator.clipboard?.writeText("JUDUL YOUTUBE\n" + youtubeKit.title + "\n\nDESKRIPSI\n" + youtubeKit.description + "\n\nTAG\n" + youtubeKit.tags + "\n\nPLAYLIST\n" + youtubeKit.playlist + "\n\nKOMENTAR SEMATAN\n" + youtubeKit.pinnedComment).then(() => setMessage("Seluruh instrumen YouTube berhasil disalin."))}>Salin Semua Instrumen</button>
+        </div>
+      </div>
+    </div>}
+    {youtubeKitError && <div className="music-message error">{youtubeKitError}</div>}
     {subtitleEditorVideo && <div className="shorts-crop-modal" role="dialog" aria-modal="true" aria-label="Edit subtitle video">
       <div className="shorts-crop-dialog">
         <div className="studio-section-title"><span>PERBAIKAN SUBTITLE</span><strong>{subtitleEditorVideo.title}</strong></div>
@@ -2328,6 +2375,9 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           </>}
           {video.render_status === "failed" && video.render_error && <p style={{ margin: "8px 0 0", fontSize: "13px" }}>{video.render_error}</p>}
         </div>}
+        {isLandscapeResults && <button type="button" className="video-result-download" disabled={youtubeKitBusyId === video.id || (video.project_settings?.workflow_type === "music_story" && video.render_status !== "completed")} onClick={() => createYoutubeKit(video)}>
+          {youtubeKitBusyId === video.id ? "Membuat Instrumen YT..." : "✦ Buat Instrumen YT"}
+        </button>}
         {video.externalUrl && <a className="video-result-download" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
         {video.project_settings?.workflow_type === "music_story" && <button className="video-result-download" type="button"
           disabled={deletingId === video.id}
