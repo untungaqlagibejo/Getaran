@@ -69,19 +69,26 @@ function classifyCategory(text) {
   return winner;
 }
 
+function youtubeUnicodeBold(value) {
+  return String(value || "").replace(/[A-Za-z]/g, character => {
+    const code = character.charCodeAt(0);
+    return String.fromCodePoint(code >= 65 && code <= 90 ? 0x1D400 + code - 65 : 0x1D41A + code - 97);
+  });
+}
+
 function buildRuleBasedYoutubeKit(video, sourceText = "") {
   const songTitle = cleanYoutubeTitle(video.title || "Musik Getaran Virtual");
   const context = [songTitle, video.quote_text || "", video.category || "", sourceText].join(" ").trim();
   const playlist = PLAYLISTS.includes(video.category) ? video.category : classifyCategory(context);
   const playlistDescription = PLAYLIST_DESCRIPTIONS[playlist] || PLAYLIST_DESCRIPTIONS["MUSIK AKUSTIK & SANTAI"];
-  const youtubeTitle = cleanYoutubeTitle(songTitle + " | Official Music Video");
+  const youtubeTitle = cleanYoutubeTitle("🎵 " + songTitle + " | Official Music Video");
   const shortContext = String(sourceText || video.quote_text || "").replace(/\s+/g, " ").trim().slice(0, 260);
   const description = [
-    songTitle + " — Official Music Video dari Getaran Virtual.",
-    shortContext ? "\n\n" + shortContext : "",
-    "\n\n" + playlistDescription,
-    "\n\nNikmati musik dari Getaran Virtual. Jika lagu ini berkesan, tekan Like, tuliskan pendapatmu di kolom komentar, dan Subscribe agar tidak ketinggalan rilisan terbaru.",
-    "\n\n#GetaranVirtual #MusikIndonesia #OfficialMusicVideo"
+    "🎵 " + youtubeUnicodeBold(songTitle) + "\\n" + youtubeUnicodeBold("OFFICIAL MUSIC VIDEO") + " · Getaran Virtual",
+    shortContext ? "\\n\\n💬 " + youtubeUnicodeBold("CERITA LAGU") + "\\n" + shortContext : "",
+    "\\n\\n🎧 " + youtubeUnicodeBold("TENTANG MUSIK INI") + "\\n" + playlistDescription,
+    "\\n\\n❤️ " + youtubeUnicodeBold("DUKUNG GETARAN VIRTUAL") + "\\nJika lagu ini menyentuh perasaanmu, bantu kami dengan Like 👍, bagikan 🔁, dan Subscribe 🔔. Tulis bagian favoritmu di kolom komentar!",
+    "\\n\\n━━━━━━━━━━━━━━━━━━\\n🎶 " + youtubeUnicodeBold("DENGARKAN · RASAKAN · BAGIKAN") + "\\n#GetaranVirtual #MusikIndonesia #OfficialMusicVideo"
   ].join("").trim();
   const words = context.toLocaleLowerCase("id-ID").match(/[a-z0-9]+/g) || [];
   const titleWords = songTitle.toLocaleLowerCase("id-ID").match(/[a-z0-9]+/g) || [];
@@ -130,7 +137,7 @@ function buildRuleBasedYoutubeKit(video, sourceText = "") {
     description,
     tags,
     playlist_name: playlist,
-    pinned_comment: "Terima kasih sudah mendengarkan karya Getaran Virtual. Bagian mana dari lagu ini yang paling kamu suka? Tulis di komentar ya. Jangan lupa Like dan Subscribe!"
+    pinned_comment: "❤️ Terima kasih sudah mendengarkan karya Getaran Virtual!\n\n🎶 Bagian mana yang paling berkesan buat kamu? Ceritakan di kolom komentar, ya.\n\n👍 Like · 🔁 Bagikan · 🔔 Subscribe\nDukunganmu berarti untuk perjalanan musik kami!"
   };
 }
 
