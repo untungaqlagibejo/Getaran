@@ -373,6 +373,7 @@ export default function BuatVideo({ userId }) {
     const id = projectId || crypto.randomUUID();
     try {
       const audioPath = musicPath || await uploadFile(music, "audio", id);
+      setMusicPath(audioPath);
       const profile = null;
       const payload = {
         id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
@@ -386,7 +387,7 @@ export default function BuatVideo({ userId }) {
       if (dbError) throw dbError;
       if (!savedRow?.id) throw new Error("Supabase belum mengonfirmasi metadata proyek tersimpan.");
       setProjectId(id); setMusicPath(audioPath);
-      setNotice("Proyek dan identitas karakter tersimpan.");
+      setNotice("Proyek tersimpan. File musik aman di Google Drive.");
       const { data } = await supabase.from("gv_music_story_projects").select("id,title,duration_seconds,status,render_status,render_progress,render_output_bucket,render_output_path,render_error,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
       setSavedProjects(data || []);
     } catch (e) { setError("Gagal menyimpan proyek: " + e.message); setNotice(""); }
@@ -609,7 +610,7 @@ export default function BuatVideo({ userId }) {
         <div className="card-kicker">01 / MUSIK</div><h3>Upload file musik</h3>
         <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Judul proyek video" style={inputStyle}/>
         <input type="file" accept={ACCEPT_AUDIO} onChange={e => chooseMusic(e.target.files?.[0])} style={inputStyle}/>
-        {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><p style={{ fontSize: 12, opacity: .7 }}>File musik terpilih dan siap disimpan.</p></div>}{!music && musicPath && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>Musik proyek sudah tersimpan di penyimpanan.</p>}
+        {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><p style={{ fontSize: 12, opacity: .7 }}>File musik terpilih dan siap disimpan.</p></div>}{!music && musicPath && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>Musik proyek sudah tersimpan di Google Drive.</p>}
         {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div></div>}
         <button type="button" onClick={createProject} disabled={!music || busy} style={{ ...buttonStyle, marginTop: 12, opacity: !music || busy ? .55 : 1 }}>{busy ? "Menyimpan..." : projectId ? "Simpan Perubahan Proyek" : "Simpan Proyek & Musik"}</button>
         <p style={{ fontSize: 12, opacity: .7, marginTop: 12 }}>Karakter mengikuti isi lagu dan konsep cerita. Gunakan gambar karakter milik Mas sebagai referensi identitas di Google Flow.</p>
