@@ -168,70 +168,99 @@ const UNIVERSAL_PROMPT_RULE = "ATURAN UNIVERSAL ORIENTASI OBJEK: Semua benda yan
 
 function buildSceneDirection(index, count, lyricText, storyConcept, variation = 0, previousDirections = []) {
   const lyric = String(lyricText || "").toLowerCase();
-  const previous = (Array.isArray(previousDirections) ? previousDirections : []).map(value => String(value || "").toLowerCase());
-  const rules = [
-    { test: /tekad|tekad-tekadke|ora nyerah|pantang|tetep|tetap|bertahan|kuat|rekasa|angel|susah|adhem|adem|mines|pait|sabar|ngadepi|nglakoni|ngelakoni/, actions: [
-      "AKSI: Tokoh berhenti sejenak, menegakkan bahu, lalu kembali melangkah dengan ritme mantap. KAMERA: medium low-angle tracking dari depan-samping.",
-      "AKSI: Tokoh melewati jalur sedikit menanjak dengan langkah konsisten. KAMERA: wide side-tracking memperlihatkan usaha dan lingkungan.",
-      "AKSI: Tokoh mengepalkan tangan ringan, melepaskannya, lalu mulai berjalan. KAMERA: close-up tangan beralih ke profil wajah.",
-      "AKSI: Tokoh berjalan menembus angin di ruang terbuka; langkahnya tetap stabil. KAMERA: tracking dari belakang-samping."
+  const previous = new Set((Array.isArray(previousDirections) ? previousDirections : [])
+    .map(value => String(value || "").toLowerCase().replace(/\\s+/g, " ").trim()));
+  const categories = [
+    { key: "relationship", test: /cinta|sayang|kekasih|bersama|berdua|pasangan/, actions: [
+      "Tokoh berjalan sejajar dengan pasangan yang memang tersedia dalam referensi, lalu saling bertukar pandang singkat.",
+      "Tokoh mengulurkan tangan kepada pasangan yang sudah ada dalam referensi, lalu keduanya melanjutkan langkah.",
+      "Kedua tokoh berhenti berdampingan, memperlihatkan gestur saling menguatkan, lalu bergerak bersama."
     ] },
-    { test: /kilometer|tempuh|perjalanan|melangkah|berjalan|menyusuri|pergi|jauh|dalan/, actions: [
-      "AKSI: Tokoh menyusuri jalur panjang dengan langkah terarah. KAMERA: side tracking dari samping.",
-      "AKSI: Tokoh melintasi persimpangan dan memilih satu arah tanpa berhenti. KAMERA: wide shot lalu mengikuti dari belakang.",
-      "AKSI: Tokoh melewati deretan bangunan dengan pandangan tertuju pada tujuan. KAMERA: follow shot dari belakang."
+    { key: "longing", test: /rindu|kangen|menunggu|menanti|ngenteni/, actions: [
+      "Tokoh berhenti di tepi jalur, mengamati kejauhan, lalu menundukkan pandangan.",
+      "Tokoh duduk di bangku kosong, melihat orang berlalu di kejauhan, lalu bangkit perlahan.",
+      "Tokoh menoleh ke arah suara dari kejauhan, menunggu sesaat, lalu kembali berjalan."
     ] },
-    { test: /nyusul|menyusul|mengejar|nguber|mencari|nggoleki|golek/, actions: [
-      "AKSI: Tokoh mempercepat langkah sambil mengamati arah jalan. KAMERA: tracking dari belakang-samping.",
-      "AKSI: Tokoh berhenti di persimpangan, memeriksa dua arah, lalu memilih satu jalur. KAMERA: medium shot mengikuti keputusan."
+    { key: "determination", test: /tekad|tekad-tekadke|ora nyerah|pantang|tetep|tetap|bertahan|kuat|rekasa|angel|susah|adhem|adem|mines|pait|sabar|ngadepi|nglakoni|ngelakoni/, actions: [
+      "Tokoh berhenti, menarik napas dalam, menegakkan bahu, lalu kembali melangkah dengan mantap.",
+      "Tokoh melewati tanjakan dengan langkah berat namun konsisten hingga mencapai bagian yang lebih datar.",
+      "Tokoh mengepalkan tangan sejenak, melepaskannya, lalu melanjutkan perjalanan.",
+      "Tokoh berjalan melawan angin; pakaian bergerak alami sementara langkahnya tetap stabil.",
+      "Tokoh hampir berhenti karena lelah, bertumpu sejenak, lalu memutuskan untuk terus berjalan.",
+      "Tokoh mengusap keringat di dahi, mengatur napas, lalu mempercepat langkah."
     ] },
-    { test: /sakwise|setelah|sesudah|ngrampungke|rampungke|urusan|pekerjaan|gawean|selesai/, actions: [
-      "AKSI: Tokoh berjalan perlahan, lalu duduk di bangku yang tersedia. Ia menunduk sebentar, menarik napas, kemudian mengangkat pandangan. KAMERA: medium tiga-perempat dari samping."
+    { key: "journey", test: /kilometer|tempuh|perjalanan|melangkah|berjalan|menyusuri|pergi|jauh|dalan/, actions: [
+      "Tokoh melintasi persimpangan, memperhatikan papan arah tanpa berhenti, lalu memilih satu jalur.",
+      "Tokoh melewati deretan pertokoan dan menyeberangi akses pedestrian menuju sisi jalan berikutnya.",
+      "Tokoh menuruni beberapa anak tangga trotoar, menyeberang dengan aman, lalu mencapai jalur seberang.",
+      "Tokoh melewati jembatan pedestrian dan terus bergerak menuju ujung jalur.",
+      "Tokoh memperlambat langkah untuk menghindari kerumunan, lalu kembali berjalan setelah jalur terbuka.",
+      "Tokoh berhenti sejenak untuk mengamati tujuan di kejauhan, kemudian berjalan ke arah tersebut.",
+      "Tokoh berjalan dari area teduh menuju bagian jalan yang tersinari matahari pagi.",
+      "Tokoh melewati halte saat kendaraan umum berhenti, lalu meneruskan perjalanan."
     ] },
-    { test: /rindu|kangen|menunggu|menanti|ngenteni/, actions: [
-      "AKSI: Tokoh mengamati jalan yang memanjang ke kejauhan dengan ekspresi rindu. KAMERA: medium close-up profil.",
-      "AKSI: Tokoh melewati tempat sepi, menoleh singkat ke belakang, lalu melanjutkan langkah. KAMERA: over-shoulder dari belakang."
+    { key: "search", test: /nyusul|menyusul|mengejar|nguber|mencari|nggoleki|golek/, actions: [
+      "Tokoh mempercepat langkah sambil memeriksa arah di persimpangan, lalu memilih jalan yang benar.",
+      "Tokoh melihat sekeliling dari tepi jalur, mengenali arah tujuan, lalu bergerak cepat.",
+      "Tokoh melewati kerumunan dengan hati-hati sambil tetap mengarahkan pandangan ke depan."
     ] },
-    { test: /janji|mulih|pulang|bali|kembali/, actions: [
-      "AKSI: Tokoh berjalan menuju permukiman dan memperlambat langkah saat mengenali tempat tujuan. KAMERA: tracking samping-belakang.",
-      "AKSI: Tokoh mendekati gerbang tempat tujuan, berhenti sesaat, lalu masuk. KAMERA: wide shot dengan slow push-in."
+    { key: "return", test: /janji|mulih|pulang|bali|kembali/, actions: [
+      "Tokoh mendekati gerbang permukiman, memperlambat langkah, lalu masuk ke halaman.",
+      "Tokoh mengenali bangunan yang familiar, berhenti sesaat, lalu melangkah mendekat.",
+      "Tokoh menyusuri gang menuju rumah dan berhenti di depan pintu."
     ] },
-    { test: /hujan|udan|gerimis|udan deres/, actions: [
-      "AKSI: Tokoh berjalan hati-hati melewati jalur basah. KAMERA: low-to-medium side tracking.",
-      "AKSI: Tokoh berteduh di tepi bangunan, memperhatikan hujan, lalu kembali berjalan. KAMERA: medium profile."
+    { key: "rain", test: /hujan|udan|gerimis|payung|basah/, actions: [
+      "Tokoh melangkah hati-hati menghindari genangan, lalu melewati trotoar yang lebih kering.",
+      "Tokoh berteduh di bawah kanopi, memperhatikan hujan, lalu kembali ke jalur pedestrian.",
+      "Tokoh menutup jaket, menunduk menghadapi gerimis, lalu meneruskan perjalanan."
     ] },
-    { test: /pisah|berpisah|ditinggal|kehilangan|lungo/, actions: [
-      "AKSI: Tokoh berjalan menjauh dari area yang ditinggalkan tanpa menoleh kembali. KAMERA: tracking dari belakang.",
-      "AKSI: Tokoh berhenti di batas area pertemuan, memandang sesaat, lalu berbalik pergi. KAMERA: wide shot statis."
+    { key: "separation", test: /pisah|berpisah|ditinggal|kehilangan|lungo/, actions: [
+      "Tokoh berhenti di batas area pertemuan, memandang ke belakang sesaat, lalu berbalik pergi.",
+      "Tokoh berjalan menjauh dari tempat pertemuan hingga sosoknya semakin kecil di kejauhan.",
+      "Tokoh melewati bangku kosong, memperlambat langkah, lalu meneruskan perjalanan sendirian."
     ] },
-    { test: /air mata|nangis|menangis|luka|kecewa|sedih/, actions: [
-      "AKSI: Tokoh menundukkan kepala, menahan emosi, lalu mengangkat pandangan. KAMERA: medium close-up dari samping.",
-      "AKSI: Tokoh duduk diam, mengusap wajah sekali, lalu berdiri kembali. KAMERA: medium shot statis."
-    ] },
-    { test: /cinta|sayang|kekasih|bersama|berdua/, actions: [
-      "AKSI: Tokoh menunjukkan kehangatan melalui gestur sederhana kepada pasangan yang memang tersedia dalam referensi. Jangan menciptakan pemeran baru. KAMERA: medium two-shot hanya jika dua karakter tersedia."
+    { key: "grief", test: /air mata|nangis|menangis|luka|kecewa|sedih/, actions: [
+      "Tokoh menundukkan kepala, menyeka sudut mata sekali, lalu mengangkat pandangan.",
+      "Tokoh duduk diam dengan kedua tangan bertaut, menarik napas, lalu berdiri kembali.",
+      "Tokoh berhenti di tepi jalan, memejamkan mata sejenak, lalu melanjutkan langkah."
     ] }
   ];
-  const matched = rules.find(rule => rule.test.test(lyric));
-  const fallback = [
-    "AKSI: Tokoh mengamati suasana, lalu bergerak memasuki ruang cerita. KAMERA: wide establishing dengan dolly-in.",
-    "AKSI: Tokoh melintasi area terbuka dan mengubah arah mengikuti tujuan. KAMERA: side tracking.",
-    "AKSI: Tokoh berhenti di batas dua ruang, melihat tujuan, lalu melanjutkan langkah. KAMERA: medium profile.",
-    "AKSI: Tokoh melewati aktivitas latar dan tetap fokus pada perjalanannya. KAMERA: follow shot dari belakang.",
-    "AKSI: Tokoh memperhatikan sesuatu di kejauhan, lalu berjalan ke arah berbeda. KAMERA: over-shoulder.",
-    "AKSI: Tokoh memasuki area berikutnya melalui jalur yang terlihat. KAMERA: wide shot menyamping."
+  const matched = categories.find(category => category.test.test(lyric));
+  const defaultActions = [
+    "Tokoh mengamati suasana sekitar, lalu memasuki area berikutnya dengan tenang.",
+    "Tokoh melewati aktivitas latar, memperhatikan sekeliling, lalu mengubah arah.",
+    "Tokoh berhenti di batas dua ruang, melihat tujuan, lalu melanjutkan langkah.",
+    "Tokoh menyesuaikan langkah saat melewati orang lain, lalu bergerak ke ruang yang lebih terbuka.",
+    "Tokoh berjalan dari latar yang ramai menuju area yang lebih tenang.",
+    "Tokoh memperhatikan perubahan suasana di sekitarnya, lalu mengambil keputusan untuk bergerak."
   ];
-  const candidates = matched ? matched.actions : fallback;
-  let selected = candidates[(index + variation) % candidates.length];
-  if (previous.includes(selected.toLowerCase())) {
-    selected = candidates.find(item => !previous.includes(item.toLowerCase())) || fallback.find(item => !previous.includes(item.toLowerCase())) || selected;
+  const actions = matched ? matched.actions : defaultActions;
+  const cameras = [
+    "KAMERA: tracking tiga-perempat dari depan.",
+    "KAMERA: follow shot stabil dari belakang.",
+    "KAMERA: side tracking sejajar dengan gerak tokoh.",
+    "KAMERA: wide shot statis, tokoh melintasi frame.",
+    "KAMERA: medium profile dengan gerak kamera perlahan mendekat.",
+    "KAMERA: low-angle tracking yang tetap natural."
+  ];
+  const candidates = [];
+  actions.forEach((action, actionIndex) => {
+    cameras.forEach((camera, cameraIndex) => {
+      candidates.push("AKSI: " + action + " KAMERA: " + camera);
+    });
+  });
+  const offset = Math.abs(Number(variation) || index) % candidates.length;
+  const ordered = candidates.slice(offset).concat(candidates.slice(0, offset));
+  let selected = ordered.find(candidate => !previous.has(candidate.toLowerCase().replace(/\\s+/g, " ").trim()));
+  if (!selected) {
+    const fallback = defaultActions.flatMap(action => cameras.map(camera => "AKSI: " + action + " KAMERA: " + camera));
+    selected = fallback.find(candidate => !previous.has(candidate.toLowerCase().replace(/\\s+/g, " ").trim())) || ordered[0];
   }
   const propRule = /foto|fotografi|gambar|potret|album foto/.test(lyric)
     ? "Properti visual hanya muncul jika diperlukan oleh adegan."
     : "Jangan menambahkan foto, album, bingkai, atau properti simbolis yang tidak diperlukan.";
   return selected + " " + propRule + " Durasi 10 detik: satu aksi utama dengan awal, perubahan, dan akhir yang terbaca. Hindari pengulangan aksi, posisi tubuh, dan framing dominan dari klip sebelumnya.";
 }
-
 function auditAllScenePrompts(scenes) {
   const prompts = Array.isArray(scenes) ? scenes : [];
   const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
