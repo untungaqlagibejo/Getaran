@@ -1716,9 +1716,23 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [shortEditBusy, setShortEditBusy] = useState(false);
   const [shortEditMessage, setShortEditMessage] = useState("");
   const [youtubeKitBusyId, setYoutubeKitBusyId] = useState("");
-  const [youtubeKit, setYoutubeKit] = useState(null);
+  const [youtubeKit, setYoutubeKit] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem("gv-youtube-kit-" + userId);
+      return saved ? JSON.parse(saved) : null;
+    } catch { return null; }
+  });
   const [youtubeKitError, setYoutubeKitError] = useState("");
   const [youtubeKitNotice, setYoutubeKitNotice] = useState("");
+
+  useEffect(() => {
+    if (!youtubeKit?.videoId) return;
+    try {
+      window.localStorage.setItem("gv-youtube-kit-" + userId, JSON.stringify(youtubeKit));
+    } catch (storageError) {
+      setYoutubeKitError("Instrumen belum dapat disimpan di browser: " + (storageError?.message || "Penyimpanan penuh."));
+    }
+  }, [youtubeKit, userId]);
 
   async function createYoutubeKit(video) {
     const isMusicStory = video.project_settings?.workflow_type === "music_story";
