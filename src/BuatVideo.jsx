@@ -692,8 +692,8 @@ export default function BuatVideo({ userId }) {
       scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, lyricsText, activeStory, activeEnvironment);
       if (!scene.prompt || !scene.prompt.trim()) throw new Error("Prompt adegan " + (index + 1) + " kosong.");
       const next = currentScenes.map((item, itemIndex) => itemIndex === index ? scene : item);
-      const batchIssues = validateStoryboardBatch(next.filter(item => String(item.prompt || "").trim()));
-      if (batchIssues.length) throw new Error("Validasi Adegan " + (index + 1) + " gagal: " + batchIssues.slice(0, 5).join(" "));
+      const batchIssues = validateStoryboardBatch([scene]);
+      if (batchIssues.length) throw new Error("Validasi Prompt Adegan " + (index + 1) + " gagal: " + batchIssues.slice(0, 5).join(" "));
       if (!projectId) throw new Error("Simpan Proyek & Musik terlebih dahulu sebelum membuat prompt.");
       const { data: savedPromptRows, error: saveError } = await supabase.from("gv_music_story_projects").update({
         lyrics_text: lyricsText.trim(), story_concept: activeStory,
