@@ -1867,11 +1867,22 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
         // Music Story uses its own project table; include completed 16:9 Drive renders in this archive.
         const { data: storyProjects, error: storyError } = await supabase.from("gv_music_story_projects")
-          .select("id,title,duration_seconds,render_status,render_progress,render_output_bucket,render_output_path,render_error,youtube_kit,created_at,updated_at")
+          .select("id,title,duration_seconds,render_status,render_progress,render_output_bucket,render_output_path,render_error,youtube_kit,thumbnail_asset_id,created_at,updated_at")
           .eq("user_id", userId).in("render_status", ["queued", "processing", "completed", "failed"])
           .order("updated_at", { ascending: false });
         if (storyError) {
           setError("Hasil Studio Video dimuat, tetapi arsip Music Story gagal dimuat: " + storyError.message);
+        }
+        const storyThumbnailIds = [...new Set((storyProjects || []).map(project => project.thumbnail_asset_id).filter(Boolean))];
+        let storyThumbnailMap = {};
+        if (storyThumbnailIds.length) {
+          const { data: storyAssets } = await supabase.from("gv_media_assets")
+            .select("id,storage_path").in("id", storyThumbnailIds).eq("user_id", userId).eq("asset_type", "thumbnail");
+          const signedStoryThumbnails = await Promise.all((storyAssets || []).map(async asset => {
+            const { data: signed } = await supabase.storage.from("gv-thumbnails").createSignedUrl(asset.storage_path, 60 * 60);
+            return [asset.id, signed?.signedUrl || ""];
+          }));
+          storyThumbnailMap = Object.fromEntries(signedStoryThumbnails);
         }
         const storyRows = (storyProjects || [])
           .filter(project => ["queued", "processing", "failed"].includes(project.render_status)
@@ -1892,7 +1903,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             output_path: project.render_output_path || "",
             videoUrl: "",
             externalUrl: project.render_status === "completed" ? (project.render_output_path || "") : "",
-            thumbnailUrl: "",
+            thumbnail_asset_id: project.thumbnail_asset_id || null,
+            thumbnailUrl: storyThumbnailMap[project.thumbnail_asset_id] || "",
             project_settings: { workflow_type: "music_story", ...(project.youtube_kit && Object.keys(project.youtube_kit).length ? { youtube_kit: project.youtube_kit } : {}) },
             shorts: []
           }));
