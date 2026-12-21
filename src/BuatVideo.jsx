@@ -438,7 +438,7 @@ export default function BuatVideo({ userId }) {
       const sceneDirection = buildSceneDirection(index, count, sceneLyrics, activeStory, revision, next.map(item => item.sceneDirection));
       const previous = scenes[index];
       const scene = {
-        number: index + 1, totalScenes: count, start_seconds: start,
+        number: index + 1, totalScenes: count, lyric: sceneLyrics, start_seconds: start,
         end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
         sceneDirection, environmentBible: sceneEnvironment, prompt: "", videoPath: "", videoName: "",
         previousPrompt: previous?.prompt || previous?.previousPrompt || "",
@@ -674,7 +674,7 @@ export default function BuatVideo({ userId }) {
         <textarea rows={7} value={scene.prompt} onChange={e => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: e.target.value } : s)); }} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.5 }}/>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
           <button type="button" style={buttonStyle} onClick={() => navigator.clipboard?.writeText(scene.prompt).then(() => setNotice("Prompt adegan " + scene.number + " disalin."))}>Salin Prompt Flow</button>
-          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => { if (i !== index) return s; const promptRevision = (s.promptRevision || 0) + 1; const updated = { ...s, previousPrompt: s.prompt, promptRevision, sceneDirection: buildSceneDirection(i, current.length, "", storyConcept, promptRevision) }; return { ...updated, prompt: makePrompt(updated, character, visualStyle, "", storyConcept) }; })); }}>Buat Ulang Prompt</button>
+          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => { if (i !== index) return s; const promptRevision = (s.promptRevision || 0) + 1; const updated = { ...s, previousPrompt: s.prompt, promptRevision, sceneDirection: buildSceneDirection(i, current.length, s.lyric || "", storyConcept, promptRevision, current.slice(0, i).map(item => item.sceneDirection)) }; return { ...updated, prompt: makePrompt(updated, character, visualStyle, "", storyConcept) }; })); }}>Buat Ulang Prompt</button>
           {scene.previousPrompt && <button type="button" style={{ ...buttonStyle, background: "#667085" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: s.previousPrompt, previousPrompt: s.prompt } : s)); }}>Pulihkan Prompt Sebelumnya</button>}
           <label title={!projectId ? "Simpan Proyek & Musik terlebih dahulu." : "Pilih video hasil Flow"} style={{ ...buttonStyle, position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", background: scene.videoPath ? "#16803d" : "#344054", opacity: busy || !projectId ? .55 : 1, cursor: busy || !projectId ? "not-allowed" : "pointer", overflow: "hidden" }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}<input ref={el => { flowInputRefs.current[index] = el; }} type="file" accept={ACCEPT_VIDEO} disabled={busy || !projectId} onChange={e => { const file = e.target.files?.[0]; if (file) uploadSceneVideo(index, file); e.target.value = ""; }} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} /></label>
         </div>
