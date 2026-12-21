@@ -831,7 +831,16 @@ function PublicationManager({ userId, initialProjectId = "" }) {
       const { data: prepared, error: prepareError } = await supabase.functions.invoke("youtube-upload", {
         body: { action: "prepare", publication_id: item.id }
       });
-      if (prepareError || !prepared?.upload_url) throw new Error(prepared?.error || prepareError?.message || "Gagal menyiapkan upload YouTube.");
+      if (prepareError) {
+        let detail = prepareError.message || "Permintaan persiapan upload gagal.";
+        const response = prepareError.context;
+        if (response && typeof response.clone === "function") {
+          const payload = await response.clone().json().catch(() => null);
+          if (payload?.error) detail = String(payload.error);
+        }
+        throw new Error("Gagal menyiapkan upload YouTube: " + detail);
+      }
+      if (!prepared?.upload_url) throw new Error(prepared?.error || "Server tidak mengembalikan alamat upload YouTube.");
       const videoResponse = await fetch(prepared.video_url);
       if (!videoResponse.ok) throw new Error("Gagal mengambil MP4 dari penyimpanan GETARAN.");
       const videoBlob = await videoResponse.blob();
