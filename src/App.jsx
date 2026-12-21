@@ -1725,21 +1725,35 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     const targetVideo = videos.find(video => video.id === youtubeKit.videoId);
     if (!targetVideo) return;
     const timer = window.setTimeout(async () => {
-      const nextSettings = {
-        ...(targetVideo.project_settings || {}),
-        youtube_kit: { ...youtubeKit }
-      };
-      const { error: saveError } = await supabase.from("gv_video_projects")
-        .update({ project_settings: nextSettings })
-        .eq("id", youtubeKit.videoId)
-        .eq("user_id", userId);
+      let saveError = null;
+      if (targetVideo.project_settings?.workflow_type === "music_story") {
+        const { error } = await supabase.from("gv_music_story_projects")
+          .update({ youtube_kit: { ...youtubeKit } })
+          .eq("id", targetVideo.source_project_id)
+          .eq("user_id", userId);
+        saveError = error;
+      } else {
+        const nextSettings = {
+          ...(targetVideo.project_settings || {}),
+          youtube_kit: { ...youtubeKit }
+        };
+        const { error } = await supabase.from("gv_video_projects")
+          .update({ project_settings: nextSettings })
+          .eq("id", youtubeKit.videoId)
+          .eq("user_id", userId);
+        saveError = error;
+        if (!error) setVideos(current => current.map(video => video.id === youtubeKit.videoId
+          ? { ...video, project_settings: nextSettings }
+          : video
+        ));
+      }
       if (saveError) {
         setYoutubeKitError("Gagal menyimpan instrumen permanen: " + saveError.message);
         setYoutubeKitNotice("");
         return;
       }
       setVideos(current => current.map(video => video.id === youtubeKit.videoId
-        ? { ...video, project_settings: nextSettings }
+        ? { ...video, project_settings: { ...(video.project_settings || {}), youtube_kit: { ...youtubeKit } } }
         : video
       ));
       setYoutubeKitError("");
@@ -1854,7 +1868,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
         // Music Story uses its own project table; include completed 16:9 Drive renders in this archive.
         const { data: storyProjects, error: storyError } = await supabase.from("gv_music_story_projects")
-          .select("id,title,duration_seconds,render_status,render_progress,render_output_bucket,render_output_path,render_error,created_at,updated_at")
+          .select("id,title,duration_seconds,render_status,render_progress,render_output_bucket,render_output_path,render_error,youtube_kit,created_at,updated_at")
           .eq("user_id", userId).in("render_status", ["queued", "processing", "completed", "failed"])
           .order("updated_at", { ascending: false });
         if (storyError) {
@@ -1880,12 +1894,15 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             videoUrl: "",
             externalUrl: project.render_status === "completed" ? (project.render_output_path || "") : "",
             thumbnailUrl: "",
-            project_settings: { workflow_type: "music_story" },
+            project_settings: { workflow_type: "music_story", ...(project.youtube_kit && Object.keys(project.youtube_kit).length ? { youtube_kit: project.youtube_kit } : {}) },
             shorts: []
           }));
-        setVideos([...parentRows, ...storyRows].sort((a, b) =>
+        const combinedRows = [...parentRows, ...storyRows].sort((a, b) =>
           new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0)
-        ));
+        );
+        setVideos(combinedRows);
+        const savedYoutubeKit = combinedRows.find(video => video.project_settings?.youtube_kit)?.project_settings?.youtube_kit;
+        if (savedYoutubeKit) setYoutubeKit(savedYoutubeKit);
       } else {
         setVideos(rows);
         const savedYoutubeKit = rows.find(video => video.project_settings?.youtube_kit)?.project_settings?.youtube_kit;
