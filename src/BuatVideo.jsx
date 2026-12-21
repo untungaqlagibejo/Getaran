@@ -300,7 +300,7 @@ function removeLyricsFromPrompt(prompt) {
 function makePrompt(scene, character, visualStyle, lyricText, storyConcept, environmentBible) {
   const identity = "REFERENSI KARAKTER FLOW: Gunakan hanya karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian. Jangan membuat deskripsi atau karakter pengganti. Pertahankan karakter yang sama persis di seluruh klip.";
   const rawLocation = scene.environmentBible || environmentBible || "Pilih lokasi yang paling sesuai dengan peristiwa adegan.";
-  const location = String(rawLocation).trim().replace(/^LOKASI ADEGAN(?:\\s+\\d+)?\\s*:\\s*/i, "");
+  const location = String(rawLocation).trim().replace(/^LOKASI ADEGAN(?:\s+\d+)?\s*:\s*/i, "");
   const rawAction = scene.sceneDirection || buildSceneDirection((scene.number || 1) - 1, scene.totalScenes || 1, "", storyConcept);
   const action = String(rawAction).replace(/^\s*AKSI:\s*/i, "");
   const story = storyConcept ? String(storyConcept).trim() : "Bangun cerita visual yang selaras dengan tema lagu.";
