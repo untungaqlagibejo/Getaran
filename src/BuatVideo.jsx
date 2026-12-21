@@ -168,6 +168,10 @@ function validateStoryboardBatch(scenes) {
   const issues = [];
   const list = Array.isArray(scenes) ? scenes : [];
   if (!list.length) issues.push("Storyboard kosong.");
+  const locationOf = scene => {
+    const match = String(scene.environmentBible || "").match(/LOKASI ADEGAN(?:\s+\d+)?\s*:\s*([^.]+)/i);
+    return match ? match[1].trim().toLowerCase() : "";
+  };
   list.forEach((scene, index) => {
     const prompt = String(scene.prompt || "");
     const countLabel = label => (prompt.match(new RegExp(label, "gi")) || []).length;
@@ -176,15 +180,29 @@ function validateStoryboardBatch(scenes) {
     });
     if (!prompt.trim()) issues.push("Adegan " + (index + 1) + ": prompt kosong.");
     if (/LIRIK LAGU\s*\/\s*SUMBER CERITA/i.test(prompt)) issues.push("Adegan " + (index + 1) + ": lirik mentah masih masuk ke prompt.");
+    if (index > 0 && /^PEMBUKAAN:/i.test(String(scene.storyBeat || ""))) {
+      issues.push("Adegan " + (index + 1) + ": babak pembukaan tidak boleh diulang setelah klip pertama.");
+    }
     const direction = String(scene.sceneDirection || "");
     const env = String(scene.environmentBible || "").toLowerCase();
     if (/halaman luar bangunan publik|teras terbuka|pilar/.test(env) && /persimpangan|papan arah|halte|trotoar/i.test(direction)) {
       issues.push("Adegan " + (index + 1) + ": aksi belum sesuai dengan lokasi teras/pilar.");
     }
+    if (index > 0) {
+      const priorLocation = locationOf(list[index - 1]);
+      const currentLocation = locationOf(scene);
+      const lyric = String(scene.lyric || "").toLowerCase();
+      const hasPlaceCue = /kamar|ranjang|rumah|pulang|pantai|laut|ombak|pasir|stasiun|kereta|rel|peron|hujan|gerimis|payung|sawah|desa|kampung|ladang|gunung|bukit|lembah|sungai|jembatan|kafe|cafe|kopi|warung|kantor|kerja|sekolah|taman|bunga|jalan|dalan|trotoar|pedestrian|halte|terminal|pasar|masjid|gereja|pabrik/i.test(lyric);
+      if (priorLocation && currentLocation && priorLocation !== currentLocation && !hasPlaceCue) {
+        issues.push("Adegan " + (index + 1) + ": lokasi berubah tanpa petunjuk tempat yang jelas pada potongan lirik.");
+      }
+      if (String(scene.sceneDirection || "").trim() && String(scene.sceneDirection || "").trim() === String(list[index - 1].sceneDirection || "").trim()) {
+        issues.push("Adegan " + (index + 1) + ": aksi mengulang adegan sebelumnya.");
+      }
+    }
   });
   return issues;
 }
-
 function buildStoryBeat(index, count, lyricText = "") {
   const last = Math.max(1, count - 1);
   const progress = index / last;
