@@ -5,9 +5,11 @@ from typing import Any
 from urllib.parse import urlparse
 import httpx
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="GETARAN YouTube Upload Worker")
+app.add_middleware(CORSMiddleware, allow_origins=["https://getaran.pages.dev"], allow_credentials=False, allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Authorization", "Content-Type"])
 JOBS: dict[str, dict[str, Any]] = {}
 CHUNK_SIZE = 8 * 1024 * 1024
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
