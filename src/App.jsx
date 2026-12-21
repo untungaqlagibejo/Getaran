@@ -1744,7 +1744,6 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         playlist: data.playlist_name,
         pinnedComment: data.pinned_comment
       });
-      setYoutubeKitNotice("Instrumen dibuat menggunakan aturan lokal Getaran Virtual. Tidak memakai OpenAI atau API berbayar.");
     } catch (err) {
       setYoutubeKitError("Gagal membuat instrumen YouTube: " + (err instanceof Error ? err.message : "Kesalahan tidak diketahui"));
     } finally {
@@ -2484,18 +2483,12 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
           {isLandscapeResults && youtubeKit?.videoId === video.id && <section className="youtube-kit-inline" aria-label="Paket publikasi YouTube">
             <div className="youtube-kit-inline-heading"><strong>PAKET PUBLIKASI YOUTUBE</strong><span>{youtubeKit.videoTitle}</span></div>
-            <p>Instrumen dibuat otomatis dari judul dan lirik/subtitle video. Periksa dan edit sebelum disalin.</p>
             <label>Judul YouTube<input maxLength={100} value={youtubeKit.title} onChange={event => setYoutubeKit(current => ({ ...current, title: event.target.value }))} /></label>
             <label>Deskripsi YouTube<textarea rows={7} value={youtubeKit.description} onChange={event => setYoutubeKit(current => ({ ...current, description: event.target.value }))} /></label>
             <label>Tag YouTube ({youtubeKit.tags.length}/500 karakter)<textarea rows={3} maxLength={500} value={youtubeKit.tags} onChange={event => setYoutubeKit(current => ({ ...current, tags: event.target.value.slice(0, 500) }))} /></label>
             <label>Rekomendasi playlist<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
             <label>Rekomendasi komentar sematan<textarea rows={3} value={youtubeKit.pinnedComment} onChange={event => setYoutubeKit(current => ({ ...current, pinnedComment: event.target.value }))} /></label>
-            <small>Aturan lokal Getaran Virtual · tanpa OpenAI atau API berbayar.</small>
             {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
-            <div className="youtube-kit-inline-actions">
-              <button type="button" onClick={() => { setYoutubeKit(null); setYoutubeKitNotice(""); }}>Tutup Paket</button>
-              <button type="button" className="studio-render-button" onClick={() => { const payload = "JUDUL YOUTUBE\n" + youtubeKit.title + "\n\nDESKRIPSI\n" + youtubeKit.description + "\n\nTAG\n" + youtubeKit.tags + "\n\nPLAYLIST\n" + youtubeKit.playlist + "\n\nKOMENTAR SEMATAN\n" + youtubeKit.pinnedComment; if (navigator.clipboard?.writeText) navigator.clipboard.writeText(payload).then(() => setYoutubeKitNotice("Seluruh instrumen YouTube berhasil disalin.")).catch(() => setYoutubeKitError("Gagal menyalin. Salin setiap kolom secara manual.")); else setYoutubeKitError("Clipboard tidak tersedia. Salin setiap kolom secara manual."); }}>Salin Semua Instrumen</button>
-            </div>
           </section>}
 
           {isLandscapeResults && video.aspect_ratio === "16:9" && !video.externalUrl && <div className="shorts-folder-panel">
