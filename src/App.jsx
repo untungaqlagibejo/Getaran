@@ -75,13 +75,13 @@ function buildRuleBasedYoutubeKit(video, sourceText = "") {
   const playlist = PLAYLISTS.includes(video.category) ? video.category : classifyCategory(context);
   const playlistDescription = PLAYLIST_DESCRIPTIONS[playlist] || PLAYLIST_DESCRIPTIONS["MUSIK AKUSTIK & SANTAI"];
   const youtubeTitle = cleanYoutubeTitle(songTitle + " | Official Music Video");
-  const shortContext = String(sourceText || video.quote_text || "").replace(/\\s+/g, " ").trim().slice(0, 260);
+  const shortContext = String(sourceText || video.quote_text || "").replace(/\s+/g, " ").trim().slice(0, 260);
   const description = [
     songTitle + " — Official Music Video dari Getaran Virtual.",
-    shortContext ? "\\n\\n" + shortContext : "",
-    "\\n\\n" + playlistDescription,
-    "\\n\\nNikmati musik dari Getaran Virtual. Jika lagu ini berkesan, tekan Like, tuliskan pendapatmu di kolom komentar, dan Subscribe agar tidak ketinggalan rilisan terbaru.",
-    "\\n\\n#GetaranVirtual #MusikIndonesia #OfficialMusicVideo"
+    shortContext ? "\n\n" + shortContext : "",
+    "\n\n" + playlistDescription,
+    "\n\nNikmati musik dari Getaran Virtual. Jika lagu ini berkesan, tekan Like, tuliskan pendapatmu di kolom komentar, dan Subscribe agar tidak ketinggalan rilisan terbaru.",
+    "\n\n#GetaranVirtual #MusikIndonesia #OfficialMusicVideo"
   ].join("").trim();
   const words = context.toLocaleLowerCase("id-ID").match(/[a-z0-9]+/g) || [];
   const titleWords = songTitle.toLocaleLowerCase("id-ID").match(/[a-z0-9]+/g) || [];
