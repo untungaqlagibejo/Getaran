@@ -169,7 +169,7 @@ const UNIVERSAL_PROMPT_RULE = "ATURAN UNIVERSAL ORIENTASI OBJEK: Semua benda yan
 function buildSceneDirection(index, count, lyricText, storyConcept, variation = 0, previousDirections = []) {
   const lyric = String(lyricText || "").toLowerCase();
   const previous = new Set((Array.isArray(previousDirections) ? previousDirections : [])
-    .map(value => String(value || "").toLowerCase().replace(/\\s+/g, " ").trim()));
+    .map(value => String(value || "").toLowerCase().replace(/\s+/g, " ").trim()));
   const categories = [
     { key: "relationship", test: /cinta|sayang|kekasih|bersama|berdua|pasangan/, actions: [
       "Tokoh berjalan sejajar dengan pasangan yang memang tersedia dalam referensi, lalu saling bertukar pandang singkat.",
@@ -251,10 +251,10 @@ function buildSceneDirection(index, count, lyricText, storyConcept, variation = 
   });
   const offset = Math.abs(Number(variation) || index) % candidates.length;
   const ordered = candidates.slice(offset).concat(candidates.slice(0, offset));
-  let selected = ordered.find(candidate => !previous.has(candidate.toLowerCase().replace(/\\s+/g, " ").trim()));
+  let selected = ordered.find(candidate => !previous.has(candidate.toLowerCase().replace(/\s+/g, " ").trim()));
   if (!selected) {
     const fallback = defaultActions.flatMap(action => cameras.map(camera => "AKSI: " + action + " KAMERA: " + camera));
-    selected = fallback.find(candidate => !previous.has(candidate.toLowerCase().replace(/\\s+/g, " ").trim())) || ordered[0];
+    selected = fallback.find(candidate => !previous.has(candidate.toLowerCase().replace(/\s+/g, " ").trim())) || ordered[0];
   }
   const propRule = /foto|fotografi|gambar|potret|album foto/.test(lyric)
     ? "Properti visual hanya muncul jika diperlukan oleh adegan."
