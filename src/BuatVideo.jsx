@@ -534,7 +534,9 @@ export default function BuatVideo({ userId, initialMusicFile = null, hideMusicPi
     try {
       const seconds = await readAudioDuration(file);
       setDuration(seconds);
-      setTitle(file.name.replace(/\.[^.]+$/, ""));
+      const suggestedTitle = file.name.replace(/\.[^.]+$/, "");
+      setTitle(suggestedTitle);
+      if (renderAspectRatio === "9:16") setStoryConcept(buildAutomaticStory(suggestedTitle));
     } catch (e) {
       setError("Durasi musik gagal dibaca: " + e.message);
     }
@@ -874,7 +876,8 @@ export default function BuatVideo({ userId, initialMusicFile = null, hideMusicPi
   return <section className="content" style={{ maxWidth: 1180 }}>
     <div className="eyebrow">FLOW VIDEO • STORYBOARD • KARAKTER KONSISTEN</div>
     <h1>{renderAspectRatio === "9:16" ? "Buat Short" : "Buat Video"}</h1>
-    <p className="login-intro">{hideMusicPicker ? "Musik diunggah dari perangkat dan sudah dipotong. Susun konsep visual, buat adegan Flow, lalu unggah klip untuk membuat Short 9:16." : "Unggah musik, susun konsep visual, buat prompt adegan maksimal 10 detik untuk Flow, lalu unggah hasil klip untuk disusun."}</p>
+    <p className="login-intro">{hideMusicPicker ? "Potongan musik sudah dipilih otomatis. Konsep visual awal juga disiapkan dari nama file musik; simpan proyek, periksa konsep, lalu buat prompt adegan Flow 9:16." : "Unggah musik, susun konsep visual, buat prompt adegan maksimal 10 detik untuk Flow, lalu unggah hasil klip untuk disusun."}</p>
+    {hideMusicPicker && <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14, marginTop: 14, background: "rgba(22,163,74,.06)" }}><strong>Langkah berikutnya — Produksi Short</strong><ol style={{ margin: "8px 0 0", paddingLeft: 22, lineHeight: 1.7 }}><li>Judul proyek dan konsep visual awal terisi otomatis dari nama file musik.</li><li>Tekan <b>Simpan Proyek & Musik</b> agar file aman tersimpan.</li><li>Periksa atau edit konsep cerita visual.</li><li>Tekan <b>Buat Prompt Adegan 1</b>, lalu ikuti petunjuk upload klip dan penjelasan untuk adegan berikutnya.</li></ol></div>}
 
     {savedProjects.some(item => ["queued", "processing"].includes(item.render_status)) && <div style={{ ...panelStyle, marginTop: 18, borderColor: "#7f56d9" }}>
       <div className="card-kicker">RENDER BERJALAN</div>
