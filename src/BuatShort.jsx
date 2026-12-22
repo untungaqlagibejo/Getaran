@@ -6,6 +6,12 @@ function clock(value) {
   return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
 }
 
+function parseClock(value) {
+  const match = String(value).trim().match(/^(\\d{1,3}):(\\d{1,2})$/);
+  if (!match || Number(match[2]) > 59) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
 function wavBlob(buffer, start, end) {
   const rate = buffer.sampleRate;
   const first = Math.max(0, Math.floor(start * rate));
@@ -41,6 +47,8 @@ export default function BuatShort({ userId }) {
   const [buffer, setBuffer] = useState(null);
   const [start, setStart] = useState(0);
   const [end, setEnd] = useState(0);
+  const [startText, setStartText] = useState("00:00");
+  const [endText, setEndText] = useState("00:00");
   const [musicFile, setMusicFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -70,7 +78,7 @@ export default function BuatShort({ userId }) {
       const context = new AudioContextClass();
       try {
         const decoded = await context.decodeAudioData(await file.arrayBuffer());
-        setSourceFile(file); setBuffer(decoded); setStart(0); setEnd(decoded.duration);
+        setSourceFile(file); setBuffer(decoded); setStart(0); setEnd(decoded.duration); setStartText("00:00"); setEndText(clock(decoded.duration));
         setNotice("File musik berhasil dimuat. Atur bagian lagu yang ingin digunakan.");
       } finally {
         await context.close();
@@ -116,12 +124,15 @@ export default function BuatShort({ userId }) {
         {previewUrl && <audio key={previewUrl} controls preload="metadata" src={previewUrl} style={{ display: "block", width: "100%" }}>Browser tidak mendukung pemutar audio.</audio>}
         <p style={{ fontSize: 12, opacity: .7, margin: "7px 0 0" }}>Putar, jeda, dan geser posisi pemutaran untuk mendengarkan bagian lagu sebelum menentukan potongan.</p>
       </div>
-      <label style={{ display: "block", marginTop: 12 }}>Mulai: {clock(start)}
-        <input type="range" min="0" max={Math.max(0, buffer.duration - 1)} step="0.1" value={Math.min(start, Math.max(0, buffer.duration - 1))} onChange={e => { const value = Number(e.target.value); setStart(value); if (value >= end) setEnd(Math.min(buffer.duration, value + 1)); setMusicFile(null); }} style={{ width: "100%" }} />
+      <label style={{ display: "block", marginTop: 12 }}>Mulai
+        <input type="text" inputMode="numeric" placeholder="MM:SS" value={startText} onChange={e => setStartText(e.target.value)} onBlur={() => { const parsed = parseClock(startText); if (parsed !== null) { const value = Math.min(parsed, Math.max(0, buffer.duration - 1)); setStart(value); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setStartText(clock(value)); setMusicFile(null); } else setStartText(clock(start)); }} style={{ display: "block", width: 110, marginTop: 6, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--surface)", color: "inherit" }} />
+        <input aria-label="Geser titik mulai" type="range" min="0" max={Math.max(0, buffer.duration - 1)} step="0.1" value={Math.min(start, Math.max(0, buffer.duration - 1))} onChange={e => { const value = Number(e.target.value); setStart(value); setStartText(clock(value)); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setMusicFile(null); }} style={{ width: "100%" }} />
       </label>
-      <label style={{ display: "block", marginTop: 12 }}>Selesai: {clock(end)}
-        <input type="range" min={Math.min(buffer.duration, start + 1)} max={buffer.duration} step="0.1" value={end} onChange={e => { setEnd(Number(e.target.value)); setMusicFile(null); }} style={{ width: "100%" }} />
+      <label style={{ display: "block", marginTop: 12 }}>Selesai
+        <input type="text" inputMode="numeric" placeholder="MM:SS" value={endText} onChange={e => setEndText(e.target.value)} onBlur={() => { const parsed = parseClock(endText); if (parsed !== null) { const value = Math.max(start + 1, Math.min(parsed, buffer.duration)); setEnd(value); setEndText(clock(value)); setMusicFile(null); } else setEndText(clock(end)); }} style={{ display: "block", width: 110, marginTop: 6, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--surface)", color: "inherit" }} />
+        <input aria-label="Geser titik selesai" type="range" min={Math.min(buffer.duration, start + 1)} max={buffer.duration} step="0.1" value={end} onChange={e => { const value = Number(e.target.value); setEnd(value); setEndText(clock(value)); setMusicFile(null); }} style={{ width: "100%" }} />
       </label>
+      <p style={{ fontSize: 12, opacity: .7 }}>Masukkan waktu dengan format menit:detik (contoh: 01:25), atau gunakan slider.</p>
       <p>Durasi potongan: <strong>{Math.max(0, end - start).toFixed(1)} detik</strong></p>
       <button type="button" style={button} onClick={applyTrim}>Gunakan Potongan Musik</button>
       {musicFile && <p style={{ color: "#16803d" }}>✓ {musicFile.name} siap digunakan.</p>}
