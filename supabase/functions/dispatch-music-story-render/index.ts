@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: project, error: projectError } = await client
       .from("gv_music_story_projects")
-      .select("id,user_id,title,status,audio_storage_path,duration_seconds,storyboard_data,render_status")
+      .select("id,user_id,title,status,audio_storage_path,duration_seconds,storyboard_data,render_status,analysis_data")
       .eq("id", projectId).eq("user_id", user.id).maybeSingle();
     if (projectError) return json({ error: projectError.message }, 500);
     if (!project) return json({ error: "Proyek tidak ditemukan atau bukan milik akun ini." }, 404);
