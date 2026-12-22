@@ -7,7 +7,7 @@ function clock(value) {
 }
 
 function parseClock(value) {
-  const match = String(value).trim().match(/^(\\d{1,3}):(\\d{1,2})$/);
+  const match = String(value).trim().match(/^(\d{1,3}):(\d{1,2})$/);
   if (!match || Number(match[2]) > 59) return null;
   return Number(match[1]) * 60 + Number(match[2]);
 }
@@ -124,12 +124,20 @@ export default function BuatShort({ userId }) {
         {previewUrl && <audio key={previewUrl} controls preload="metadata" src={previewUrl} style={{ display: "block", width: "100%" }}>Browser tidak mendukung pemutar audio.</audio>}
         <p style={{ fontSize: 12, opacity: .7, margin: "7px 0 0" }}>Putar, jeda, dan geser posisi pemutaran untuk mendengarkan bagian lagu sebelum menentukan potongan.</p>
       </div>
-      <label style={{ display: "block", marginTop: 12 }}>Mulai
-        <input type="text" inputMode="numeric" placeholder="MM:SS" value={startText} onChange={e => setStartText(e.target.value)} onBlur={() => { const parsed = parseClock(startText); if (parsed !== null) { const value = Math.min(parsed, Math.max(0, buffer.duration - 1)); setStart(value); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setStartText(clock(value)); setMusicFile(null); } else setStartText(clock(start)); }} style={{ display: "block", width: 110, marginTop: 6, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--surface)", color: "inherit" }} />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 16 }}>
+        <div style={{ padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
+          <label htmlFor="short-start-time" style={{ display: "block", fontWeight: 700, marginBottom: 8 }}>Waktu Mulai (MM:SS)</label>
+          <input id="short-start-time" type="text" inputMode="text" placeholder="Contoh: 00:30" value={startText} onChange={e => setStartText(e.target.value)} onBlur={() => { const parsed = parseClock(startText); if (parsed !== null) { const value = Math.min(parsed, Math.max(0, buffer.duration - 1)); setStart(value); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setStartText(clock(value)); setMusicFile(null); } else setStartText(clock(start)); }} style={{ display: "block", boxSizing: "border-box", width: "100%", maxWidth: 220, minHeight: 44, padding: "10px 12px", border: "2px solid #64748b", borderRadius: 8, background: "#ffffff", color: "#111827", fontSize: 17, fontWeight: 700 }} />
+        </div>
+        <div style={{ padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
+          <label htmlFor="short-end-time" style={{ display: "block", fontWeight: 700, marginBottom: 8 }}>Waktu Selesai (MM:SS)</label>
+          <input id="short-end-time" type="text" inputMode="text" placeholder="Contoh: 03:45" value={endText} onChange={e => setEndText(e.target.value)} onBlur={() => { const parsed = parseClock(endText); if (parsed !== null) { const value = Math.max(start + 1, Math.min(parsed, buffer.duration)); setEnd(value); setEndText(clock(value)); setMusicFile(null); } else setEndText(clock(end)); }} style={{ display: "block", boxSizing: "border-box", width: "100%", maxWidth: 220, minHeight: 44, padding: "10px 12px", border: "2px solid #64748b", borderRadius: 8, background: "#ffffff", color: "#111827", fontSize: 17, fontWeight: 700 }} />
+        </div>
+      </div>
+      <label style={{ display: "block", marginTop: 16 }}>Geser titik mulai: {clock(start)}
         <input aria-label="Geser titik mulai" type="range" min="0" max={Math.max(0, buffer.duration - 1)} step="0.1" value={Math.min(start, Math.max(0, buffer.duration - 1))} onChange={e => { const value = Number(e.target.value); setStart(value); setStartText(clock(value)); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setMusicFile(null); }} style={{ width: "100%" }} />
       </label>
-      <label style={{ display: "block", marginTop: 12 }}>Selesai
-        <input type="text" inputMode="numeric" placeholder="MM:SS" value={endText} onChange={e => setEndText(e.target.value)} onBlur={() => { const parsed = parseClock(endText); if (parsed !== null) { const value = Math.max(start + 1, Math.min(parsed, buffer.duration)); setEnd(value); setEndText(clock(value)); setMusicFile(null); } else setEndText(clock(end)); }} style={{ display: "block", width: 110, marginTop: 6, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--surface)", color: "inherit" }} />
+      <label style={{ display: "block", marginTop: 12 }}>Geser titik selesai: {clock(end)}
         <input aria-label="Geser titik selesai" type="range" min={Math.min(buffer.duration, start + 1)} max={buffer.duration} step="0.1" value={end} onChange={e => { const value = Number(e.target.value); setEnd(value); setEndText(clock(value)); setMusicFile(null); }} style={{ width: "100%" }} />
       </label>
       <p style={{ fontSize: 12, opacity: .7 }}>Masukkan waktu dengan format menit:detik (contoh: 01:25), atau gunakan slider.</p>
