@@ -247,6 +247,8 @@ def render(project):
                 raise RuntimeError(f"Video adegan {index + 1} hanya {clip_duration:.2f} detik; perlu minimal {required:.2f} detik.")
             clip_paths.append(clip)
         patch_project({"render_progress": 25, "updated_at": datetime.now(timezone.utc).isoformat()})
+        aspect = str((project.get("analysis_data") or {}).get("visual_aspect_ratio") or "16:9")
+        width, height = (1080, 1920) if aspect == "9:16" else (1920, 1080)
         filters = []
         command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(audio_path)]
         scene_durations = [float(scene["seconds"]) for scene in scenes]
@@ -265,8 +267,8 @@ def render(project):
             filters.append(
                 f"[{index + 1}:v:0]trim=duration={seconds:.5f},"
                 f"setpts=(PTS-STARTPTS)*{video_time_scale:.10f},"
-                "scale=1920:1080:force_original_aspect_ratio=increase,"
-                "crop=1920:1080,fps=30,setsar=1,format=yuv420p"
+                f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                f"crop={width}:{height},fps=30,setsar=1,format=yuv420p"
                 f"[{label}]"
             )
             labels.append(label)
