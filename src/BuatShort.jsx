@@ -54,6 +54,8 @@ export default function BuatShort({ userId }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
+  const [trimPreviewUrl, setTrimPreviewUrl] = useState("");
+  const [continueToCreate, setContinueToCreate] = useState(false);
 
   useEffect(() => {
     if (!sourceFile) { setPreviewUrl(""); return; }
@@ -66,9 +68,16 @@ export default function BuatShort({ userId }) {
     if (buffer?.close) buffer.close();
   }, [buffer]);
 
+  useEffect(() => {
+    if (!musicFile) { setTrimPreviewUrl(""); return; }
+    const url = URL.createObjectURL(musicFile);
+    setTrimPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [musicFile]);
+
   async function loadMusic(file) {
     if (!file) return;
-    setBusy(true); setError(""); setNotice(""); setMusicFile(null); setBuffer(null);
+    setBusy(true); setError(""); setNotice(""); setMusicFile(null); setContinueToCreate(false); setBuffer(null);
     try {
       if (!file.type.startsWith("audio/") && !/\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(file.name)) {
         throw new Error("Pilih file musik/audio, bukan file video.");
@@ -97,7 +106,8 @@ export default function BuatShort({ userId }) {
       const blob = wavBlob(buffer, start, end);
       const base = sourceFile.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]+/g, "-");
       setMusicFile(new File([blob], (base || "musik") + "-short.wav", { type: "audio/wav" }));
-      setError(""); setNotice("Potongan musik siap digunakan untuk membuat Short.");
+      setContinueToCreate(false);
+      setError(""); setNotice("Potongan musik berhasil dibuat. Dengarkan hasilnya, lalu lanjutkan ke pembuatan Short.");
     } catch (e) {
       setError(e.message);
     }
@@ -127,25 +137,31 @@ export default function BuatShort({ userId }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 16 }}>
         <div style={{ padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
           <label htmlFor="short-start-time" style={{ display: "block", fontWeight: 700, marginBottom: 8 }}>Waktu Mulai (MM:SS)</label>
-          <input id="short-start-time" type="text" inputMode="text" placeholder="Contoh: 00:30" value={startText} onChange={e => setStartText(e.target.value)} onBlur={() => { const parsed = parseClock(startText); if (parsed !== null) { const value = Math.min(parsed, Math.max(0, buffer.duration - 1)); setStart(value); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setStartText(clock(value)); setMusicFile(null); } else setStartText(clock(start)); }} style={{ display: "block", boxSizing: "border-box", width: "100%", maxWidth: 220, minHeight: 44, padding: "10px 12px", border: "2px solid #64748b", borderRadius: 8, background: "#ffffff", color: "#111827", fontSize: 17, fontWeight: 700 }} />
+          <input id="short-start-time" type="text" inputMode="text" placeholder="Contoh: 00:30" value={startText} onChange={e => setStartText(e.target.value)} onBlur={() => { const parsed = parseClock(startText); if (parsed !== null) { const value = Math.min(parsed, Math.max(0, buffer.duration - 1)); setStart(value); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setStartText(clock(value)); setMusicFile(null); setContinueToCreate(false); } else setStartText(clock(start)); }} style={{ display: "block", boxSizing: "border-box", width: "100%", maxWidth: 220, minHeight: 44, padding: "10px 12px", border: "2px solid #64748b", borderRadius: 8, background: "#ffffff", color: "#111827", fontSize: 17, fontWeight: 700 }} />
         </div>
         <div style={{ padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
           <label htmlFor="short-end-time" style={{ display: "block", fontWeight: 700, marginBottom: 8 }}>Waktu Selesai (MM:SS)</label>
-          <input id="short-end-time" type="text" inputMode="text" placeholder="Contoh: 03:45" value={endText} onChange={e => setEndText(e.target.value)} onBlur={() => { const parsed = parseClock(endText); if (parsed !== null) { const value = Math.max(start + 1, Math.min(parsed, buffer.duration)); setEnd(value); setEndText(clock(value)); setMusicFile(null); } else setEndText(clock(end)); }} style={{ display: "block", boxSizing: "border-box", width: "100%", maxWidth: 220, minHeight: 44, padding: "10px 12px", border: "2px solid #64748b", borderRadius: 8, background: "#ffffff", color: "#111827", fontSize: 17, fontWeight: 700 }} />
+          <input id="short-end-time" type="text" inputMode="text" placeholder="Contoh: 03:45" value={endText} onChange={e => setEndText(e.target.value)} onBlur={() => { const parsed = parseClock(endText); if (parsed !== null) { const value = Math.max(start + 1, Math.min(parsed, buffer.duration)); setEnd(value); setEndText(clock(value)); setMusicFile(null); setContinueToCreate(false); } else setEndText(clock(end)); }} style={{ display: "block", boxSizing: "border-box", width: "100%", maxWidth: 220, minHeight: 44, padding: "10px 12px", border: "2px solid #64748b", borderRadius: 8, background: "#ffffff", color: "#111827", fontSize: 17, fontWeight: 700 }} />
         </div>
       </div>
       <label style={{ display: "block", marginTop: 16 }}>Geser titik mulai: {clock(start)}
-        <input aria-label="Geser titik mulai" type="range" min="0" max={Math.max(0, buffer.duration - 1)} step="0.1" value={Math.min(start, Math.max(0, buffer.duration - 1))} onChange={e => { const value = Number(e.target.value); setStart(value); setStartText(clock(value)); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setMusicFile(null); }} style={{ width: "100%" }} />
+        <input aria-label="Geser titik mulai" type="range" min="0" max={Math.max(0, buffer.duration - 1)} step="0.1" value={Math.min(start, Math.max(0, buffer.duration - 1))} onChange={e => { const value = Number(e.target.value); setStart(value); setStartText(clock(value)); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setMusicFile(null); setContinueToCreate(false); }} style={{ width: "100%" }} />
       </label>
       <label style={{ display: "block", marginTop: 12 }}>Geser titik selesai: {clock(end)}
-        <input aria-label="Geser titik selesai" type="range" min={Math.min(buffer.duration, start + 1)} max={buffer.duration} step="0.1" value={end} onChange={e => { const value = Number(e.target.value); setEnd(value); setEndText(clock(value)); setMusicFile(null); }} style={{ width: "100%" }} />
+        <input aria-label="Geser titik selesai" type="range" min={Math.min(buffer.duration, start + 1)} max={buffer.duration} step="0.1" value={end} onChange={e => { const value = Number(e.target.value); setEnd(value); setEndText(clock(value)); setMusicFile(null); setContinueToCreate(false); }} style={{ width: "100%" }} />
       </label>
       <p style={{ fontSize: 12, opacity: .7 }}>Masukkan waktu dengan format menit:detik (contoh: 01:25), atau gunakan slider.</p>
       <p>Durasi potongan: <strong>{Math.max(0, end - start).toFixed(1)} detik</strong></p>
       <button type="button" style={button} onClick={applyTrim}>Gunakan Potongan Musik</button>
-      {musicFile && <p style={{ color: "#16803d" }}>✓ {musicFile.name} siap digunakan.</p>}
+      {musicFile && <div style={{ marginTop: 14, padding: 14, border: "1px solid #16803d", borderRadius: 10 }}>
+        <strong style={{ color: "#16803d" }}>✓ Potongan musik siap</strong>
+        <p style={{ margin: "6px 0 10px", fontSize: 13 }}>{musicFile.name} · {clock(end - start)}</p>
+        {trimPreviewUrl && <audio key={trimPreviewUrl} controls preload="metadata" src={trimPreviewUrl} style={{ display: "block", width: "100%" }}>Browser tidak mendukung pemutar audio.</audio>}
+        <p style={{ fontSize: 12, opacity: .72, margin: "8px 0" }}>Langkah berikutnya: periksa audio, lalu buka alur produksi Short 9:16. File ini akan langsung dipakai tanpa upload ulang.</p>
+        <button type="button" style={{ ...button, marginTop: 4 }} onClick={() => { setContinueToCreate(true); setNotice("Potongan musik diteruskan ke alur pembuatan Short 9:16."); setError(""); }}>Lanjutkan Buat Short</button>
+      </div>}
     </div>}
     {(notice || error) && <div role={error ? "alert" : "status"} style={{ ...panel, borderColor: error ? "#d92d20" : "#16803d" }}>{error || notice}</div>}
-    {musicFile && <BuatVideo key={musicFile.name + musicFile.size} userId={userId} initialMusicFile={musicFile} hideMusicPicker renderAspectRatio="9:16" />}
+    {musicFile && continueToCreate && <BuatVideo key={musicFile.name + musicFile.size} userId={userId} initialMusicFile={musicFile} hideMusicPicker renderAspectRatio="9:16" />}
   </section>;
 }
