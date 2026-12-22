@@ -462,7 +462,7 @@ function makePrompt(scene, character, visualStyle, lyricText, storyConcept, envi
   ].filter(Boolean).join("\n");
 }
 
-export default function BuatVideo({ userId }) {
+export default function BuatVideo({ userId, initialMusicFile = null, hideMusicPicker = false, renderAspectRatio = "16:9" }) {
   const [title, setTitle] = useState("");
   const [music, setMusic] = useState(null);
   const [duration, setDuration] = useState(0);
@@ -544,6 +544,8 @@ export default function BuatVideo({ userId }) {
     }
   }
 
+  useEffect(() => { if (initialMusicFile) chooseMusic(initialMusicFile); }, [initialMusicFile]);
+
   async function getDriveAccessToken() {
     const { data, error } = await supabase.functions.invoke("music-story-drive-worker-token", { body: { action: "access_token" } });
     if (error) throw error;
@@ -620,8 +622,8 @@ export default function BuatVideo({ userId }) {
       const payload = {
         id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
-        duration_seconds: duration, lyrics_text: lyricsText.trim(), story_concept: storyConcept.trim() || "Video musik 16:9 dengan klip Flow maksimal 10 detik.",
-        analysis_data: { visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10 },
+        duration_seconds: duration, lyrics_text: lyricsText.trim(), story_concept: storyConcept.trim() || (renderAspectRatio === "9:16" ? "Video musik Short 9:16 dengan klip Flow maksimal 10 detik." : "Video musik 16:9 dengan klip Flow maksimal 10 detik."),
+        analysis_data: { visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10, visual_aspect_ratio: renderAspectRatio },
         storyboard_data: scenes, status: scenes.length === Math.ceil(duration / 10) && scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
       const { data: savedRow, error: dbError } = await supabase.from("gv_music_story_projects")
@@ -875,8 +877,8 @@ export default function BuatVideo({ userId }) {
 
   return <section className="content" style={{ maxWidth: 1180 }}>
     <div className="eyebrow">FLOW VIDEO • STORYBOARD • KARAKTER KONSISTEN</div>
-    <h1>Buat Video</h1>
-    <p className="login-intro">Unggah musik, masukkan lirik, buat prompt adegan maksimal 10 detik untuk Flow dengan karakter yang mengikuti isi lagu, lalu unggah hasil klip untuk disusun.</p>
+    <h1>{renderAspectRatio === "9:16" ? "Buat Short" : "Buat Video"}</h1>
+    <p className="login-intro">{hideMusicPicker ? "Musik dipilih dari video 16:9 dan sudah dipotong. Masukkan lirik, susun adegan Flow, lalu unggah klip untuk membuat Short 9:16." : "Unggah musik, masukkan lirik, buat prompt adegan maksimal 10 detik untuk Flow dengan karakter yang mengikuti isi lagu, lalu unggah hasil klip untuk disusun."}</p>
 
     {savedProjects.some(item => ["queued", "processing"].includes(item.render_status)) && <div style={{ ...panelStyle, marginTop: 18, borderColor: "#7f56d9" }}>
       <div className="card-kicker">RENDER BERJALAN</div>
@@ -910,9 +912,9 @@ export default function BuatVideo({ userId }) {
 
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(290px,1fr))", gap: 16, marginTop: 18 }}>
       <div style={panelStyle}>
-        <div className="card-kicker">01 / MUSIK</div><h3>Upload file musik</h3>
+        <div className="card-kicker">01 / MUSIK</div><h3>{hideMusicPicker ? "File musik terpilih" : "Upload file musik"}</h3>
         <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Judul proyek video" style={inputStyle}/>
-        <input type="file" accept={ACCEPT_AUDIO} onChange={e => chooseMusic(e.target.files?.[0])} style={inputStyle}/>
+        {!hideMusicPicker && <input type="file" accept={ACCEPT_AUDIO} onChange={e => chooseMusic(e.target.files?.[0])} style={inputStyle}/>}
         {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><p style={{ fontSize: 12, opacity: .7 }}>File musik terpilih dan siap disimpan.</p></div>}{!music && musicPath && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>Musik proyek sudah tersimpan di Google Drive.</p>}
         {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div></div>}
         <button type="button" onClick={createProject} disabled={!music || busy} style={{ ...buttonStyle, marginTop: 12, opacity: !music || busy ? .55 : 1 }}>{busy ? "Menyimpan..." : projectId ? "Simpan Perubahan Proyek" : "Simpan Proyek & Musik"}</button>
