@@ -2126,8 +2126,15 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     const seconds = Math.round(Number(value));
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   };
-  const ratioVideos = isLandscapeResults ? videos : activeRatio === "Semua"
-    ? videos : videos.filter(video => String(video.aspect_ratio || "").includes(activeRatio));
+  const ratioVideos = isLandscapeResults ? videos : isPortraitMusicResults
+    ? videos.filter(video => {
+        const ratio = String(video.aspect_ratio || "").replace(/\\s/g, "").toLowerCase();
+        const workflow = video.project_settings?.workflow_type;
+        return ratio === "9:16" && workflow !== "music_story"
+          && String(video.category || "").toUpperCase() !== "MUSIC STORY";
+      })
+    : activeRatio === "Semua"
+      ? videos : videos.filter(video => String(video.aspect_ratio || "").includes(activeRatio));
   const visibleVideos = activeCategory === "Semua"
     ? ratioVideos
     : ratioVideos.filter(video => displayCategory(video.category) === activeCategory);
