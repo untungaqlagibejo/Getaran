@@ -878,7 +878,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, hideMusicPi
   return <section className="content" style={{ maxWidth: 1180 }}>
     <div className="eyebrow">FLOW VIDEO • STORYBOARD • KARAKTER KONSISTEN</div>
     <h1>{renderAspectRatio === "9:16" ? "Buat Short" : "Buat Video"}</h1>
-    <p className="login-intro">{hideMusicPicker ? "Musik dipilih dari video 16:9 dan sudah dipotong. Masukkan lirik, susun adegan Flow, lalu unggah klip untuk membuat Short 9:16." : "Unggah musik, masukkan lirik, buat prompt adegan maksimal 10 detik untuk Flow dengan karakter yang mengikuti isi lagu, lalu unggah hasil klip untuk disusun."}</p>
+    <p className="login-intro">{hideMusicPicker ? "Musik diunggah dari perangkat dan sudah dipotong. Masukkan lirik, susun adegan Flow, lalu unggah klip untuk membuat Short 9:16." : "Unggah musik, masukkan lirik, buat prompt adegan maksimal 10 detik untuk Flow dengan karakter yang mengikuti isi lagu, lalu unggah hasil klip untuk disusun."}</p>
 
     {savedProjects.some(item => ["queued", "processing"].includes(item.render_status)) && <div style={{ ...panelStyle, marginTop: 18, borderColor: "#7f56d9" }}>
       <div className="card-kicker">RENDER BERJALAN</div>
