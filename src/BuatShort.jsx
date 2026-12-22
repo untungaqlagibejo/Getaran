@@ -45,6 +45,14 @@ export default function BuatShort({ userId }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [previewUrl, setPreviewUrl] = useState("");
+
+  useEffect(() => {
+    if (!sourceFile) { setPreviewUrl(""); return; }
+    const url = URL.createObjectURL(sourceFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [sourceFile]);
 
   useEffect(() => () => {
     if (buffer?.close) buffer.close();
@@ -102,7 +110,12 @@ export default function BuatShort({ userId }) {
     </div>
     {buffer && <div style={panel}>
       <h3>02 / Potong file musik</h3>
-      <p>Atur titik mulai dan selesai untuk memilih bagian lagu.</p>
+      <p>Dengarkan musik terlebih dahulu, lalu atur titik mulai dan selesai untuk memilih bagian lagu.</p>
+      <div style={{ margin: "12px 0 18px", padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
+        <strong style={{ display: "block", marginBottom: 8 }}>♫ Dengarkan file musik</strong>
+        {previewUrl && <audio key={previewUrl} controls preload="metadata" src={previewUrl} style={{ display: "block", width: "100%" }}>Browser tidak mendukung pemutar audio.</audio>}
+        <p style={{ fontSize: 12, opacity: .7, margin: "7px 0 0" }}>Putar, jeda, dan geser posisi pemutaran untuk mendengarkan bagian lagu sebelum menentukan potongan.</p>
+      </div>
       <label style={{ display: "block", marginTop: 12 }}>Mulai: {clock(start)}
         <input type="range" min="0" max={Math.max(0, buffer.duration - 1)} step="0.1" value={Math.min(start, Math.max(0, buffer.duration - 1))} onChange={e => { const value = Number(e.target.value); setStart(value); if (value >= end) setEnd(Math.min(buffer.duration, value + 1)); setMusicFile(null); }} style={{ width: "100%" }} />
       </label>
