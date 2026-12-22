@@ -2128,7 +2128,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   };
   const ratioVideos = isLandscapeResults ? videos : isPortraitMusicResults
     ? videos.filter(video => {
-        const ratio = String(video.aspect_ratio || "").replace(/\\s/g, "").toLowerCase();
+        const ratio = String(video.aspect_ratio || "").replace(/\s/g, "").toLowerCase();
         const workflow = video.project_settings?.workflow_type;
         return ratio === "9:16" && workflow !== "music_story"
           && String(video.category || "").toUpperCase() !== "MUSIC STORY";
