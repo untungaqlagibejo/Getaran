@@ -145,7 +145,7 @@ const navigation = [
   { label: "Ringkasan", icon: "⌂" },
   { label: "Buat Video", icon: "🎬" },
   { label: "Produksi Musik", icon: "▣" },
-  { label: "Vidio ReUplod", icon: "♫" },
+  { label: "Potong Lagu", icon: "♫" },
   { label: "Video 16:9", icon: "▰" },
   { label: "Short 9:16", icon: "▯" },
   { label: "Publikasi", icon: "↗" },
@@ -419,7 +419,7 @@ function ReuploadAudioEditor() {
 
   return <section className="content">
     <div className="eyebrow">EDITOR AUDIO</div>
-    <h1>♫ Vidio ReUplod</h1>
+    <h1>♫ Potong Lagu</h1>
     <p className="login-intro">Upload MP3, pilih bagian lagu melalui gelombang audio, lalu unduh hasil potongan dalam format MP3.</p>
     <div className="panel" style={{maxWidth:980,marginTop:20}}>
       <h2>1. Upload Musik MP3</h2>
@@ -459,56 +459,6 @@ function ReuploadAudioEditor() {
       <p style={{fontSize:13,color:"#64748b",marginTop:18}}>Pemrosesan dilakukan di browser. File MP3 tidak diunggah atau disimpan ke Supabase.</p>
     </div>
 
-    <div className="panel" style={{maxWidth:980,marginTop:20}}>
-      <h2>3. Upload Musik dan Karakter</h2>
-      <p className="login-intro" style={{marginTop:0}}>Pilih musik serta dua gambar referensi karakter yang akan digunakan untuk proses video.</p>
-      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:18,marginTop:18}}>
-        <label style={{display:"block",padding:16,border:"1px solid #e2e8f0",borderRadius:12}}>
-          <strong>♫ Upload Musik</strong>
-          <p style={{fontSize:13,color:"#64748b",margin:"6px 0 12px"}}>Pilih file musik MP3.</p>
-          <input type="file" accept=".mp3,audio/mpeg" onChange={e=>setMusicUpload(e.target.files?.[0] || null)} />
-          {musicUpload && <div style={{fontSize:13,marginTop:8,overflowWrap:"anywhere"}}>
-            <p style={{margin:"4px 0"}}>Terpilih: <strong>{musicUpload.name}</strong></p>
-            {musicDuration > 0 ? <p style={{margin:"4px 0"}}>Durasi lagu: <strong>{formatSceneDuration(musicDuration)}</strong></p> : <p style={{margin:"4px 0",color:"#64748b"}}>Membaca durasi lagu...</p>}
-            {musicDuration > 0 && <p style={{margin:"4px 0"}}>Kebutuhan video Flow: <strong>{Math.ceil(musicDuration / 10)} klip</strong> (maksimal 10 detik per klip)</p>}
-          </div>}
-        </label>
-        <label style={{display:"block",padding:16,border:"1px solid #e2e8f0",borderRadius:12}}>
-          <strong>Upload Karakter — Potret</strong>
-          <p style={{fontSize:13,color:"#64748b",margin:"6px 0 12px"}}>Gambar wajah atau potret karakter.</p>
-          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0] || null;setPortraitUpload(f);setPortraitPreview(f ? URL.createObjectURL(f) : "");}} />
-          {portraitUpload && <p style={{fontSize:13,marginBottom:0,overflowWrap:"anywhere"}}>Terpilih: <strong>{portraitUpload.name}</strong></p>}
-          {portraitPreview && <img src={portraitPreview} alt="Preview karakter potret" style={{display:"block",width:"100%",maxHeight:220,objectFit:"contain",marginTop:12,borderRadius:8,background:"#f8fafc"}} />}
-        </label>
-        <label style={{display:"block",padding:16,border:"1px solid #e2e8f0",borderRadius:12}}>
-          <strong>Upload Karakter — Badan</strong>
-          <p style={{fontSize:13,color:"#64748b",margin:"6px 0 12px"}}>Gambar karakter tampak seluruh badan.</p>
-          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0] || null;setBodyUpload(f);setBodyPreview(f ? URL.createObjectURL(f) : "");}} />
-          {bodyUpload && <p style={{fontSize:13,marginBottom:0,overflowWrap:"anywhere"}}>Terpilih: <strong>{bodyUpload.name}</strong></p>}
-          {bodyPreview && <img src={bodyPreview} alt="Preview karakter seluruh badan" style={{display:"block",width:"100%",maxHeight:220,objectFit:"contain",marginTop:12,borderRadius:8,background:"#f8fafc"}} />}
-        </label>
-      </div>
-      <p style={{fontSize:13,color:"#64748b",marginTop:18}}>File yang dipilih saat ini hanya tersedia di halaman browser dan belum disimpan ke Supabase atau Google Drive, serta belum otomatis dikirim ke proses render.</p>
-    </div>
-
-    <div className="panel" style={{maxWidth:980,marginTop:20}}>
-      <h2>4. Dasar pembuatan adegan</h2>
-      <p className="login-intro" style={{marginTop:0}}>Konsep mengikuti menu 🎬 Buat Video: sistem membaca judul/nama file musik dan lirik untuk menentukan cerita serta latar, lalu mengunci lingkungan yang sama di semua klip.</p>
-      <label style={{display:"block",marginTop:12}}>Judul musik<input value={sceneTitle} onChange={e=>setSceneTitle(e.target.value)} placeholder="Otomatis memakai nama file musik" style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
-      <label style={{display:"block",marginTop:12}}>Lirik lagu (paste di sini)<textarea rows={9} value={sceneLyrics} onChange={e=>{const lyrics=e.target.value;setSceneLyrics(lyrics);if(lyrics.trim()) setSceneEnvironment(makeSceneEnvironment((sceneTitle || musicUpload?.name || "")+" "+lyrics));}} placeholder="Opsional. Jika lirik tidak tersedia, sistem memakai judul/nama file musik sebagai referensi. Lirik tidak akan dimasukkan ke prompt Flow." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
-      <p style={{fontSize:12,color:"#64748b"}}>Sistem memakai judul/nama file musik dan lirik (jika diisi) untuk memilih latar serta tema cerita. Sistem membaca teks, bukan menganalisis suara atau melodi MP3.</p>
-      <label style={{display:"block",marginTop:14}}>Identitas latar tetap (kunci lingkungan)<textarea rows={5} value={sceneEnvironment} onChange={e=>setSceneEnvironment(e.target.value)} placeholder="Latar akan ditentukan otomatis dari judul/nama file musik dan lirik. Mas juga bisa mengubahnya secara manual." style={{width:"100%",padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}/></label><button type="button" className="secondary-button" onClick={()=>setSceneEnvironment(makeSceneEnvironment((sceneTitle || musicUpload?.name || "")+" "+sceneLyrics))} style={{marginTop:8}}>Deteksi Latar Otomatis</button>
-      <p style={{fontSize:12,color:"#64748b"}}>Latar dipilih dari kata kunci pada judul/nama file musik dan lirik. Jika tidak ada petunjuk yang cocok, sistem memakai latar cadangan. Latar yang sama dipakai di semua klip.</p>
-      <label style={{display:"block",marginTop:12}}>Gaya visual<select value={sceneStyle} onChange={e=>setSceneStyle(e.target.value)} style={{display:"block",width:"100%",maxWidth:340,padding:10,marginTop:6,border:"1px solid #cbd5e1",borderRadius:8}}><option>cinematic realistic</option><option>romantic cinematic</option><option>dramatic film look</option><option>warm natural look</option><option>urban night cinematic</option></select></label>
-      <button type="button" className="primary-button" onClick={createScenePrompts} disabled={sceneBusy || !musicUpload} style={{marginTop:16,opacity:sceneBusy || !musicUpload ? .55 : 1}}>{sceneBusy ? "Membuat Prompt..." : scenePrompts.length ? "Buat Ulang "+scenePrompts.length+" Prompt Adegan Flow" : "Buat Prompt Adegan Flow"}</button>
-      {sceneNotice && <p style={{color:"#166534",marginTop:12}}>{sceneNotice}</p>}
-      {sceneError && <p style={{color:"#b91c1c",marginTop:12}}>{sceneError}</p>}
-      {scenePrompts.map((item,index)=><div key={item.number} style={{border:"1px solid #e2e8f0",borderRadius:12,padding:14,marginTop:14}}>
-        <strong>ADEGAN {String(item.number).padStart(2,"0")} · {item.seconds.toFixed(2)} detik</strong>
-        <textarea rows={12} value={item.prompt} onChange={e=>setScenePrompts(current=>current.map((p,i)=>i===index?{...p,prompt:e.target.value}:p))} style={{width:"100%",boxSizing:"border-box",marginTop:10,padding:10,border:"1px solid #cbd5e1",borderRadius:8,lineHeight:1.5}}/>
-        <button type="button" className="primary-button" onClick={()=>navigator.clipboard?.writeText(item.prompt)} style={{marginTop:8}}>Salin Prompt Flow</button>
-      </div>)}
-    </div>
   </section>;
 }
 
@@ -3268,13 +3218,13 @@ function App() {
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
         {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item") + (item.label==="Buat Berkas" ? " nav-subitem" : "")} key={item.label} type="button"
           onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Buat Video" && item.label!=="Produksi Musik" && item.label!=="Video 16:9" && item.label!=="Short 9:16" && item.label!=="Publikasi" && item.label!=="Vidio ReUplod" && <span className="nav-soon">NANTI</span>}</button>)}
+          {item.label!=="Ringkasan" && item.label!=="Buat Video" && item.label!=="Produksi Musik" && item.label!=="Video 16:9" && item.label!=="Short 9:16" && item.label!=="Publikasi" && item.label!=="Potong Lagu" && <span className="nav-soon">NANTI</span>}</button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> : activePage==="Vidio ReUplod" ? <ReuploadAudioEditor/> : activePage==="Ringkasan" ? <RingkasanMusicTrending/> :
+      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> : activePage==="Potong Lagu" ? <ReuploadAudioEditor/> : activePage==="Ringkasan" ? <RingkasanMusicTrending/> :
         <section className="content"><div className="eyebrow">DALAM PENGEMBANGAN</div><h1>{activePage}</h1><p className="login-intro">Menu ini akan kita bangun pada tahap berikutnya.</p></section>}
     </main></div>;
 }
