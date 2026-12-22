@@ -87,7 +87,7 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
   const previousLocation = previous.length
     ? (previous[previous.length - 1].match(/LOKASI ADEGAN(?:\s+\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim()
     : "";
-  // Lokasi baru hanya dipilih jika potongan lirik memberi petunjuk tempat yang jelas.
+  // Lokasi baru hanya dipilih jika konsep adegan memberi petunjuk tempat yang jelas.
   // Tanpa petunjuk lokasi baru, pertahankan lokasi adegan sebelumnya.
   let chosen = explicit || (previousLocation
     ? { name: previousLocation, time: "waktu berlanjut secara wajar", detail: "lingkungan yang sama dengan adegan sebelumnya" }
@@ -102,7 +102,7 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
   const extra = String(baseEnvironment || "").trim();
   const continuity = extra
     ? " PANDUAN KONTINUITAS: " + extra
-    : " Perpindahan lokasi hanya dilakukan bila didukung lirik atau perkembangan cerita.";
+    : " Perpindahan lokasi hanya dilakukan bila didukung konsep cerita.";
   return "LOKASI ADEGAN " + (index + 1) + ": " + chosen.name + ". WAKTU: " + chosen.time + ". CIRI VISUAL: " + chosen.detail + ". ARAH EMOSI: " + semantic + "." + continuity;
 }
 
@@ -203,7 +203,7 @@ function buildStoryBeat(index, count, conceptText = "") {
   const last = Math.max(1, count - 1);
   const progress = index / last;
   const cue = String(conceptText || "").toLowerCase();
-  const cue = /rindu|kangen|menunggu|menanti|ngenteni/.test(cue)
+  const beatCue = /rindu|kangen|menunggu|menanti|ngenteni/.test(cue)
     ? "Adegan memperlihatkan penantian atau kerinduan melalui tindakan yang terlihat."
     : /pisah|berpisah|ditinggal|kehilangan|lungo/.test(cue)
       ? "Adegan memperlihatkan jarak atau perpisahan melalui perubahan tindakan tokoh."
@@ -214,11 +214,11 @@ function buildStoryBeat(index, count, conceptText = "") {
           : /pulang|mulih|kembali|bali|tujuan|nyusul|menyusul|mencari|golek/.test(cue)
             ? "Adegan menggerakkan tokoh lebih dekat pada tujuan atau pertemuan yang dicari."
             : "Adegan harus membawa satu perubahan kecil yang dapat dilihat, bukan mengulang pengenalan tokoh.";
-  if (index === 0) return "PEMBUKAAN: perkenalkan keadaan awal tokoh dan tujuan yang mulai terlihat. " + cue;
-  if (progress < 0.2) return "KONFLIK AWAL: setelah pembukaan, munculkan hambatan atau kebutuhan yang mendorong tokoh bertindak. " + cue;
-  if (progress < 0.7) return "PERKEMBANGAN: lanjutkan akibat adegan sebelumnya dan tingkatkan tekanan atau perubahan emosi. " + cue;
-  if (progress < 0.9) return "PUNCAK EMOSI: tampilkan titik balik atau keputusan penting yang lahir dari perjalanan sebelumnya. " + cue;
-  return "PENUTUP: tunjukkan akibat keputusan tokoh dan selesaikan perjalanan dengan tindakan yang terasa tuntas. " + cue;
+  if (index === 0) return "PEMBUKAAN: perkenalkan keadaan awal tokoh dan tujuan yang mulai terlihat. " + beatCue;
+  if (progress < 0.2) return "KONFLIK AWAL: setelah pembukaan, munculkan hambatan atau kebutuhan yang mendorong tokoh bertindak. " + beatCue;
+  if (progress < 0.7) return "PERKEMBANGAN: lanjutkan akibat adegan sebelumnya dan tingkatkan tekanan atau perubahan emosi. " + beatCue;
+  if (progress < 0.9) return "PUNCAK EMOSI: tampilkan titik balik atau keputusan penting yang lahir dari perjalanan sebelumnya. " + beatCue;
+  return "PENUTUP: tunjukkan akibat keputusan tokoh dan selesaikan perjalanan dengan tindakan yang terasa tuntas. " + beatCue;
 }
 
 function inferSongCharacterGender(title, storyConcept) {
@@ -452,7 +452,7 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     "",
     "ARAHAN VISUAL: Buat satu aksi utama yang jelas, realistis, dan selesai dalam durasi klip. Gerakan tubuh, ekspresi, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh aksi atau cerita. Jika digunakan, arahkan sisi aktifnya secara alami kepada karakter, bukan kepada kamera. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
-    scene.number > 1 && scene.previousSceneDirection ? "KELANJUTAN DARI ADEGAN " + (scene.number - 1) + ": Klip sebelumnya sudah diunggah oleh pengguna. Arah aksi adegan sebelumnya: " + scene.previousSceneDirection + ". Penjelasan pengguna tentang hasil visual klip sebelumnya: " + (scene.previousClipExplanation || "Tidak ada penjelasan.") + ". Jadikan penjelasan ini acuan utama untuk posisi akhir karakter, aksi yang sudah terjadi, kondisi lokasi, properti, dan arah gerak. Lanjutkan dari keadaan akhir tersebut secara logis, jangan mengulang aksi pembuka, dan pertahankan karakter serta lokasi kecuali lirik adegan ini memberi alasan jelas untuk berubah." : "",
+    scene.number > 1 && scene.previousSceneDirection ? "KELANJUTAN DARI ADEGAN " + (scene.number - 1) + ": Klip sebelumnya sudah diunggah oleh pengguna. Arah aksi adegan sebelumnya: " + scene.previousSceneDirection + ". Penjelasan pengguna tentang hasil visual klip sebelumnya: " + (scene.previousClipExplanation || "Tidak ada penjelasan.") + ". Jadikan penjelasan ini acuan utama untuk posisi akhir karakter, aksi yang sudah terjadi, kondisi lokasi, properti, dan arah gerak. Lanjutkan dari keadaan akhir tersebut secara logis, jangan mengulang aksi pembuka, dan pertahankan karakter serta lokasi kecuali konsep adegan ini memberi alasan jelas untuk berubah." : "",
     "KONTINUITAS: Pertahankan karakter referensi Flow dan gaya visual yang sama. Jaga alur antar-klip; perpindahan lokasi harus punya alasan cerita. Satu adegan kontinu tanpa montage. Jangan menambahkan teks, subtitle, logo, watermark, atau pemeran yang tidak diperlukan.",
     scene.number > 1 ? "SETELAH VIDEO SELESAI DIBUAT, BERIKAN PENJELASAN SINGKAT DAN JELAS TENTANG HASIL VIDEO YANG BENAR-BENAR DIHASILKAN. Jelaskan aksi dan gerakan karakter, posisi serta arah gerak karakter pada akhir klip, kondisi lokasi, pergerakan kamera, dan perubahan penting yang terlihat. Penjelasan harus sesuai dengan hasil video aktual, bukan mengulang rencana prompt." : ""
   ].filter(Boolean).join("\n");
