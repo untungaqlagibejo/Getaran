@@ -51,7 +51,7 @@ function buildAutomaticStory(title) {
 function buildAutomaticEnvironment() { return ""; }
 
 function getConceptForScene(index, count, storyConcept) {
-  const parts = String(storyConcept || "").split(/(?<=[.!?])\\s+|\\n+/).map(part => part.trim()).filter(Boolean);
+  const parts = String(storyConcept || "").split(/(?<=[.!?])\s+|\n+/).map(part => part.trim()).filter(Boolean);
   if (!parts.length) return String(storyConcept || "").trim();
   const total = Math.max(1, count);
   const start = Math.floor(index * parts.length / total);
@@ -405,8 +405,8 @@ function auditAllScenePrompts(scenes) {
     if (/menghadap kamera|menatap langsung ke kamera|berpose ke arah kamera/i.test(lower)) add("warning", "Ada instruksi yang mungkin membuat karakter menghadap kamera.");
     const mentionsPhoto = /foto|fotografi|gambar|potret|album foto/.test(cue);
     const photoAllowed = /foto hanya boleh muncul/i.test(lower);
-    if (!mentionsPhoto && photoAllowed) add("warning", "Prompt mengizinkan foto, padahal potongan lirik adegan ini tidak menyebut foto.");
-    if (!mentionsPhoto && /memegang foto|memegang sebuah foto|album foto|bingkai foto/i.test(lower) && !/JANGAN tampilkan foto/i.test(prompt)) add("warning", "Ada properti foto yang berpotensi tidak relevan dengan lirik adegan.");
+    if (!mentionsPhoto && photoAllowed) add("warning", "Prompt mengizinkan foto, padahal konsep adegan ini tidak menyebut foto.");
+    if (!mentionsPhoto && /memegang foto|memegang sebuah foto|album foto|bingkai foto/i.test(lower) && !/JANGAN tampilkan foto/i.test(prompt)) add("warning", "Ada properti foto yang berpotensi tidak relevan dengan konsep adegan.");
     if (directions[index] && directions.slice(0, index).includes(directions[index])) add("warning", "Arah aksi adegan sama dengan adegan sebelumnya/yang lebih awal.");
     if (checks.length === 0) add("ok", "Pemeriksaan dasar lolos.");
     return { number: scene.number || index + 1, checks, status: checks.some(x => x.level === "error") ? "error" : checks.some(x => x.level === "warning") ? "warning" : "ok" };
