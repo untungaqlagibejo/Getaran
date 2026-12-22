@@ -199,6 +199,7 @@ function validateStoryboardBatch(scenes) {
   });
   return issues;
 }
+// Story beat dibentuk dari potongan Konsep Cerita Visual, bukan lirik mentah.
 function buildStoryBeat(index, count, conceptText = "") {
   const last = Math.max(1, count - 1);
   const progress = index / last;
