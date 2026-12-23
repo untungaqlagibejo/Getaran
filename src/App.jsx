@@ -2341,7 +2341,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     }
   }
 
-  useEffect(() => { loadVideos(); }, [userId]);
+  useEffect(() => { setVideos([]); loadVideos(); }, [userId, resultType]);
   useEffect(() => {
     const hasActiveBatch = videos.some(video =>
       ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)
