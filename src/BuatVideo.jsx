@@ -382,7 +382,7 @@ function buildSceneDirection(index, count, conceptText, storyConcept, variation 
     : "Ini klip pembuka: belum ada klip sebelumnya. Perkenalkan tokoh dan keadaan awal tanpa merujuk adegan terdahulu.";
   return selected + " " + propRule + " Durasi 10 detik: satu aksi utama dengan awal, perubahan, dan akhir yang terbaca. " + repetitionRule;
 }
-function auditAllScenePrompts(scenes) {
+function auditAllScenePrompts(scenes, aspectRatio = "16:9") {
   const prompts = Array.isArray(scenes) ? scenes : [];
   const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   const directions = prompts.map(scene => normalize(scene.sceneDirection || ""));
@@ -394,7 +394,7 @@ function auditAllScenePrompts(scenes) {
     const add = (level, message) => checks.push({ level, message });
     if (!prompt.trim()) add("error", "Prompt masih kosong.");
     if (!/BUAT SATU KLIP VIDEO/i.test(prompt)) add("warning", "Instruksi pembuatan klip tidak ditemukan.");
-    if (!/RASIO ASPEK:\s*16:9/i.test(prompt)) add("warning", "Rasio 16:9 belum tercantum.");
+    if (!new RegExp("RASIO ASPEK:\\s*" + (aspectRatio === "9:16" ? "9:16" : "16:9"), "i").test(prompt)) add("warning", "Rasio " + aspectRatio + " belum tercantum.");
     if (!/RESOLUSI:\s*360p/i.test(prompt)) add("warning", "Resolusi 360p belum tercantum.");
     if (!/Omni 1\.2 Flash/i.test(prompt)) add("warning", "Model Omni 1.2 Flash belum tercantum.");
     if (!/REFERENSI KARAKTER FLOW:/i.test(prompt)) add("warning", "Instruksi penggunaan karakter referensi Flow belum tercantum.");
@@ -428,7 +428,7 @@ function removeLyricsFromPrompt(prompt) {
   );
 }
 
-function makePrompt(scene, character, visualStyle, storyConcept, environmentBible) {
+function makePrompt(scene, character, visualStyle, storyConcept, environmentBible, aspectRatio = "16:9") {
   const identity = "REFERENSI KARAKTER FLOW: Gunakan hanya karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian. Jangan membuat deskripsi atau karakter pengganti. Pertahankan karakter yang sama persis di seluruh klip.";
   const rawLocation = scene.environmentBible || environmentBible || "Pilih lokasi yang paling sesuai dengan peristiwa adegan.";
   const location = String(rawLocation).trim().replace(/^LOKASI ADEGAN(?:\s+\d+)?\s*:\s*/i, "");
@@ -437,7 +437,7 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
   const story = storyConcept ? String(storyConcept).trim() : "Bangun cerita visual yang selaras dengan tema lagu.";
   return [
     "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.",
-    "RASIO ASPEK: 16:9 (horizontal).",
+    "RASIO ASPEK: " + (aspectRatio === "9:16" ? "9:16 (vertikal)." : "16:9 (horizontal)."),
     "RESOLUSI: 360p.",
     "MODEL VIDEO: Omni 1.2 Flash.",
     "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".",
@@ -689,7 +689,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         previousClipExplanation: previousScene?.clipExplanation || ""
       };
       const inferredCharacter = buildAutomaticCharacter(title, activeStory, inferSongCharacterGender(title, activeStory));
-      scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, activeStory, activeEnvironment);
+      scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, activeStory, activeEnvironment, renderAspectRatio);
       if (!scene.prompt || !scene.prompt.trim()) throw new Error("Prompt adegan " + (index + 1) + " kosong.");
       const next = currentScenes.map((item, itemIndex) => itemIndex === index ? scene : item);
       const batchIssues = validateStoryboardBatch([scene]);
@@ -806,7 +806,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
       setVisualStyle(data.analysis_data?.visual_style || "cinematic realistis");
-      setScenes(createSceneSlots(Number(data.duration_seconds || 0), (Array.isArray(data.storyboard_data) ? data.storyboard_data : []).map(scene => ({ ...scene, conceptCue: scene.conceptCue || "", prompt: removeLyricsFromPrompt(scene.prompt), videoPath: scene.videoPath || scene.clip_storage_path || "", clipExplanation: scene.clipExplanation || "" }))));
+      setScenes(createSceneSlots(Number(data.duration_seconds || 0), (Array.isArray(data.storyboard_data) ? data.storyboard_data : []).map(scene => ({ ...scene, conceptCue: scene.conceptCue || "", prompt: (renderAspectRatio === "9:16" ? removeLyricsFromPrompt(scene.prompt).replace(/RASIO ASPEK:\s*16:9\s*\(horizontal\)\.?/i, "RASIO ASPEK: 9:16 (vertikal).") : removeLyricsFromPrompt(scene.prompt)), videoPath: scene.videoPath || scene.clip_storage_path || "", clipExplanation: scene.clipExplanation || "" }))));
       setStoryboardRevision(0);
       setStoryboardOrigin("saved");
       setPromptAudit(null);
@@ -941,7 +941,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       <div style={{ ...panelStyle, marginTop: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <div><strong>Pemeriksaan Semua Prompt</strong><p style={{ fontSize: 12, opacity: .72, margin: "5px 0 0" }}>Memeriksa kelengkapan format, identitas karakter, aturan objek, relevansi foto, dan pengulangan aksi secara otomatis di browser.</p></div>
-          <button type="button" style={buttonStyle} onClick={() => { setPromptAudit(auditAllScenePrompts(scenes)); setNotice("Pemeriksaan seluruh prompt selesai."); }}>Periksa Semua Prompt</button>
+          <button type="button" style={buttonStyle} onClick={() => { setPromptAudit(auditAllScenePrompts(scenes, renderAspectRatio)); setNotice("Pemeriksaan seluruh prompt selesai."); }}>Periksa Semua Prompt</button>
         </div>
         {promptAudit && <div style={{ marginTop: 12 }}>
           <p style={{ fontSize: 13, fontWeight: 700 }}>{promptAudit.filter(x => x.status === "ok").length} lolos · {promptAudit.filter(x => x.status === "warning").length} perlu ditinjau · {promptAudit.filter(x => x.status === "error").length} bermasalah dari {promptAudit.length} prompt.</p>
@@ -957,7 +957,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         <textarea rows={7} value={scene.prompt} onChange={e => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: e.target.value } : s)); }} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.5 }}/>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
           <button type="button" style={buttonStyle} onClick={() => navigator.clipboard?.writeText(scene.prompt).then(() => setNotice("Prompt adegan " + scene.number + " disalin."))}>Salin Prompt Flow</button>
-          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => { if (i !== index) return s; const promptRevision = (s.promptRevision || 0) + 1; const updated = { ...s, previousPrompt: s.prompt, promptRevision, sceneDirection: buildSceneDirection(i, current.length, s.conceptCue || getConceptForScene(i, current.length, storyConcept), storyConcept, promptRevision, current.slice(0, i).map(item => item.sceneDirection), s.environmentBible) }; return { ...updated, prompt: makePrompt(updated, character, visualStyle, storyConcept) }; })); }}>Buat Ulang Prompt</button>
+          <button type="button" style={{ ...buttonStyle, background: "#475467" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => { if (i !== index) return s; const promptRevision = (s.promptRevision || 0) + 1; const updated = { ...s, previousPrompt: s.prompt, promptRevision, sceneDirection: buildSceneDirection(i, current.length, s.conceptCue || getConceptForScene(i, current.length, storyConcept), storyConcept, promptRevision, current.slice(0, i).map(item => item.sceneDirection), s.environmentBible) }; return { ...updated, prompt: makePrompt(updated, character, visualStyle, storyConcept, environmentBible, renderAspectRatio) }; })); }}>Buat Ulang Prompt</button>
           {scene.previousPrompt && <button type="button" style={{ ...buttonStyle, background: "#667085" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: s.previousPrompt, previousPrompt: s.prompt } : s)); }}>Pulihkan Prompt Sebelumnya</button>}
           <label title={!projectId ? "Simpan Proyek & Musik terlebih dahulu." : "Pilih video hasil Flow"} style={{ ...buttonStyle, position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", background: scene.videoPath ? "#16803d" : "#344054", opacity: busy || !projectId ? .55 : 1, cursor: busy || !projectId ? "not-allowed" : "pointer", overflow: "hidden" }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}<input ref={el => { flowInputRefs.current[index] = el; }} type="file" accept={ACCEPT_VIDEO} onChange={e => { const file = e.target.files?.[0]; if (file) uploadSceneVideo(index, file); e.target.value = ""; }} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} /></label>
         </div>
