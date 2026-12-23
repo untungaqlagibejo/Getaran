@@ -1832,7 +1832,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       setYoutubeKit({ videoId: video.id, videoTitle: video.title || "", ...resolvedKit });
       let scheduledAt = null;
       if (resolvedKit.publishAt) {
-        const match = resolvedKit.publishAt.match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/);
+        const match = resolvedKit.publishAt.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
         if (!match) throw new Error("Format tanggal dan jam tayang tidak valid. Pilih kembali jadwal dalam WIB.");
         const [, yearText, monthText, dayText, hourText, minuteText] = match;
         const year = Number(yearText), month = Number(monthText), day = Number(dayText);
