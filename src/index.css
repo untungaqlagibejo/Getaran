@@ -733,3 +733,62 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
 @media(max-width:760px){
   .video-results-content .youtube-kit-inline{margin:8px 0;padding:10px}
 }
+
+
+/* Tombol aksi pada kartu Short Jadi */
+.video-results-content .short-result-actions{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:7px;
+  padding:9px 9px 10px;
+  border-top:1px solid rgba(148,163,184,.12);
+}
+.video-results-content .short-result-actions .video-result-download{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+  min-height:34px;
+  margin:0;
+  padding:7px 8px;
+  border:1px solid rgba(148,163,184,.2);
+  border-radius:7px;
+  background:#202a3b;
+  color:#dce5f4;
+  font-size:9px;
+  line-height:1.35;
+  text-align:center;
+  white-space:normal;
+  box-sizing:border-box;
+}
+.video-results-content .short-result-actions .action-instrument{
+  grid-column:1 / -1;
+  border-color:#8069df;
+  background:#8069df;
+  color:#fff;
+}
+.video-results-content .short-result-actions .action-upload{
+  border-color:#26845f;
+  background:#176b4c;
+  color:#fff;
+}
+.video-results-content .short-result-actions .action-drive{
+  border-color:#465b78;
+  background:#26364d;
+  color:#d9e7fb;
+}
+.video-results-content .short-result-actions .action-delete{
+  grid-column:1 / -1;
+  min-height:30px;
+  border-color:rgba(220,85,85,.28);
+  background:transparent;
+  color:#e99a9a;
+}
+.video-results-content .short-result-actions .video-result-download:disabled{
+  opacity:.55;
+  cursor:not-allowed;
+}
+@media(max-width:420px){
+  .video-results-content .short-result-actions{gap:6px;padding:8px}
+  .video-results-content .short-result-actions .video-result-download{font-size:8px;padding:7px 5px}
+}
