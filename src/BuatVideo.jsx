@@ -176,9 +176,30 @@ function alignSceneDirectionToEnvironment(direction, environment, index, previou
     "Tokoh berjalan melewati kolam taman dan menuju area pepohonan yang lebih rindang."
   ];
   else if (/jalan pedestrian|area pedestrian|trotoar|kawasan kota/.test(env)) options = [
-    "Tokoh menyusuri trotoar melewati deretan pertokoan, lalu melanjutkan perjalanan di jalur pedestrian.",
-    "Tokoh menunggu kendaraan lewat di tepi penyeberangan, lalu menyeberang saat aman.",
-    "Tokoh melewati halte dan pepohonan di sisi jalan, kemudian meneruskan langkah."
+    "Tokoh berhenti di depan etalase toko, memperhatikan pantulan dirinya sesaat, lalu berjalan menjauh.",
+    "Tokoh menunggu kendaraan berhenti di zebra cross, kemudian menyeberang dengan tenang.",
+    "Tokoh duduk sebentar di bangku halte, memperhatikan lalu lintas, lalu berdiri kembali.",
+    "Tokoh menaiki tangga penyeberangan, melintasi jembatan, lalu turun ke sisi seberang.",
+    "Tokoh memperlambat langkah untuk memberi jalan kepada pejalan kaki lain, kemudian mengambil jalur yang lebih lengang.",
+    "Tokoh berhenti di bawah pohon peneduh, merapikan pakaiannya, lalu kembali bergerak.",
+    "Tokoh melewati kios pinggir jalan dan membeli minuman, kemudian melanjutkan perjalanan.",
+    "Tokoh memeriksa arah pada papan penunjuk jalan, memilih belokan, lalu berbelok ke jalan samping.",
+    "Tokoh menghindari genangan di tepi trotoar dengan melangkah ke bagian yang kering.",
+    "Tokoh berjalan melewati deretan ruko yang mulai tutup, lalu berhenti di dekat persimpangan.",
+    "Tokoh berdiri di dekat pagar pembatas, mengamati kendaraan yang melintas, lalu berbalik menuju jalur pejalan kaki.",
+    "Tokoh melintasi plaza kecil di antara bangunan, kemudian berhenti di area terbuka.",
+    "Tokoh menuruni ramp pedestrian secara perlahan dan melewati area parkir menuju pintu keluar.",
+    "Tokoh berjalan di bawah kanopi pertokoan, berhenti untuk melihat ke dalam salah satu toko, lalu meneruskan langkah.",
+    "Tokoh melewati sekelompok orang yang sedang berbincang tanpa ikut berhenti, lalu memasuki jalur yang lebih sepi.",
+    "Tokoh mengikat kembali tali sepatunya di tepi trotoar, berdiri, lalu melanjutkan perjalanan.",
+    "Tokoh berhenti di dekat lampu penyeberangan, menunggu isyarat aman, kemudian berjalan melintasi jalan.",
+    "Tokoh melewati halte saat bus datang, memperhatikan penumpang turun, lalu mengambil jalur di belakang halte.",
+    "Tokoh berjalan menyusuri lorong pedestrian beratap dan keluar menuju area yang lebih terang.",
+    "Tokoh mengangkat tangan untuk melindungi mata dari cahaya matahari, lalu berpindah ke sisi trotoar yang teduh.",
+    "Tokoh melewati deretan pot tanaman di depan gedung, berhenti sejenak, lalu berjalan menuju pintu masuk.",
+    "Tokoh melihat jam tangannya, mempercepat langkah, lalu berbelok memasuki gang di antara bangunan.",
+    "Tokoh berdiri di tepi jalan untuk membiarkan rombongan pejalan kaki lewat, kemudian melanjutkan langkah ke arah berlawanan.",
+    "Tokoh melewati area bangku publik, meletakkan tas sebentar, mengambilnya kembali, lalu berjalan menuju persimpangan."
   ];
   if (!options) return direction;
   const previous = new Set((Array.isArray(previousDirections) ? previousDirections : [])
