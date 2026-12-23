@@ -795,7 +795,6 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     if (!skipConfirmation && !window.confirm("Kirim video ini sekarang ke channel YouTube " + youtubeConnection.channel_title + "?" + scheduleText)) return false;
     setUploadingId(item.id); setError(""); setMessage("");
     try {
-      setYoutubeUploadProgress("Mengirim video ke antrean upload...");
       const { data: prepared, error: prepareError } = await supabase.functions.invoke("youtube-upload", {
         body: { action: "prepare", publication_id: item.id }
       });
@@ -829,12 +828,10 @@ function PublicationManager({ userId, initialProjectId = "" }) {
         await new Promise(resolve => window.setTimeout(resolve, 3000));
       }
       if (!uploadResult?.id) throw new Error("Railway belum menyelesaikan upload YouTube.");
-      setYoutubeUploadProgress("Upload selesai. Menyimpan tautan video YouTube...");
       const { data: completed, error: completeError } = await supabase.functions.invoke("youtube-upload", {
         body: { action: "complete", publication_id: item.id, youtube_video_id: uploadResult.id }
       });
       if (completeError || !completed?.success) throw new Error(completed?.error || completeError?.message || "Video terunggah, tetapi status publikasi gagal diperbarui.");
-      setYoutubeUploadProgress("Video sudah terkirim. Memasang thumbnail...");
       let thumbnailMessage = "";
       try {
         for (let attempt = 0; attempt < 60; attempt++) {
@@ -1842,6 +1839,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         .insert(publicationPayload).select("id").single();
       if (insertError || !publication?.id) throw new Error("Gagal menyiapkan data upload: " + (insertError?.message || "ID publikasi tidak diterima."));
       publicationId = publication.id;
+      setYoutubeUploadProgress("Mengirim video ke antrean upload...");
       const { data: prepared, error: prepareError } = await supabase.functions.invoke("youtube-upload", {
         body: { action: "prepare", publication_id: publicationId }
       });
@@ -1876,10 +1874,12 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         await new Promise(resolve => window.setTimeout(resolve, 3000));
       }
       if (!youtubeVideoId) throw new Error("Railway belum menyelesaikan upload YouTube.");
+      setYoutubeUploadProgress("Upload selesai. Menyimpan tautan video YouTube...");
       const { data: completed, error: completeError } = await supabase.functions.invoke("youtube-upload", {
         body: { action: "complete", publication_id: publicationId, youtube_video_id: youtubeVideoId }
       });
       if (completeError || !completed?.success) throw new Error(completed?.error || completeError?.message || "Video terunggah, tetapi status publikasi gagal diperbarui.");
+      setYoutubeUploadProgress("Video sudah terkirim. Memasang thumbnail...");
       let thumbnailMessage = "";
       try {
         for (let attempt = 0; attempt < 60; attempt++) {
