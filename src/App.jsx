@@ -1809,6 +1809,61 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   async function loadVideos(isRefresh = false) {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError("");
+
+    // Short Jadi membaca langsung dari tabel proyek Music Story baru.
+    // Jalur ini sengaja dipisahkan sebelum query arsip lama gv_video_projects.
+    if (isPortraitMusicResults) {
+      const { data: storyProjects, error: storyError } = await supabase.from("gv_music_story_projects")
+        .select("id,title,duration_seconds,render_status,render_progress,render_output_bucket,render_output_path,render_error,youtube_kit,thumbnail_asset_id,analysis_data,created_at,updated_at")
+        .eq("user_id", userId).eq("render_status", "completed").eq("render_output_bucket", "google-drive")
+        .not("render_output_path", "is", null).order("updated_at", { ascending: false });
+      if (storyError) {
+        setError("Gagal memuat Short dari proyek baru: " + storyError.message);
+        setVideos([]);
+      } else {
+        const shortStoryProjects = (storyProjects || []).filter(project =>
+          String(project.analysis_data?.visual_aspect_ratio || "").replace(/\\s/g, "") === "9:16"
+        );
+        const storyThumbnailIds = [...new Set(shortStoryProjects.map(project => project.thumbnail_asset_id).filter(Boolean))];
+        let storyThumbnailMap = {};
+        if (storyThumbnailIds.length) {
+          const { data: storyAssets } = await supabase.from("gv_media_assets")
+            .select("id,storage_path").in("id", storyThumbnailIds).eq("user_id", userId).eq("asset_type", "thumbnail");
+          const signedStoryThumbnails = await Promise.all((storyAssets || []).map(async asset => {
+            const { data: signed } = await supabase.storage.from("gv-thumbnails").createSignedUrl(asset.storage_path, 60 * 60);
+            return [asset.id, signed?.signedUrl || ""];
+          }));
+          storyThumbnailMap = Object.fromEntries(signedStoryThumbnails);
+        }
+        const shortRows = shortStoryProjects.map(project => ({
+          id: "music-story-" + project.id,
+          source_project_id: project.id,
+          title: project.title || "Short Music Story",
+          category: "MUSIC STORY",
+          aspect_ratio: "9:16",
+          output_duration_seconds: Number(project.duration_seconds || 0),
+          created_at: project.created_at,
+          updated_at: project.updated_at || project.created_at,
+          render_error: project.render_error || null,
+          render_status: project.render_status || "completed",
+          render_progress: Number(project.render_progress || 100),
+          output_bucket: project.render_output_bucket || "",
+          output_path: project.render_output_path || "",
+          videoUrl: "",
+          externalUrl: project.render_output_path || "",
+          thumbnail_asset_id: project.thumbnail_asset_id || null,
+          thumbnailUrl: storyThumbnailMap[project.thumbnail_asset_id] || "",
+          project_settings: { workflow_type: "music_story", youtube_kit: project.youtube_kit || {} },
+          shorts: []
+        }));
+        setVideos(shortRows);
+        const savedYoutubeKit = shortRows.find(video => video.project_settings?.youtube_kit && Object.keys(video.project_settings.youtube_kit).length)?.project_settings?.youtube_kit;
+        if (savedYoutubeKit) setYoutubeKit(savedYoutubeKit);
+      }
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     const { data, error: queryError } = await supabase.from("gv_video_projects")
       .select("id,title,quote_text,category,aspect_ratio,output_bucket,output_path,output_duration_seconds,created_at,updated_at,status,render_error,thumbnail_asset_id,music_asset_id,background_asset_id,typing_speed_ms,text_size,text_color,text_position,project_settings")
       .eq("user_id", userId).or("status.eq.completed,and(project_settings->>workflow_type.eq.kata_bijak_short,status.in.(failed,rendering,completed))").not("output_path", "is", null)
