@@ -23,6 +23,12 @@ function googleDrivePreviewUrl(url) {
   return match ? "https://drive.google.com/file/d/" + match[1] + "/preview" : value;
 }
 
+function googleDriveVideoUrl(url) {
+  const value = String(url || "");
+  const match = value.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i);
+  return match ? "https://drive.google.com/uc?export=download&id=" + match[1] : value;
+}
+
 async function downloadMp4Direct(url, filename) {
   if (!url) throw new Error("Tautan video tidak tersedia.");
   const response = await fetch(url);
@@ -2678,15 +2684,22 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       </div> :
       <div className={isLandscapeResults ? "video-results-grid landscape-family-list" : "video-results-grid"}>{visibleVideos.map((video, index) => <article className={"video-result-card " + (String(video.aspect_ratio || "").includes("16:9") ? "is-landscape" : "is-portrait")} key={video.id}>
         <div className={isLandscapeResults ? "video-result-main" : undefined}>
-        {video.externalUrl ? <div className="video-result-cover" style={{ position: "relative", display: "block", aspectRatio: String(video.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9", overflow: "hidden", background: "#080808" }}>
-          <iframe
+        {video.externalUrl ? <div className="video-result-cover" style={{ position: "relative", display: "block", width: "100%", aspectRatio: String(video.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9", overflow: "hidden", background: "#080808" }}>
+          {isPortraitMusicResults ? <video
+            src={googleDriveVideoUrl(video.externalUrl)}
+            title={"Putar " + (video.title || "Short Getaran Virtual")}
+            controls
+            playsInline
+            preload="metadata"
+            style={{ width: "100%", height: "100%", display: "block", objectFit: "contain", background: "#080808" }}
+          /> : <iframe
             src={googleDrivePreviewUrl(video.externalUrl)}
             title={"Putar " + (video.title || "video Getaran Virtual")}
-            allow="autoplay; encrypted-media"
+            allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
             loading="lazy"
             style={{ width: "100%", height: "100%", border: 0, display: "block" }}
-          />
+          />}
           <span className="video-result-status is-completed">SELESAI</span>
         </div> : <div className="video-result-cover" style={{ position: "relative", display: "flex", aspectRatio: String(video.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9", alignItems: "center", justifyContent: "center", overflow: "hidden", background: "#080808" }}>
           <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span></div>
