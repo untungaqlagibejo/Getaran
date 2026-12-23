@@ -106,21 +106,73 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
   ];
   const explicit = places.find(place => place.test.test(cue));
   const fallback = [
-    { name: "area pedestrian pusat kota", time: "pagi", detail: "trotoar lebar dan bangunan kota" },
-    { name: "halaman luar bangunan publik", time: "siang teduh", detail: "teras terbuka dan pilar" },
-    { name: "taman kota yang rindang", time: "sore", detail: "jalur taman dan ruang terbuka" },
+    { name: "area pedestrian pusat kota", time: "pagi", detail: "trotoar lebar, pertokoan, dan bangunan kota" },
+    { name: "halaman luar bangunan publik", time: "siang teduh", detail: "teras terbuka, pilar, dan halaman gedung" },
     { name: "gang permukiman Jawa yang tenang", time: "pagi", detail: "rumah sederhana dan jalan lingkungan" },
-    { name: "area halte transportasi umum", time: "sore mendung", detail: "halte dan jalur kendaraan" },
+    { name: "area halte transportasi umum", time: "sore mendung", detail: "halte, bangku tunggu, dan jalur kendaraan" },
     { name: "pelataran terbuka tepi kota", time: "senja", detail: "ruang terbuka dan siluet bangunan" }
   ];
-  const previousLocation = previous.length
-    ? (previous[previous.length - 1].match(/LOKASI ADEGAN(?:\s+\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim()
-    : "";
-  // Lokasi baru hanya dipilih jika konsep adegan memberi petunjuk tempat yang jelas.
-  // Tanpa petunjuk lokasi baru, pertahankan lokasi adegan sebelumnya.
-  let chosen = explicit || (previousLocation
-    ? { name: previousLocation, time: "waktu berlanjut secara wajar", detail: "lingkungan yang sama dengan adegan sebelumnya" }
-    : fallback[0]);
+  const previousLocation = previous.length ? (previous[previous.length - 1].match(/LOKASI ADEGAN(?:\\s+\\d+)?\\s*:\\s*([^.]+)/i) || [,""])[1].trim() : "";
+  const transitions = [
+    { from: /jalan pedestrian|area pedestrian|jalan kota/, to: [
+      { name: "area halte transportasi umum", time: "pagi beranjak siang", detail: "halte, bangku tunggu, dan lalu lintas kota" },
+      { name: "kawasan depan stasiun kereta", time: "siang", detail: "pintu stasiun, papan petunjuk, dan arus penumpang" },
+      { name: "pasar tradisional kawasan kota", time: "siang", detail: "kios, pedagang, dan pengunjung pasar" },
+      { name: "plaza atau alun-alun kota", time: "siang teduh", detail: "ruang terbuka, pepohonan, dan aktivitas warga" },
+      { name: "jembatan penyeberangan orang", time: "siang", detail: "tangga, pagar jembatan, dan panorama kota" },
+      { name: "gang pertokoan dan kawasan kuliner", time: "sore", detail: "deretan toko, papan nama, dan pengunjung" }
+    ] },
+    { from: /halte|terminal|stasiun|peron|kawasan depan stasiun/, to: [
+      { name: "area kedai kopi dekat stasiun", time: "sore", detail: "kedai kopi, meja kecil, dan orang yang singgah" },
+      { name: "trotoar kawasan pertokoan", time: "sore", detail: "etalase toko, pepohonan, dan pejalan kaki" },
+      { name: "taman kecil dekat pusat transportasi", time: "sore teduh", detail: "bangku taman, tanaman, dan jalur pejalan kaki" },
+      { name: "pelataran depan gedung stasiun", time: "sore", detail: "pintu stasiun dan area penjemputan" }
+    ] },
+    { from: /kafe|cafe|kedai kopi|warung|kawasan kuliner/, to: [
+      { name: "trotoar pertokoan sekitar kafe", time: "sore menjelang malam", detail: "etalase, lampu toko, dan pejalan kaki" },
+      { name: "taman kota yang rindang", time: "sore", detail: "jalur taman, pepohonan, dan bangku taman" },
+      { name: "toko buku dan sudut baca kota", time: "sore", detail: "etalase buku, jendela, dan suasana tenang" },
+      { name: "plaza pejalan kaki kawasan kota", time: "senja", detail: "ruang terbuka dan aktivitas warga" }
+    ] },
+    { from: /taman|plaza|alun-alun/, to: [
+      { name: "jalur pedestrian tepi sungai", time: "senja", detail: "jalur tepi air, pepohonan, dan pantulan cahaya" },
+      { name: "jembatan pejalan kaki di atas sungai", time: "senja", detail: "pagar jembatan, aliran sungai, dan cahaya langit" },
+      { name: "kawasan lapangan terbuka kota", time: "sore", detail: "lapangan dan aktivitas warga" },
+      { name: "tepi danau taman kota", time: "senja", detail: "tepian danau, air tenang, dan pepohonan" }
+    ] },
+    { from: /sungai|tepi air|jembatan pejalan|tepi danau/, to: [
+      { name: "gazebo tepi sungai", time: "senja menjelang malam", detail: "gazebo, aliran air, dan lampu kawasan" },
+      { name: "dermaga kecil di tepian air", time: "senja", detail: "dermaga kayu, perahu tertambat, dan permukaan air" },
+      { name: "jalan setapak kawasan tepi air", time: "senja", detail: "pepohonan, pagar pembatas, dan panorama air" },
+      { name: "pelataran panorama matahari terbenam", time: "senja", detail: "ruang terbuka dan cakrawala hangat" }
+    ] },
+    { from: /pedesaan|desa|gang permukiman|jalan kecil pedesaan/, to: [
+      { name: "warung sederhana di pinggir desa", time: "pagi menjelang siang", detail: "warung terbuka, bangku kayu, dan aktivitas warga" },
+      { name: "pematang sawah di pinggir kampung", time: "pagi", detail: "petak sawah, tanaman padi, dan jalan setapak" },
+      { name: "jembatan kecil penghubung desa", time: "siang teduh", detail: "jembatan, aliran irigasi, dan pepohonan" }
+    ] },
+    { from: /pantai|pesisir/, to: [
+      { name: "dermaga nelayan di pesisir", time: "senja", detail: "perahu nelayan, tali tambat, dan aktivitas pesisir" },
+      { name: "warung pantai sederhana", time: "senja", detail: "meja kayu, lampu warung, dan panorama laut" },
+      { name: "jalan pesisir dekat permukiman", time: "senja", detail: "rumah pesisir, perahu, dan garis pantai" }
+    ] },
+    { from: /interior rumah|rumah sederhana/, to: [
+      { name: "teras depan rumah", time: "pagi atau sore", detail: "teras, halaman kecil, dan pintu rumah" },
+      { name: "jalan lingkungan permukiman", time: "pagi atau sore", detail: "rumah tetangga, pagar, dan jalan lingkungan" },
+      { name: "halaman rumah dengan taman kecil", time: "sore", detail: "tanaman, kursi teras, dan suasana rumah" }
+    ] }
+  ];
+  const priorNames = previous.map(value => (value.match(/LOKASI ADEGAN(?:\\s+\\d+)?\\s*:\\s*([^.]+)/i) || [,""])[1].trim().toLowerCase()).filter(Boolean);
+  const previousTransition = transitions.find(item => item.from.test(previousLocation));
+  const nextOptions = previousTransition ? previousTransition.to.filter(place => !priorNames.includes(place.name.toLowerCase())) : [];
+  let chosen;
+  if (explicit) chosen = explicit;
+  else if (nextOptions.length && index > 0) {
+    const next = nextOptions[(index + priorNames.length) % nextOptions.length];
+    chosen = { ...next, detail: next.detail + "; perpindahan berlanjut secara wajar dari lokasi dan keadaan akhir klip sebelumnya" };
+  } else if (previousLocation) {
+    chosen = { name: previousLocation, time: "waktu berlanjut secara wajar", detail: "lingkungan yang sama dengan adegan sebelumnya; lanjutkan dari posisi akhir klip sebelumnya" };
+  } else chosen = fallback[Math.abs(Number(index) || 0) % fallback.length];
   const semantic = /tekad|kuat|tetep|tetap|ora nyerah|pantang|bertahan|sabar|rekasa|angel|susah|adhem|adem|mines|pait/.test(cue)
     ? "keteguhan hati menghadapi keadaan sulit"
     : /rindu|kangen|menunggu|menanti|ngenteni/.test(cue) ? "kerinduan dan penantian"
