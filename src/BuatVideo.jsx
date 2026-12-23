@@ -112,7 +112,7 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
     { name: "area halte transportasi umum", time: "sore mendung", detail: "halte, bangku tunggu, dan jalur kendaraan" },
     { name: "pelataran terbuka tepi kota", time: "senja", detail: "ruang terbuka dan siluet bangunan" }
   ];
-  const previousLocation = previous.length ? (previous[previous.length - 1].match(/LOKASI ADEGAN(?:\\s+\\d+)?\\s*:\\s*([^.]+)/i) || [,""])[1].trim() : "";
+  const previousLocation = previous.length ? (previous[previous.length - 1].match(/LOKASI ADEGAN(?:\s+\\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim() : "";
   const transitions = [
     { from: /jalan pedestrian|area pedestrian|jalan kota/, to: [
       { name: "area halte transportasi umum", time: "pagi beranjak siang", detail: "halte, bangku tunggu, dan lalu lintas kota" },
@@ -162,7 +162,7 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
       { name: "halaman rumah dengan taman kecil", time: "sore", detail: "tanaman, kursi teras, dan suasana rumah" }
     ] }
   ];
-  const priorNames = previous.map(value => (value.match(/LOKASI ADEGAN(?:\\s+\\d+)?\\s*:\\s*([^.]+)/i) || [,""])[1].trim().toLowerCase()).filter(Boolean);
+  const priorNames = previous.map(value => (value.match(/LOKASI ADEGAN(?:\s+\\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim().toLowerCase()).filter(Boolean);
   const previousTransition = transitions.find(item => item.from.test(previousLocation));
   const nextOptions = previousTransition ? previousTransition.to.filter(place => !priorNames.includes(place.name.toLowerCase())) : [];
   let chosen;
@@ -504,7 +504,7 @@ function auditAllScenePrompts(scenes, aspectRatio = "16:9") {
     const add = (level, message) => checks.push({ level, message });
     if (!prompt.trim()) add("error", "Prompt masih kosong.");
     if (!/BUAT SATU KLIP VIDEO/i.test(prompt)) add("warning", "Instruksi pembuatan klip tidak ditemukan.");
-    if (!new RegExp("RASIO ASPEK:\\s*" + (aspectRatio === "9:16" ? "9:16" : "16:9"), "i").test(prompt)) add("warning", "Rasio " + aspectRatio + " belum tercantum.");
+    if (!new RegExp("RASIO ASPEK:\s*" + (aspectRatio === "9:16" ? "9:16" : "16:9"), "i").test(prompt)) add("warning", "Rasio " + aspectRatio + " belum tercantum.");
     if (!/RESOLUSI:\s*360p/i.test(prompt)) add("warning", "Resolusi 360p belum tercantum.");
     if (!/Omni 1\.2 Flash/i.test(prompt)) add("warning", "Model Omni 1.2 Flash belum tercantum.");
     if (!/REFERENSI KARAKTER FLOW:/i.test(prompt)) add("warning", "Instruksi penggunaan karakter referensi Flow belum tercantum.");
@@ -567,10 +567,10 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
   const identity = "REFERENSI KARAKTER FLOW: Gunakan karakter utama yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian karakter utama. Jangan mengganti atau mengubah identitas karakter utama. Pertahankan karakter utama yang sama persis di seluruh klip.";
   const isOpening = Number(scene.number || 1) === 1;
   const environmentText = String(scene.environmentBible || environmentBible || "").trim();
-  const locationMatch = environmentText.match(/LOKASI ADEGAN(?:\\s+\\d+)?\\s*:\\s*([^.]+)/i);
+  const locationMatch = environmentText.match(/LOKASI ADEGAN(?:\s+\\d+)?\s*:\s*([^.]+)/i);
   const locationLabel = "LOKASI ADEGAN: " + (locationMatch ? locationMatch[1].trim() : "Lokasi sinematik yang sesuai dengan kesinambungan cerita.");
   const directionText = String(scene.sceneDirection || "").trim();
-  const actionText = directionText.replace(/^AKSI:\\s*/i, "").trim();
+  const actionText = directionText.replace(/^AKSI:\s*/i, "").trim();
   const actionLabel = "AKSI VISUAL KHUSUS ADEGAN: " + (actionText || "Tokoh melakukan aksi alami yang sesuai dengan perkembangan cerita dan kondisi lokasi.");
   const shared = [
     "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.",
