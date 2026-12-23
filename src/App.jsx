@@ -2750,14 +2750,16 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           </>}
           {video.render_status === "failed" && video.render_error && <p style={{ margin: "8px 0 0", fontSize: "13px" }}>{video.render_error}</p>}
         </div>}
-        {isFinishedVideoResults && <button type="button" className="video-result-download" disabled={youtubeKitBusyId === video.id || (video.project_settings?.workflow_type === "music_story" && video.render_status !== "completed")} onClick={() => createYoutubeKit(video)}>
-          {youtubeKitBusyId === video.id ? "Membuat Instrumen YT..." : "✦ Buat Instrumen YT"}
-        </button>}
-        {video.externalUrl && <a className="video-result-download" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
-        {isFinishedVideoResults && video.render_status !== "failed" && <button type="button" className="video-result-download" onClick={() => onPublish?.(video)}>↑ Upload ke YouTube</button>}
-        {video.project_settings?.workflow_type === "music_story" && <button className="video-result-download" type="button"
-          disabled={deletingId === video.id}
-          onClick={() => deleteMusicStoryResult(video)}>{deletingId === video.id ? "Menghapus..." : "Hapus dari daftar"}</button>}
+        {(isFinishedVideoResults || video.project_settings?.workflow_type === "music_story") && <div className={isPortraitMusicResults ? "short-result-actions" : "video-result-actions"}>
+          {isFinishedVideoResults && <button type="button" className="video-result-download action-instrument" disabled={youtubeKitBusyId === video.id || (video.project_settings?.workflow_type === "music_story" && video.render_status !== "completed")} onClick={() => createYoutubeKit(video)}>
+            {youtubeKitBusyId === video.id ? "Membuat Instrumen YT..." : "✦ Buat Instrumen YT"}
+          </button>}
+          {video.externalUrl && <a className="video-result-download action-drive" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
+          {isFinishedVideoResults && video.render_status !== "failed" && <button type="button" className="video-result-download action-upload" onClick={() => onPublish?.(video)}>↑ Upload ke YouTube</button>}
+          {video.project_settings?.workflow_type === "music_story" && <button className="video-result-download action-delete" type="button"
+            disabled={deletingId === video.id}
+            onClick={() => deleteMusicStoryResult(video)}>{deletingId === video.id ? "Menghapus..." : "Hapus dari daftar"}</button>}
+        </div>}
         {!video.externalUrl && video.videoUrl && <button className="video-result-download video-result-subtitle-edit" type="button"
           onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
           {!video.externalUrl && video.videoUrl && <button className="video-result-download" type="button"
