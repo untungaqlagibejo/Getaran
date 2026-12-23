@@ -479,6 +479,12 @@ function buildPreviousClipContinuity(explanation, sceneNumber) {
 function makePrompt(scene, character, visualStyle, storyConcept, environmentBible, aspectRatio = "16:9") {
   const identity = "REFERENSI KARAKTER FLOW: Gunakan hanya karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian. Jangan membuat deskripsi atau karakter pengganti. Pertahankan karakter yang sama persis di seluruh klip.";
   const isOpening = Number(scene.number || 1) === 1;
+  const environmentText = String(scene.environmentBible || environmentBible || "").trim();
+  const locationMatch = environmentText.match(/LOKASI ADEGAN(?:\\s+\\d+)?\\s*:\\s*([^.]+)/i);
+  const locationLabel = "LOKASI ADEGAN: " + (locationMatch ? locationMatch[1].trim() : "Lokasi sinematik yang sesuai dengan kesinambungan cerita.");
+  const directionText = String(scene.sceneDirection || "").trim();
+  const actionText = directionText.replace(/^AKSI:\\s*/i, "").trim();
+  const actionLabel = "AKSI VISUAL KHUSUS ADEGAN: " + (actionText || "Tokoh melakukan aksi alami yang sesuai dengan perkembangan cerita dan kondisi lokasi.");
   const shared = [
     "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.",
     "RASIO ASPEK: " + (aspectRatio === "9:16" ? "9:16 (vertikal)." : "16:9 (horizontal)."),
@@ -487,6 +493,8 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".",
     "",
     identity,
+    locationLabel,
+    actionLabel,
     "",
     "ARAHAN VISUAL: Buat satu adegan sinematik yang realistis dan sesuai dengan tema musik. Gerakan tubuh, ekspresi wajah, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Satu adegan kontinu, bukan montage. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh adegan. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
