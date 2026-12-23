@@ -512,7 +512,7 @@ function buildPreviousClipContinuity(explanation, sceneNumber) {
 }
 
 function makePrompt(scene, character, visualStyle, storyConcept, environmentBible, aspectRatio = "16:9") {
-  const identity = "REFERENSI KARAKTER FLOW: Gunakan hanya karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian. Jangan membuat deskripsi atau karakter pengganti. Pertahankan karakter yang sama persis di seluruh klip.";
+  const identity = "REFERENSI KARAKTER FLOW: Gunakan karakter utama yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian karakter utama. Jangan mengganti atau mengubah identitas karakter utama. Pertahankan karakter utama yang sama persis di seluruh klip.";
   const isOpening = Number(scene.number || 1) === 1;
   const environmentText = String(scene.environmentBible || environmentBible || "").trim();
   const locationMatch = environmentText.match(/LOKASI ADEGAN(?:\\s+\\d+)?\\s*:\\s*([^.]+)/i);
@@ -531,9 +531,10 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     locationLabel,
     actionLabel,
     "",
-    "ARAHAN VISUAL: Buat satu adegan sinematik yang realistis dan sesuai dengan tema musik. Gerakan tubuh, ekspresi wajah, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Satu adegan kontinu, bukan montage. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
+    "ARAHAN VISUAL: Buat satu adegan sinematik yang realistis dan sesuai dengan tema musik. Gerakan tubuh, ekspresi wajah, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Satu adegan kontinu, bukan montage. Karakter utama adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
+    "KARAKTER PENDUKUNG DAN KEHIDUPAN LATAR: Boleh tambahkan karakter lain selain karakter utama jika keberadaan mereka masuk akal dan sesuai dengan lokasi, waktu, situasi, serta kejadian adegan. Contohnya pejalan kaki di trotoar, pedagang dan pembeli di pasar, penumpang di halte atau stasiun, pengunjung di kafe, warga di lingkungan desa, atau orang yang berinteraksi langsung dengan tokoh utama bila cerita membutuhkannya. Beri mereka aktivitas kecil yang alami dan beragam, seperti berjalan, berbincang, bekerja, menunggu, bertransaksi, atau melintas. Jumlah dan perilaku mereka harus sesuai kepadatan tempat; jangan memenuhi setiap adegan dengan kerumunan. Karakter pendukung tidak harus memakai gambar referensi karakter utama dan tidak boleh menyerupai atau menggantikan karakter utama. Jaga wajah, pakaian, posisi, dan gerakan mereka wajar; hindari orang kembar/duplikat, gerakan seragam, tatapan ke kamera, atau interaksi yang tidak relevan. Karakter utama tetap menjadi fokus visual dan emosional, sementara lingkungan terasa hidup secara alami.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh adegan. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
-    "KONTINUITAS: Pertahankan karakter referensi Flow dan gaya visual yang sama. Jangan menambahkan teks, subtitle, logo, watermark, atau pemeran yang tidak diperlukan."
+    "KONTINUITAS: Pertahankan identitas karakter utama dari referensi Flow dan gaya visual yang sama. Karakter pendukung boleh berbeda antaradegan sesuai kebutuhan cerita; jaga kesinambungan hanya untuk karakter pendukung yang memang kembali muncul. Jangan menambahkan teks, subtitle, logo, atau watermark."
   ];
   if (isOpening) {
     return shared.concat([
