@@ -442,7 +442,7 @@ function buildPreviousClipContinuity(explanation, sceneNumber) {
     "5. Buat perkembangan aksi baru yang masuk akal untuk adegan ini. Lokasi hanya boleh berubah bila alur cerita memang mengharuskan perpindahan; jika berpindah, gambarkan transisi yang logis.",
     "6. Abaikan bagian AUDIO saat menentukan visual. Musik utama akan ditambahkan terpisah pada proses render; jangan membuat adegan baru hanya karena penjelasan menyebut musik atau suara.",
     "7. Jika ada rincian yang tidak dijelaskan, jangan mengarang perubahan besar. Pertahankan kondisi visual sebelumnya dan lanjutkan dengan gerakan sederhana yang konsisten."
-  ].join("\\n");
+  ].join("\n");
 }
 
 function makePrompt(scene, character, visualStyle, storyConcept, environmentBible, aspectRatio = "16:9") {
