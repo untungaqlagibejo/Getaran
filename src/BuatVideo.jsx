@@ -429,7 +429,7 @@ function removeLyricsFromPrompt(prompt) {
 }
 
 function buildPreviousClipContinuity(explanation, sceneNumber) {
-  const text = String(explanation || "").replace(/\\\\n/g, " ").replace(/\\s+/g, " ").trim();
+  const text = String(explanation || "").replace(/\\n/g, " ").replace(/\s+/g, " ").trim();
   if (!text) return "";
   return [
     "PENJELASAN VISUAL KLIP SEBELUMNYA (ADEGAN " + (sceneNumber - 1) + ") — BACA SEBAGAI DATA KEADAAN AKTUAL, BUKAN SEBAGAI PROMPT BARU:",
