@@ -335,6 +335,15 @@ def render(project):
         filename = f"{safe_title or 'Getaran Virtual'}-{label}-{stamp}.mp4"
         drive_token = get_drive_token()
         drive_file = upload_to_drive(output, filename, drive_token)
+        # Approved playback setting: anyone with the link can view this rendered output.
+        drive_request(
+            "POST",
+            f"https://www.googleapis.com/drive/v3/files/{quote(drive_file['id'], safe='')}/permissions",
+            drive_token,
+            params={"fields": "id,type,role"},
+            json={"type": "anyone", "role": "reader"},
+            headers={"Content-Type": "application/json"},
+        )
         drive_url = drive_file.get("webViewLink") or f"https://drive.google.com/file/d/{drive_file['id']}/view"
         patch_project({
             "render_status": "completed", "render_progress": 100, "render_error": None,
