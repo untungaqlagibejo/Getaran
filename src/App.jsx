@@ -1958,11 +1958,14 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           project_settings: { workflow_type: "music_story", youtube_kit: project.youtube_kit || {} },
           shorts: []
         }));
-        const combinedRows = [...rows, ...storyRows].sort((a, b) =>
+        // Short Jadi hanya menampilkan hasil dari alur Buat Short (Music Story 9:16).
+        // Jangan gabungkan arsip video lama dari gv_video_projects karena itu membuat
+        // video vertikal dari workflow terdahulu ikut tampil di menu Short Jadi.
+        const shortRows = storyRows.sort((a, b) =>
           new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0)
         );
-        setVideos(combinedRows);
-        const savedYoutubeKit = combinedRows.find(video => video.project_settings?.youtube_kit && Object.keys(video.project_settings.youtube_kit).length)?.project_settings?.youtube_kit;
+        setVideos(shortRows);
+        const savedYoutubeKit = shortRows.find(video => video.project_settings?.youtube_kit && Object.keys(video.project_settings.youtube_kit).length)?.project_settings?.youtube_kit;
         if (savedYoutubeKit) setYoutubeKit(savedYoutubeKit);
       } else {
         setVideos(rows);
