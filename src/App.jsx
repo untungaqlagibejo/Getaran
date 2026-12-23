@@ -1742,6 +1742,9 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [youtubeKitSaving, setYoutubeKitSaving] = useState(false);
   const [youtubeKitError, setYoutubeKitError] = useState("");
   const [youtubeKitNotice, setYoutubeKitNotice] = useState("");
+  const [youtubeUploadBusyId, setYoutubeUploadBusyId] = useState("");
+  const [youtubeUploadMessage, setYoutubeUploadMessage] = useState("");
+  const [youtubeUploadError, setYoutubeUploadError] = useState("");
 
   async function saveYoutubeKit() {
     if (!youtubeKit?.videoId || youtubeKitSaving) return;
@@ -1780,6 +1783,124 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       setYoutubeKitError("Gagal menyimpan instrumen: " + (saveError?.message || "Kesalahan tidak diketahui"));
     } finally {
       setYoutubeKitSaving(false);
+    }
+  }
+
+  async function uploadVideoDirectlyToYoutube(video) {
+    if (youtubeUploadBusyId) return;
+    if (!window.confirm("Upload video ini sekarang ke channel YouTube Getaran Virtual? Video akan langsung dipublikasikan.")) return;
+    const sourceProjectId = video.source_project_id;
+    if (!sourceProjectId) {
+      setYoutubeUploadError("ID proyek sumber video tidak ditemukan. Upload dibatalkan.");
+      return;
+    }
+    setYoutubeUploadBusyId(video.id);
+    setYoutubeUploadMessage("");
+    setYoutubeUploadError("");
+    let publicationId = "";
+    try {
+      const { data: connection, error: connectionError } = await supabase.functions.invoke("youtube-oauth", { body: { action: "status" } });
+      if (connectionError || !connection?.connected) {
+        throw new Error("Akun YouTube Getaran Virtual belum terhubung. Hubungkan kembali melalui Pengaturan.");
+      }
+      const { data: source, error: sourceError } = await supabase.from("gv_music_story_projects")
+        .select("id,title,render_status,render_output_bucket,render_output_path,youtube_kit")
+        .eq("id", sourceProjectId).eq("user_id", userId).maybeSingle();
+      if (sourceError) throw new Error("Gagal memeriksa video sumber: " + sourceError.message);
+      if (!source || source.render_status !== "completed" || !source.render_output_path) {
+        throw new Error("File video belum berstatus selesai atau lokasi file tidak tersedia.");
+      }
+      const savedKit = source.youtube_kit && typeof source.youtube_kit === "object" ? source.youtube_kit : {};
+      const generatedKit = buildRuleBasedYoutubeKit(video, video.title || "");
+      const uploadTitle = cleanYoutubeTitle(savedKit.title || generatedKit.title || video.title || "Getaran Virtual");
+      if (!uploadTitle) throw new Error("Judul YouTube tidak tersedia.");
+      const tagList = String(savedKit.tags || generatedKit.tags.join(", "))
+        .split(",").map(tag => tag.trim()).filter(Boolean);
+      const publicationPayload = {
+        user_id: userId,
+        source_type: "music_story",
+        project_id: null,
+        music_story_project_id: sourceProjectId,
+        youtube_title: uploadTitle,
+        description: String(savedKit.description || generatedKit.description || ""),
+        tags: tagList,
+        playlist_name: savedKit.playlist || savedKit.playlist_name || generatedKit.playlist_name || null,
+        scheduled_at: null,
+        status: "draft",
+        youtube_video_id: null,
+        error_message: null
+      };
+      const { data: publication, error: insertError } = await supabase.from("gv_video_publications")
+        .insert(publicationPayload).select("id").single();
+      if (insertError || !publication?.id) throw new Error("Gagal menyiapkan data upload: " + (insertError?.message || "ID publikasi tidak diterima."));
+      publicationId = publication.id;
+      const { data: prepared, error: prepareError } = await supabase.functions.invoke("youtube-upload", {
+        body: { action: "prepare", publication_id: publicationId }
+      });
+      if (prepareError || !prepared?.job_id) {
+        let detail = prepared?.error || prepareError?.message || "Railway tidak mengembalikan ID pekerjaan upload.";
+        const response = prepareError?.context;
+        if (response && typeof response.clone === "function") {
+          const payload = await response.clone().json().catch(() => null);
+          if (payload?.error) detail = String(payload.error);
+        }
+        throw new Error("Gagal menyiapkan upload YouTube: " + detail);
+      }
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      if (!accessToken) throw new Error("Sesi login GETARAN sudah berakhir. Silakan login ulang.");
+      const workerUrl = "https://youtube-upload-worker-production.up.railway.app";
+      let youtubeVideoId = "";
+      for (let attempt = 0; attempt < 1200; attempt++) {
+        const response = await fetch(workerUrl + "/status/" + encodeURIComponent(prepared.job_id), {
+          headers: { "Authorization": "Bearer " + accessToken }
+        });
+        const status = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(status.detail || "Gagal membaca status upload dari Railway.");
+        if (status.status === "completed" && status.youtube_video_id) {
+          youtubeVideoId = status.youtube_video_id;
+          break;
+        }
+        if (status.status === "failed") throw new Error(status.error || "Upload video ke YouTube gagal.");
+        if (attempt === 1199) throw new Error("Upload masih berjalan. Periksa status sebelum mencoba ulang.");
+        await new Promise(resolve => window.setTimeout(resolve, 3000));
+      }
+      if (!youtubeVideoId) throw new Error("Railway belum menyelesaikan upload YouTube.");
+      const { data: completed, error: completeError } = await supabase.functions.invoke("youtube-upload", {
+        body: { action: "complete", publication_id: publicationId, youtube_video_id: youtubeVideoId }
+      });
+      if (completeError || !completed?.success) throw new Error(completed?.error || completeError?.message || "Video terunggah, tetapi status publikasi gagal diperbarui.");
+      let thumbnailMessage = "";
+      try {
+        for (let attempt = 0; attempt < 60; attempt++) {
+          const { data: thumbnailResult, error: thumbnailError } = await supabase.functions.invoke("youtube-upload", {
+            body: { action: "set_thumbnail", publication_id: publicationId, youtube_video_id: youtubeVideoId }
+          });
+          if (thumbnailError) throw thumbnailError;
+          if (thumbnailResult?.status === "set" || thumbnailResult?.status === "skipped" || thumbnailResult?.status === "failed") {
+            thumbnailMessage = thumbnailResult.message || "";
+            break;
+          }
+          if (thumbnailResult?.status !== "pending") {
+            thumbnailMessage = thumbnailResult?.message || "Status thumbnail belum dapat dipastikan.";
+            break;
+          }
+          if (attempt === 59) thumbnailMessage = "YouTube masih memproses video; thumbnail belum dapat dipastikan.";
+          await new Promise(resolve => window.setTimeout(resolve, 10000));
+        }
+      } catch (thumbnailError) {
+        thumbnailMessage = "Video terkirim, tetapi pemasangan thumbnail gagal: " + (thumbnailError?.message || "silakan coba lagi.");
+      }
+      setYoutubeUploadMessage(["Video berhasil diunggah ke YouTube Getaran Virtual.", "https://youtu.be/" + youtubeVideoId, completed.warning, thumbnailMessage].filter(Boolean).join(" "));
+    } catch (uploadError) {
+      if (publicationId) {
+        await supabase.functions.invoke("youtube-upload", {
+          body: { action: "failed", publication_id: publicationId, error_message: uploadError instanceof Error ? uploadError.message : "Upload gagal." }
+        }).catch(() => {});
+      }
+      setYoutubeUploadError(uploadError instanceof Error ? uploadError.message : "Upload YouTube gagal.");
+    } finally {
+      setYoutubeUploadBusyId("");
     }
   }
 
@@ -2768,7 +2889,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             {youtubeKitBusyId === video.id ? "Membuat Instrumen YT..." : "✦ Buat Instrumen YT"}
           </button>}
           {video.externalUrl && <a className="video-result-download action-drive" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
-          {isFinishedVideoResults && video.render_status !== "failed" && <button type="button" className="video-result-download action-upload" onClick={() => onPublish?.(video)}>↑ Upload ke YouTube</button>}
+          {isFinishedVideoResults && video.render_status !== "failed" && <button type="button" className="video-result-download action-upload" disabled={youtubeUploadBusyId === video.id} onClick={() => uploadVideoDirectlyToYoutube(video)}>{youtubeUploadBusyId === video.id ? "Mengunggah ke YouTube..." : "↑ Upload ke YouTube"}</button>}
           {video.project_settings?.workflow_type === "music_story" && <button className="video-result-download action-delete" type="button"
             disabled={deletingId === video.id}
             onClick={() => deleteMusicStoryResult(video)}>{deletingId === video.id ? "Menghapus..." : "Hapus dari daftar"}</button>}
@@ -2804,6 +2925,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             </button>
           </div>}
         </div>
+        {(youtubeUploadMessage || youtubeUploadError) && <div className={youtubeUploadError ? "video-result-error" : "video-result-success"}>{youtubeUploadError || youtubeUploadMessage}</div>}
         <div className="video-result-info">
           <div className="video-result-actions">
           </div>
