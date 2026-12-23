@@ -1847,6 +1847,31 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           }));
           thumbnailMap = Object.fromEntries(signed);
         }
+        // Activate link-viewer access for completed Drive outputs so the in-app player can stream them.
+        // The account owner has explicitly approved this sharing setting.
+        const { data: currentSession } = await supabase.auth.getSession();
+        const userAccessToken = currentSession?.session?.access_token;
+        if (userAccessToken) {
+          await Promise.all(matchingProjects
+            .filter(project => project.render_status === "completed" && project.render_output_bucket === "google-drive")
+            .map(async project => {
+              try {
+                const response = await fetch("https://vqxepwpdfcunfdvrmtka.supabase.co/functions/v1/music-story-drive-worker-token", {
+                  method: "POST",
+                  headers: {
+                    "Authorization": "Bearer " + userAccessToken,
+                    "Content-Type": "application/json",
+                    "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY || ""
+                  },
+                  body: JSON.stringify({ action: "enable_playback", project_id: project.id })
+                });
+                const result = await response.json();
+                if (!response.ok) console.warn("Tidak dapat mengaktifkan pemutaran Drive:", result.error);
+              } catch (playbackError) {
+                console.warn("Gagal mengaktifkan pemutaran Drive:", playbackError);
+              }
+            }));
+        }
         const resultRows = matchingProjects.map(project => ({
           id: "music-story-" + project.id,
           source_project_id: project.id,
