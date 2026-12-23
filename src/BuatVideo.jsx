@@ -459,7 +459,7 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
   ].filter(Boolean).join("\n");
 }
 
-export default function BuatVideo({ userId, initialMusicFile = null, hideMusicPicker = false, renderAspectRatio = "16:9" }) {
+export default function BuatVideo({ userId, initialMusicFile = null, initialProjectId = "", hideMusicPicker = false, renderAspectRatio = "16:9" }) {
   const [title, setTitle] = useState("");
   const [music, setMusic] = useState(null);
   const [duration, setDuration] = useState(0);
@@ -815,6 +815,8 @@ export default function BuatVideo({ userId, initialMusicFile = null, hideMusicPi
     } catch (e) { setError("Gagal memuat proyek: " + e.message); }
     finally { setBusy(false); }
   }
+
+  useEffect(() => { if (initialProjectId) loadProject(initialProjectId); }, [initialProjectId]);
 
   async function refreshRenderStatus() {
     if (!projectId) return;
