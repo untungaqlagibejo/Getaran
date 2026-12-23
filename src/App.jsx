@@ -84,15 +84,22 @@ function youtubeUnicodeBold(value) {
 }
 
 function buildRuleBasedYoutubeKit(video, sourceText = "") {
-  const songTitle = cleanYoutubeTitle(String(video.title || "Musik Getaran Virtual").replace(/(?:\s*[-–—_]\s*)?(?:potongan|clip|cut|trim)(?:\s*\(\d+\))?$/i, "").replace(/\.(mp4|mov|mkv|webm)$/i, "").replace(/[_]+/g, " "));
-  const context = [songTitle, video.quote_text || "", video.category || "", sourceText].join(" ").trim();
+  const rawTitle = String(video.title || "Musik Getaran Virtual")
+    .replace(/\.(mp4|mov|mkv|webm)$/i, "")
+    .replace(/[_]+/g, " ")
+    .replace(/\s*[-–—|]+\s*(?:official\s+)?music\s+video\b.*$/i, "")
+    .replace(/\s*[-–—|]+\s*(?:potongan|short|clip|cut|trim)(?:\s*\(\d+\))?\s*$/i, "")
+    .replace(/[-–—]{2,}/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const songTitle = cleanYoutubeTitle(rawTitle || "Musik Getaran Virtual");
+  // Prompt Flow, storyboard, and production instructions are never publication metadata.
+  const context = [songTitle, video.quote_text || "", video.category || ""].join(" ").trim();
   const playlist = PLAYLISTS.includes(video.category) ? video.category : classifyCategory(context);
   const playlistDescription = PLAYLIST_DESCRIPTIONS[playlist] || PLAYLIST_DESCRIPTIONS["MUSIK AKUSTIK & SANTAI"];
   const youtubeTitle = cleanYoutubeTitle("🎵 " + songTitle.replace(/\s*[-–—|:]\s*(?:official music video|potongan|clip|cut|trim).*$/i, "") + " | Official Music Video");
-  const shortContext = String(sourceText || video.quote_text || "").replace(/\s+/g, " ").trim().slice(0, 5000);
   const description = [
     "🎵 " + youtubeUnicodeBold(songTitle) + "\n" + youtubeUnicodeBold("OFFICIAL MUSIC VIDEO") + " · Getaran Virtual",
-    shortContext ? "\n\n💬 " + youtubeUnicodeBold("CERITA LAGU") + "\n" + shortContext : "",
     "\n\n🎧 " + youtubeUnicodeBold("TENTANG MUSIK INI") + "\n" + playlistDescription,
     "\n\n❤️ " + youtubeUnicodeBold("DUKUNG GETARAN VIRTUAL") + "\nJika lagu ini menyentuh perasaanmu, bantu kami dengan Like 👍, bagikan 🔁, dan Subscribe 🔔. Tulis bagian favoritmu di kolom komentar!",
     "\n\n━━━━━━━━━━━━━━━━━━\n🎶 " + youtubeUnicodeBold("DENGARKAN · RASAKAN · BAGIKAN") + "\n#GetaranVirtual #MusikIndonesia #OfficialMusicVideo"
