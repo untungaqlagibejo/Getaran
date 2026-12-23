@@ -795,6 +795,7 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     if (!skipConfirmation && !window.confirm("Kirim video ini sekarang ke channel YouTube " + youtubeConnection.channel_title + "?" + scheduleText)) return false;
     setUploadingId(item.id); setError(""); setMessage("");
     try {
+      setYoutubeUploadProgress("Mengirim video ke antrean upload...");
       const { data: prepared, error: prepareError } = await supabase.functions.invoke("youtube-upload", {
         body: { action: "prepare", publication_id: item.id }
       });
@@ -828,10 +829,12 @@ function PublicationManager({ userId, initialProjectId = "" }) {
         await new Promise(resolve => window.setTimeout(resolve, 3000));
       }
       if (!uploadResult?.id) throw new Error("Railway belum menyelesaikan upload YouTube.");
+      setYoutubeUploadProgress("Upload selesai. Menyimpan tautan video YouTube...");
       const { data: completed, error: completeError } = await supabase.functions.invoke("youtube-upload", {
         body: { action: "complete", publication_id: item.id, youtube_video_id: uploadResult.id }
       });
       if (completeError || !completed?.success) throw new Error(completed?.error || completeError?.message || "Video terunggah, tetapi status publikasi gagal diperbarui.");
+      setYoutubeUploadProgress("Video sudah terkirim. Memasang thumbnail...");
       let thumbnailMessage = "";
       try {
         for (let attempt = 0; attempt < 60; attempt++) {
@@ -1745,6 +1748,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [youtubeUploadBusyId, setYoutubeUploadBusyId] = useState("");
   const [youtubeUploadMessage, setYoutubeUploadMessage] = useState("");
   const [youtubeUploadError, setYoutubeUploadError] = useState("");
+  const [youtubeUploadProgress, setYoutubeUploadProgress] = useState("");
 
   async function saveYoutubeKit() {
     if (!youtubeKit?.videoId || youtubeKitSaving) return;
@@ -1797,12 +1801,14 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     setYoutubeUploadBusyId(video.id);
     setYoutubeUploadMessage("");
     setYoutubeUploadError("");
+    setYoutubeUploadProgress("Memulai proses upload ke YouTube...");
     let publicationId = "";
     try {
       const { data: connection, error: connectionError } = await supabase.functions.invoke("youtube-oauth", { body: { action: "status" } });
       if (connectionError || !connection?.connected) {
         throw new Error("Akun YouTube Getaran Virtual belum terhubung. Hubungkan kembali melalui Pengaturan.");
       }
+      setYoutubeUploadProgress("Koneksi YouTube terverifikasi. Memeriksa file video...");
       const { data: source, error: sourceError } = await supabase.from("gv_music_story_projects")
         .select("id,title,render_status,render_output_bucket,render_output_path,youtube_kit")
         .eq("id", sourceProjectId).eq("user_id", userId).maybeSingle();
@@ -1812,6 +1818,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       }
       const savedKit = source.youtube_kit && typeof source.youtube_kit === "object" ? source.youtube_kit : {};
       const generatedKit = buildRuleBasedYoutubeKit(video, video.title || "");
+      setYoutubeKit({ videoId: video.id, videoTitle: video.title || "", title: savedKit.title || generatedKit.title, description: savedKit.description || generatedKit.description, tags: String(savedKit.tags || generatedKit.tags.join(", ")), playlist: savedKit.playlist || savedKit.playlist_name || generatedKit.playlist_name, publishAt: savedKit.publishAt || "" });
       const uploadTitle = cleanYoutubeTitle(savedKit.title || generatedKit.title || video.title || "Getaran Virtual");
       if (!uploadTitle) throw new Error("Judul YouTube tidak tersedia.");
       const tagList = String(savedKit.tags || generatedKit.tags.join(", "))
@@ -1830,6 +1837,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         youtube_video_id: null,
         error_message: null
       };
+      setYoutubeUploadProgress("Data publikasi siap. Menyiapkan antrean upload...");
       const { data: publication, error: insertError } = await supabase.from("gv_video_publications")
         .insert(publicationPayload).select("id").single();
       if (insertError || !publication?.id) throw new Error("Gagal menyiapkan data upload: " + (insertError?.message || "ID publikasi tidak diterima."));
@@ -1851,12 +1859,14 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       if (!accessToken) throw new Error("Sesi login GETARAN sudah berakhir. Silakan login ulang.");
       const workerUrl = "https://youtube-upload-worker-production.up.railway.app";
       let youtubeVideoId = "";
+      setYoutubeUploadProgress("Video sedang diunggah ke YouTube. Jangan tutup halaman ini...");
       for (let attempt = 0; attempt < 1200; attempt++) {
         const response = await fetch(workerUrl + "/status/" + encodeURIComponent(prepared.job_id), {
           headers: { "Authorization": "Bearer " + accessToken }
         });
         const status = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(status.detail || "Gagal membaca status upload dari Railway.");
+        if (status.status === "processing" && attempt % 4 === 0) setYoutubeUploadProgress("Upload sedang berjalan di server. Mohon tunggu...");
         if (status.status === "completed" && status.youtube_video_id) {
           youtubeVideoId = status.youtube_video_id;
           break;
@@ -1891,13 +1901,15 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       } catch (thumbnailError) {
         thumbnailMessage = "Video terkirim, tetapi pemasangan thumbnail gagal: " + (thumbnailError?.message || "silakan coba lagi.");
       }
-      setYoutubeUploadMessage(["Video berhasil diunggah ke YouTube Getaran Virtual.", "https://youtu.be/" + youtubeVideoId, completed.warning, thumbnailMessage].filter(Boolean).join(" "));
+      setYoutubeUploadProgress("");
+      setYoutubeUploadMessage(["✓ Video berhasil diunggah ke YouTube Getaran Virtual.", "https://youtu.be/" + youtubeVideoId, completed.warning, thumbnailMessage].filter(Boolean).join(" "));
     } catch (uploadError) {
       if (publicationId) {
         await supabase.functions.invoke("youtube-upload", {
           body: { action: "failed", publication_id: publicationId, error_message: uploadError instanceof Error ? uploadError.message : "Upload gagal." }
         }).catch(() => {});
       }
+      setYoutubeUploadProgress("");
       setYoutubeUploadError(uploadError instanceof Error ? uploadError.message : "Upload YouTube gagal.");
     } finally {
       setYoutubeUploadBusyId("");
@@ -2925,7 +2937,6 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             </button>
           </div>}
         </div>
-        {(youtubeUploadMessage || youtubeUploadError) && <div className={youtubeUploadError ? "video-result-error" : "video-result-success"}>{youtubeUploadError || youtubeUploadMessage}</div>}
         <div className="video-result-info">
           <div className="video-result-actions">
           </div>
@@ -2945,6 +2956,9 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             </button>
             {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
             {youtubeKitError && <div className="music-message error">{youtubeKitError}</div>}
+            {youtubeUploadBusyId === video.id && <div className="music-message" role="status" aria-live="polite">{youtubeUploadProgress || "Upload sedang berjalan..."}</div>}
+            {youtubeUploadMessage && youtubeKit?.videoId === video.id && <div className="music-message success" role="status">{youtubeUploadMessage}</div>}
+            {youtubeUploadError && youtubeKit?.videoId === video.id && <div className="music-message error" role="alert">{youtubeUploadError}</div>}
           </section>}
 
           {isLandscapeResults && video.aspect_ratio === "16:9" && !video.externalUrl && <div className="shorts-folder-panel">
