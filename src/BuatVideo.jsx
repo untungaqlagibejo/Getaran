@@ -90,12 +90,12 @@ function getConceptForScene(index, count, storyConcept) {
 
 
 function buildContinuationFromPreviousClip(explanation, sceneNumber) {
-  const source = String(explanation || "").replace(/\\n/g, " ").replace(/\\s+/g, " ").trim();
+  const source = String(explanation || "").replace(/\n/g, " ").replace(/\s+/g, " ").trim();
   if (!source) return null;
   const section = (label, nextLabels) => {
     const next = nextLabels.join("|");
     const match = source.match(new RegExp(label + "\\s*:?\\s*([\\s\\S]*?)(?=\\s*(?:" + next + ")\\s*:|$)", "i"));
-    return match ? match[1].replace(/^[-*•\\s]+|[-*•\\s]+$/g, "").trim() : "";
+    return match ? match[1].replace(/^[-*•\s]+|[-*•\s]+$/g, "").trim() : "";
   };
   const action = section("Aksi karakter", ["Posisi serta arah gerak di akhir klip", "Kondisi lokasi", "Pergerakan kamera", "Perubahan penting"]);
   const position = section("Posisi serta arah gerak di akhir klip", ["Kondisi lokasi", "Pergerakan kamera", "Perubahan penting"]);
