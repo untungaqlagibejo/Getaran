@@ -934,7 +934,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
       setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setStoryConcept(data.story_concept || ""); 
-      setMusicPath(data.audio_storage_path || ""); setMusic(null);
+      setMusicPath(data.audio_storage_path || ""); setMusic(null); setTrimSourceFile(null); setTrimmedMusicFile(null); setTrimBuffer(null);
       setEnvironmentBible(data.analysis_data?.environment_bible || "");
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
