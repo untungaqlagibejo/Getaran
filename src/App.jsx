@@ -2180,13 +2180,10 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     const seconds = Math.round(Number(value));
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   };
-  const ratioVideos = isLandscapeResults ? videos : isPortraitMusicResults
-    ? videos.filter(video => {
-        const ratio = String(video.aspect_ratio || "").replace(/\s/g, "").toLowerCase();
-        const workflow = video.project_settings?.workflow_type;
-        return ratio === "9:16" && workflow !== "music_story"
-          && String(video.category || "").toUpperCase() !== "MUSIC STORY";
-      })
+  // Short Jadi sudah difilter 9:16 dari tabel Music Story saat pemuatan.
+  // Jangan menyaring ulang berdasarkan kategori/jenis workflow di sini.
+  const ratioVideos = isLandscapeResults || isPortraitMusicResults
+    ? videos
     : activeRatio === "Semua"
       ? videos : videos.filter(video => String(video.aspect_ratio || "").includes(activeRatio));
   const visibleVideos = activeCategory === "Semua"
@@ -2595,7 +2592,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           onClick={() => setActiveRatio(option.value)}><strong>{option.label} ({count})</strong></button>;
       })}
     </div>}
-    <div className="video-results-category-tabs" role="tablist" aria-label="Filter kategori video">
+    {!isPortraitMusicResults && <div className="video-results-category-tabs" role="tablist" aria-label="Filter kategori video">
       {["Semua", ...categories].map(category => {
         const count = category === "Semua"
           ? videos.length
@@ -2604,8 +2601,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           aria-selected={activeCategory === category} className={activeCategory === category ? "active" : ""}
           onClick={() => setActiveCategory(category)}><strong>{category} ({count})</strong></button>;
       })}
-    </div>
-    {activeCategory !== "Semua" && <div style={{ margin: "12px 0 18px", padding: "14px 16px", borderRadius: "12px", background: "var(--panel, rgba(127,127,127,.08))", border: "1px solid var(--border, rgba(127,127,127,.18))" }}>
+    </div>}
+    {!isPortraitMusicResults && activeCategory !== "Semua" && <div style={{ margin: "12px 0 18px", padding: "14px 16px", borderRadius: "12px", background: "var(--panel, rgba(127,127,127,.08))", border: "1px solid var(--border, rgba(127,127,127,.18))" }}>
       <strong>{activeCategory}</strong>
       <p style={{ margin: "6px 0 0", lineHeight: 1.6 }}>{PLAYLIST_DESCRIPTIONS[activeCategory] || ""}</p>
     </div>}
@@ -2620,7 +2617,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       </div> :
       <div className={isLandscapeResults ? "video-results-grid landscape-family-list" : "video-results-grid"}>{visibleVideos.map((video, index) => <article className={"video-result-card " + (String(video.aspect_ratio || "").includes("16:9") ? "is-landscape" : "is-portrait")} key={video.id}>
         <div className={isLandscapeResults ? "video-result-main" : undefined}>
-        {video.externalUrl ? <div className="video-result-cover" style={{ position: "relative", display: "block", aspectRatio: "16 / 9", overflow: "hidden", background: "#080808" }}>
+        {video.externalUrl ? <div className="video-result-cover" style={{ position: "relative", display: "block", aspectRatio: String(video.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9", overflow: "hidden", background: "#080808" }}>
           <iframe
             src={googleDrivePreviewUrl(video.externalUrl)}
             title={"Putar " + (video.title || "video Getaran Virtual")}
@@ -2630,7 +2627,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             style={{ width: "100%", height: "100%", border: 0, display: "block" }}
           />
           <span className="video-result-status is-completed">SELESAI</span>
-        </div> : <div className="video-result-cover" style={{ position: "relative", display: "flex", aspectRatio: "16 / 9", alignItems: "center", justifyContent: "center", overflow: "hidden", background: "#080808" }}>
+        </div> : <div className="video-result-cover" style={{ position: "relative", display: "flex", aspectRatio: String(video.aspect_ratio || "").includes("9:16") ? "9 / 16" : "16 / 9", alignItems: "center", justifyContent: "center", overflow: "hidden", background: "#080808" }}>
           <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span></div>
           {video.project_settings?.workflow_type === "music_story" && <span className={"video-result-status " + (video.render_status === "failed" ? "is-failed" : "is-processing")}>
             {video.render_status === "failed" ? "GAGAL" : video.render_status === "queued" ? "MENUNGGU" : "SEDANG RENDER"}
