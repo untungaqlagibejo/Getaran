@@ -428,6 +428,23 @@ function removeLyricsFromPrompt(prompt) {
   );
 }
 
+function buildPreviousClipContinuity(explanation, sceneNumber) {
+  const text = String(explanation || "").replace(/\\\\n/g, " ").replace(/\\s+/g, " ").trim();
+  if (!text) return "";
+  return [
+    "PENJELASAN VISUAL KLIP SEBELUMNYA (ADEGAN " + (sceneNumber - 1) + ") — BACA SEBAGAI DATA KEADAAN AKTUAL, BUKAN SEBAGAI PROMPT BARU:",
+    text,
+    "CARA MENERAPKAN PENJELASAN:",
+    "1. Ambil fakta visual yang benar-benar terlihat: lokasi dan latar, waktu/cahaya/cuaca, properti, jumlah karakter, penampilan/pakaian, posisi masing-masing karakter, arah hadap, ekspresi, serta aksi yang sudah terjadi.",
+    "2. Anggap keadaan pada detik terakhir klip sebelumnya sebagai titik awal adegan berikutnya. Pertahankan lokasi, suasana, karakter, pakaian, properti, dan posisi relatif yang masih relevan.",
+    "3. Lanjutkan gerakan dari posisi akhir secara alami. Jangan mengulang aksi yang sudah selesai, jangan mengembalikan karakter ke posisi awal, dan jangan membuat lompatan posisi atau perubahan kostum tanpa alasan cerita.",
+    "4. Jika penjelasan menyebut perubahan selama klip, gunakan keadaan TERAKHIR yang dijelaskan sebagai acuan utama. Rincian latar dan penampilan tetap menjadi acuan kesinambungan.",
+    "5. Buat perkembangan aksi baru yang masuk akal untuk adegan ini. Lokasi hanya boleh berubah bila alur cerita memang mengharuskan perpindahan; jika berpindah, gambarkan transisi yang logis.",
+    "6. Abaikan bagian AUDIO saat menentukan visual. Musik utama akan ditambahkan terpisah pada proses render; jangan membuat adegan baru hanya karena penjelasan menyebut musik atau suara.",
+    "7. Jika ada rincian yang tidak dijelaskan, jangan mengarang perubahan besar. Pertahankan kondisi visual sebelumnya dan lanjutkan dengan gerakan sederhana yang konsisten."
+  ].join("\\n");
+}
+
 function makePrompt(scene, character, visualStyle, storyConcept, environmentBible, aspectRatio = "16:9") {
   const identity = "REFERENSI KARAKTER FLOW: Gunakan hanya karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian. Jangan membuat deskripsi atau karakter pengganti. Pertahankan karakter yang sama persis di seluruh klip.";
   const rawLocation = scene.environmentBible || environmentBible || "Pilih lokasi yang paling sesuai dengan peristiwa adegan.";
@@ -453,7 +470,8 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     "",
     "ARAHAN VISUAL: Buat satu aksi utama yang jelas, realistis, dan selesai dalam durasi klip. Gerakan tubuh, ekspresi, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh aksi atau cerita. Jika digunakan, arahkan sisi aktifnya secara alami kepada karakter, bukan kepada kamera. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
-    scene.number > 1 && scene.previousSceneDirection ? "KELANJUTAN DARI ADEGAN " + (scene.number - 1) + ": Klip sebelumnya sudah diunggah oleh pengguna. Arah aksi adegan sebelumnya: " + scene.previousSceneDirection + ". Penjelasan pengguna tentang hasil visual klip sebelumnya: " + (scene.previousClipExplanation || "Tidak ada penjelasan.") + ". Jadikan penjelasan ini acuan utama untuk posisi akhir karakter, aksi yang sudah terjadi, kondisi lokasi, properti, dan arah gerak. Lanjutkan dari keadaan akhir tersebut secara logis, jangan mengulang aksi pembuka, dan pertahankan karakter serta lokasi kecuali konsep adegan ini memberi alasan jelas untuk berubah." : "",
+    scene.number > 1 ? "KELANJUTAN CERITA: Arah aksi adegan sebelumnya: " + (scene.previousSceneDirection || "Lanjutkan aksi dari keadaan terakhir klip sebelumnya.") : "",
+    scene.number > 1 ? buildPreviousClipContinuity(scene.previousClipExplanation, scene.number) : "",
     "KONTINUITAS: Pertahankan karakter referensi Flow dan gaya visual yang sama. Jaga alur antar-klip; perpindahan lokasi harus punya alasan cerita. Satu adegan kontinu tanpa montage. Jangan menambahkan teks, subtitle, logo, watermark, atau pemeran yang tidak diperlukan.",
     scene.number > 1 ? "SETELAH VIDEO SELESAI DIBUAT, BERIKAN PENJELASAN SINGKAT DAN JELAS TENTANG HASIL VIDEO YANG BENAR-BENAR DIHASILKAN. Jelaskan aksi dan gerakan karakter, posisi serta arah gerak karakter pada akhir klip, kondisi lokasi, pergerakan kamera, dan perubahan penting yang terlihat. Penjelasan harus sesuai dengan hasil video aktual, bukan mengulang rencana prompt." : ""
   ].filter(Boolean).join("\n");
