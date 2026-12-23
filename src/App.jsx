@@ -3037,6 +3037,7 @@ function CafeSessionStudio({ userId }) {
 }
 function SettingsPanel() {
   const [drive, setDrive] = useState({ connected: false, google_email: "" });
+  const [youtube, setYoutube] = useState({ connected: false, channel_title: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -3048,16 +3049,29 @@ function SettingsPanel() {
     else setDrive({ connected: Boolean(data?.connected), google_email: data?.google_email || "" });
   }
 
+  async function refreshYoutube() {
+    if (!supabase) return;
+    const { data, error: statusError } = await supabase.functions.invoke("youtube-oauth", { body: { action: "status" } });
+    if (statusError) setError("Gagal memeriksa koneksi YouTube: " + statusError.message);
+    else setYoutube({ connected: Boolean(data?.connected), channel_title: data?.channel_title || "" });
+  }
+
   useEffect(() => {
     refreshDrive();
+    refreshYoutube();
     const params = new URLSearchParams(window.location.search);
-    const status = params.get("drive");
-    const detail = params.get("drive_message");
-    if (status === "connected") setMessage("Google Drive berhasil dihubungkan" + (detail ? ": " + detail : "."));
-    else if (status === "error") setError("Koneksi Google Drive gagal: " + (detail || "Silakan coba lagi."));
-    if (status) {
+    const driveStatus = params.get("drive");
+    const driveDetail = params.get("drive_message");
+    const youtubeStatus = params.get("youtube");
+    const youtubeDetail = params.get("youtube_message");
+    if (driveStatus === "connected") setMessage("Google Drive berhasil dihubungkan" + (driveDetail ? ": " + driveDetail : "."));
+    else if (driveStatus === "error") setError("Koneksi Google Drive gagal: " + (driveDetail || "Silakan coba lagi."));
+    if (youtubeStatus === "connected") setMessage("YouTube berhasil dihubungkan" + (youtubeDetail ? ": " + youtubeDetail : "."));
+    else if (youtubeStatus === "error") setError("Koneksi YouTube gagal: " + (youtubeDetail || "Silakan coba lagi."));
+    if (driveStatus || youtubeStatus) {
       window.history.replaceState({}, "", window.location.pathname + window.location.hash);
       refreshDrive();
+      refreshYoutube();
     }
   }, []);
 
@@ -3081,36 +3095,75 @@ function SettingsPanel() {
     else { setDrive({ connected: false, google_email: "" }); setMessage("Koneksi Google Drive telah diputus."); }
   }
 
+  async function connectYoutube() {
+    setBusy(true); setError(""); setMessage("");
+    const { data, error: invokeError } = await supabase.functions.invoke("youtube-oauth", { body: { action: "start" } });
+    setBusy(false);
+    if (invokeError || !data?.authorization_url) {
+      setError("Gagal memulai koneksi YouTube: " + (data?.error || invokeError?.message || "Konfigurasi OAuth belum lengkap."));
+      return;
+    }
+    window.location.assign(data.authorization_url);
+  }
+
+  async function disconnectYoutube() {
+    if (!window.confirm("Putuskan koneksi YouTube dari GETARAN VIRTUAL?")) return;
+    setBusy(true); setError(""); setMessage("");
+    const { error: invokeError } = await supabase.functions.invoke("youtube-oauth", { body: { action: "disconnect" } });
+    setBusy(false);
+    if (invokeError) setError("Gagal memutuskan YouTube: " + invokeError.message);
+    else { setYoutube({ connected: false, channel_title: "" }); setMessage("Koneksi YouTube telah diputus."); }
+  }
+
+  const cardStyle = { maxWidth: 760, marginTop: 22 };
+  const statusStyle = connected => ({
+    padding: "5px 10px", borderRadius: 20,
+    background: connected ? "#e7f6ec" : "#fff3e0",
+    color: connected ? "#18723a" : "#8a4b08",
+    fontSize: 13, fontWeight: 700
+  });
+
   return <section className="content">
     <div className="eyebrow">PREFERENSI WORKSPACE</div>
     <h1>Pengaturan</h1>
-    <p className="login-intro">Kelola semua koneksi layanan GETARAN dari satu tempat.</p>
-    <div className="feature-card" style={{maxWidth:760,marginTop:22}}>
+    <p className="login-intro">Hubungkan Google Drive untuk penyimpanan hasil produksi dan YouTube untuk publikasi video.</p>
+    <div className="feature-card" style={cardStyle}>
       <div className="card-icon blue">▣</div>
       <div className="card-kicker">INTEGRASI PENYIMPANAN</div>
       <h3>Google Drive</h3>
-      <p>Gunakan satu akun Google Drive untuk menyimpan hasil akhir video GETARAN.</p>
+      <p>Gunakan Google Drive untuk menyimpan musik, klip Flow, dan hasil akhir produksi.</p>
       <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",margin:"18px 0"}}>
         <strong>Status koneksi:</strong>
-        <span style={{padding:"5px 10px",borderRadius:20,background:drive.connected?"#e7f6ec":"#fff3e0",color:drive.connected?"#18723a":"#8a4b08",fontSize:13,fontWeight:700}}>
-          {drive.connected ? "Terhubung" : "Belum terhubung"}
-        </span>
+        <span style={statusStyle(drive.connected)}>{drive.connected ? "Terhubung" : "Belum terhubung"}</span>
       </div>
       {drive.connected && <p><strong>Akun:</strong> {drive.google_email || "Google Drive terhubung"}</p>}
-      <p><strong>Arsip lama:</strong><br/>File hasil render lama tetap tersimpan di Google Drive.</p>
       <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:16}}>
         {drive.connected
           ? <><button className="login-submit" type="button" onClick={connectDrive} disabled={busy}>{busy?"Memproses…":"Ganti akun Google"}</button><button className="logout-button" type="button" onClick={disconnectDrive} disabled={busy}>{busy?"Memproses…":"Putuskan koneksi"}</button></>
           : <button className="login-submit" type="button" onClick={connectDrive} disabled={busy}>{busy?"Menghubungkan…":"Hubungkan Google Drive"}</button>}
         <button className="logout-button" type="button" onClick={refreshDrive} disabled={busy}>Periksa koneksi</button>
       </div>
-      {message && <p style={{marginTop:14,color:"#18723a"}}>{message}</p>}
-      {error && <p style={{marginTop:14,color:"#b42318"}}>{error}</p>}
-      <p style={{marginTop:18,fontSize:12,opacity:.7}}>Koneksi Drive tetap tersimpan. Folder hasil render baru akan mengikuti alur Penyanyi Cewek.</p>
     </div>
+    <div className="feature-card" style={cardStyle}>
+      <div className="card-icon blue">▶</div>
+      <div className="card-kicker">INTEGRASI PUBLIKASI</div>
+      <h3>YouTube</h3>
+      <p>Hubungkan channel Getaran Virtual agar video panjang dan Short dapat disiapkan dan diunggah dari workspace.</p>
+      <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",margin:"18px 0"}}>
+        <strong>Status koneksi:</strong>
+        <span style={statusStyle(youtube.connected)}>{youtube.connected ? "Terhubung" : "Belum terhubung"}</span>
+      </div>
+      {youtube.connected && <p><strong>Channel:</strong> {youtube.channel_title || "Channel YouTube terhubung"}</p>}
+      <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:16}}>
+        {youtube.connected
+          ? <><button className="login-submit" type="button" onClick={connectYoutube} disabled={busy}>Ganti akun YouTube</button><button className="logout-button" type="button" onClick={disconnectYoutube} disabled={busy}>Putuskan koneksi</button></>
+          : <button className="login-submit" type="button" onClick={connectYoutube} disabled={busy}>{busy?"Menghubungkan…":"Hubungkan YouTube"}</button>}
+        <button className="logout-button" type="button" onClick={refreshYoutube} disabled={busy}>Periksa koneksi</button>
+      </div>
+    </div>
+    {(message || error) && <p role={error ? "alert" : "status"} style={{marginTop:14,color:error?"#b42318":"#18723a"}}>{error || message}</p>}
   </section>;
 }
-
 
 function RingkasanMusicTrending() {
   const [items, setItems] = useState([]);
