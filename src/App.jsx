@@ -1689,6 +1689,7 @@ function VideoStudio({ userId, initialProject }) {
 function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const isLandscapeResults = resultType === "landscape";
   const isPortraitMusicResults = resultType === "portrait-music";
+  const isFinishedVideoResults = isLandscapeResults || isPortraitMusicResults;
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -2585,10 +2586,10 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           </>}
           {video.render_status === "failed" && video.render_error && <p style={{ margin: "8px 0 0", fontSize: "13px" }}>{video.render_error}</p>}
         </div>}
-        {isLandscapeResults && <button type="button" className="video-result-download" disabled={youtubeKitBusyId === video.id || (video.project_settings?.workflow_type === "music_story" && video.render_status !== "completed")} onClick={() => createYoutubeKit(video)}>
+        {isFinishedVideoResults && <button type="button" className="video-result-download" disabled={youtubeKitBusyId === video.id || (video.project_settings?.workflow_type === "music_story" && video.render_status !== "completed")} onClick={() => createYoutubeKit(video)}>
           {youtubeKitBusyId === video.id ? "Membuat Instrumen YT..." : "✦ Buat Instrumen YT"}
         </button>}
-        {isLandscapeResults && <div className="youtube-kit-thumbnail-upload">
+        {isFinishedVideoResults && <div className="youtube-kit-thumbnail-upload">
           <label className="video-result-management-item" htmlFor={"youtube-kit-thumbnail-" + video.id}
             style={{ cursor: uploadingThumbnailId === video.id ? "wait" : "pointer", opacity: uploadingThumbnailId === video.id ? 0.65 : 1 }}>
             {uploadingThumbnailId === video.id ? "Mengunggah Thumbnail..." : "＋ Tambahkan Thumbnail"}
@@ -2601,6 +2602,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           {video.thumbnailUrl && <img src={video.thumbnailUrl} alt="Thumbnail YouTube yang dipilih" style={{ display: "block", width: "100%", maxWidth: 420, aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 8, marginTop: 8 }} />}
         </div>}
         {video.externalUrl && <a className="video-result-download" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
+        {isFinishedVideoResults && video.render_status !== "failed" && <button type="button" className="video-result-download" onClick={() => onPublish?.(video)}>↑ Upload ke YouTube</button>}
         {video.project_settings?.workflow_type === "music_story" && <button className="video-result-download" type="button"
           disabled={deletingId === video.id}
           onClick={() => deleteMusicStoryResult(video)}>{deletingId === video.id ? "Menghapus..." : "Hapus dari daftar"}</button>}
@@ -2641,7 +2643,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           <span className="video-result-category">{displayCategory(video.category)}</span>
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
-          {isLandscapeResults && youtubeKit?.videoId === video.id && <section className="youtube-kit-inline" aria-label="Paket publikasi YouTube">
+          {isFinishedVideoResults && youtubeKit?.videoId === video.id && <section className="youtube-kit-inline" aria-label="Paket publikasi YouTube">
             <div className="youtube-kit-inline-heading"><strong>PAKET PUBLIKASI YOUTUBE</strong><span>{youtubeKit.videoTitle}</span></div>
             <label>Judul YouTube<input maxLength={100} value={youtubeKit.title} onChange={event => setYoutubeKit(current => ({ ...current, title: event.target.value }))} /></label>
             <label>Deskripsi YouTube<textarea rows={7} value={youtubeKit.description} onChange={event => setYoutubeKit(current => ({ ...current, description: event.target.value }))} /></label>
