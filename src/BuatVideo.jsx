@@ -102,7 +102,7 @@ function buildContinuationFromPreviousClip(explanation, sceneNumber) {
   const location = section("Kondisi lokasi", ["Pergerakan kamera", "Perubahan penting"]);
   if (!position && !location && !action) return null;
   const locationSentence = location.match(/[^.!?]+[.!?]?/)?.[0]?.trim() || location || "lokasi yang sama seperti keadaan terakhir klip sebelumnya";
-  const continuationAction = /duduk|kursi|bangku|bersandar/i.test(position)
+  const continuationAction = /duduk|bersandar/i.test(position)
     ? "Pertahankan posisi duduk atau gerakan menuju duduk yang sudah dimulai; selesaikan gerakan itu dengan wajar, lalu tunjukkan gestur kecil yang sesuai."
     : /berjalan|melangkah|bergerak menjauh|menuju/i.test(position)
       ? "Lanjutkan langkah dari arah dan posisi terakhir yang dijelaskan; jangan mengulang perjalanan yang sudah selesai atau membalik arah tanpa alasan."
