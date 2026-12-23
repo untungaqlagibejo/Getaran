@@ -662,7 +662,10 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
     : [];
   const priorNames = previous.map(value => (value.match(/LOKASI ADEGAN(?:\s+\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim().toLowerCase()).filter(Boolean);
   const previousTransition = transitions.find(item => item.from.test(previousLocation));
-  const nextOptions = previousTransition ? previousTransition.to.filter(place => !priorNames.includes(place.name.toLowerCase())) : expandedOptions;
+  const nextOptions = [
+    ...(previousTransition ? previousTransition.to.filter(place => !priorNames.includes(place.name.toLowerCase())) : []),
+    ...expandedOptions.filter(place => !previousTransition?.to.some(existing => existing.name.toLowerCase() === place.name.toLowerCase()))
+  ];
   let chosen;
   if (explicit) chosen = explicit;
   else if (nextOptions.length && index > 0) {
