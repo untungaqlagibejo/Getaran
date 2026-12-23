@@ -955,14 +955,45 @@ function buildSceneDirection(index, count, conceptText, storyConcept, variation 
     "Tokoh berjalan dari latar yang ramai menuju area yang lebih tenang.",
     "Tokoh memperhatikan perubahan suasana di sekitarnya, lalu mengambil keputusan untuk bergerak."
   ];
-  const actions = matched ? matched.actions : defaultActions;
+  const environmentCue = String(sceneEnvironment || "").toLowerCase();
+  const variedActions = [
+    "Tokoh duduk santai di bangku atau kursi yang memang tersedia, mengamati suasana sekitar tanpa berpindah tempat.",
+    "Tokoh berdiri tenang di dekat area yang sesuai, menikmati pemandangan dan menunjukkan ekspresi yang selaras dengan cerita.",
+    "Tokoh bersandar secara wajar pada pagar atau dinding yang tersedia, terdiam sejenak sambil memandang kejauhan.",
+    "Tokoh berbincang singkat dan alami dengan karakter pendukung yang relevan, tanpa menjadikan interaksi sebagai adegan berlebihan.",
+    "Tokoh melakukan aktivitas kecil yang sesuai tempat, seperti melihat etalase, membaca papan informasi, atau memperhatikan lingkungan.",
+    "Tokoh berhenti untuk menikmati minuman atau makanan jika tersedia secara wajar di lokasi, lalu menunjukkan reaksi yang natural.",
+    "Tokoh duduk di dekat jendela atau area teduh, memandang keluar dan larut dalam pikirannya.",
+    "Tokoh mengamati aktivitas orang-orang di sekitarnya dari posisi diam, dengan perubahan ekspresi dan gestur yang halus."
+  ];
+  if (/halte|terminal|stasiun|peron|kereta|bandara|pelabuhan|kendaraan/.test(environmentCue)) {
+    variedActions.push(
+      "Tokoh duduk menunggu di bangku area transportasi sambil memperhatikan papan informasi.",
+      "Tokoh naik atau turun dari transportasi yang memang terlihat di lokasi dengan gerakan yang wajar."
+    );
+  }
+  if (/kafe|cafe|kedai|warung|restoran|kuliner|meja makan/.test(environmentCue)) {
+    variedActions.push(
+      "Tokoh duduk di meja kafe, mengaduk minuman perlahan sambil memandang suasana di luar.",
+      "Tokoh memesan atau menerima minuman dari pelayan dengan interaksi singkat yang alami."
+    );
+  }
+  if (/taman|danau|sungai|pantai|dermaga|pesisir|bukit|gunung|hutan/.test(environmentCue)) {
+    variedActions.push(
+      "Tokoh duduk menikmati pemandangan alam dari tempat duduk atau tepian yang aman.",
+      "Tokoh berdiri diam menikmati angin dan pemandangan, dengan gerakan rambut serta pakaian yang lembut."
+    );
+  }
+  const actions = [...(matched ? matched.actions : defaultActions), ...variedActions];
   const cameras = [
     "tracking tiga-perempat dari depan.",
     "follow shot stabil dari belakang.",
     "side tracking sejajar dengan gerak tokoh.",
-    "wide shot statis, tokoh melintasi frame.",
+    "wide shot statis dengan tokoh tetap atau bergerak seperlunya di dalam frame.",
     "medium profile dengan gerak kamera perlahan mendekat.",
-    "low-angle tracking yang tetap natural."
+    "low-angle tracking yang tetap natural.",
+    "medium shot statis yang menangkap ekspresi dan gestur alami.",
+    "wide shot statis yang memperlihatkan tokoh dan kehidupan lingkungan."
   ];
   const candidates = [];
   actions.forEach((action, actionIndex) => {
@@ -1109,6 +1140,7 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     actionLabel,
     "",
     "ARAHAN VISUAL: Buat satu adegan sinematik yang realistis dan sesuai dengan tema musik. Gerakan tubuh, ekspresi wajah, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Satu adegan kontinu, bukan montage. Karakter utama adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
+    "VARIASI AKTIVITAS KARAKTER: Karakter utama tidak harus selalu berjalan atau berpindah tempat. Pilih aktivitas yang paling sesuai dengan cerita dan lokasi pada klip ini. Variasikan secara alami antara duduk, berdiri, menunggu, mengamati pemandangan, bersandar, berbincang, berinteraksi dengan benda atau lingkungan, makan/minum, menggunakan transportasi, dan berjalan hanya ketika alur memang membutuhkannya. Jangan menjadikan berjalan sebagai aksi otomatis di setiap klip. Berikan jeda tenang dan momen diam yang tetap ekspresif; sesuaikan posisi tubuh dengan fasilitas yang benar-benar ada di lokasi. Hindari mengulang aktivitas dominan pada klip sebelumnya kecuali kesinambungan cerita memang mengharuskannya.",
     "KARAKTER PENDUKUNG DAN KEHIDUPAN LATAR: Boleh tambahkan karakter lain selain karakter utama jika keberadaan mereka masuk akal dan sesuai dengan lokasi, waktu, situasi, serta kejadian adegan. Contohnya pejalan kaki di trotoar, pedagang dan pembeli di pasar, penumpang di halte atau stasiun, pengunjung di kafe, warga di lingkungan desa, atau orang yang berinteraksi langsung dengan tokoh utama bila cerita membutuhkannya. Beri mereka aktivitas kecil yang alami dan beragam, seperti berjalan, berbincang, bekerja, menunggu, bertransaksi, atau melintas. Jumlah dan perilaku mereka harus sesuai kepadatan tempat; jangan memenuhi setiap adegan dengan kerumunan. Karakter pendukung tidak harus memakai gambar referensi karakter utama dan tidak boleh menyerupai atau menggantikan karakter utama. Jaga wajah, pakaian, posisi, dan gerakan mereka wajar; hindari orang kembar/duplikat, gerakan seragam, tatapan ke kamera, atau interaksi yang tidak relevan. Karakter utama tetap menjadi fokus visual dan emosional, sementara lingkungan terasa hidup secara alami.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh adegan. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
     "KONTINUITAS: Pertahankan identitas karakter utama dari referensi Flow dan gaya visual yang sama. Karakter pendukung boleh berbeda antaradegan sesuai kebutuhan cerita; jaga kesinambungan hanya untuk karakter pendukung yang memang kembali muncul. Jangan menambahkan subtitle atau watermark.",
