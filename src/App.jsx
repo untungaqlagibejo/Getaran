@@ -1822,7 +1822,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         setVideos([]);
       } else {
         const shortStoryProjects = (storyProjects || []).filter(project =>
-          String(project.analysis_data?.visual_aspect_ratio || "").replace(/\\s/g, "") === "9:16"
+          String(project.analysis_data?.visual_aspect_ratio || "").trim() === "9:16"
         );
         const storyThumbnailIds = [...new Set(shortStoryProjects.map(project => project.thumbnail_asset_id).filter(Boolean))];
         let storyThumbnailMap = {};
