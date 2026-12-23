@@ -199,7 +199,15 @@ function alignSceneDirectionToEnvironment(direction, environment, index, previou
     "Tokoh melewati deretan pot tanaman di depan gedung, berhenti sejenak, lalu berjalan menuju pintu masuk.",
     "Tokoh melihat jam tangannya, mempercepat langkah, lalu berbelok memasuki gang di antara bangunan.",
     "Tokoh berdiri di tepi jalan untuk membiarkan rombongan pejalan kaki lewat, kemudian melanjutkan langkah ke arah berlawanan.",
-    "Tokoh melewati area bangku publik, meletakkan tas sebentar, mengambilnya kembali, lalu berjalan menuju persimpangan."
+    "Tokoh melewati area bangku publik, meletakkan tas sebentar, mengambilnya kembali, lalu berjalan menuju persimpangan.",
+    "Tokoh berhenti di depan peta kawasan, menelusuri arah dengan jari, lalu berjalan menuju lokasi yang dipilih.",
+    "Tokoh melewati pintu putar gedung perkantoran dan keluar ke pelataran sisi lainnya.",
+    "Tokoh berjalan menuruni jalur landai menuju terowongan pedestrian, lalu muncul di sisi jalan yang berbeda.",
+    "Tokoh menepi untuk menerima panggilan telepon, mendengarkan sejenak, lalu menyimpan ponsel dan bergerak lagi.",
+    "Tokoh melewati pedagang kaki lima, berhenti untuk membeli makanan ringan, lalu berjalan sambil membawanya.",
+    "Tokoh melangkah melewati deretan tiang pembatas, kemudian memasuki halaman depan sebuah gedung.",
+    "Tokoh menunggu pintu gedung terbuka, masuk ke lobi, lalu berjalan menuju pintu keluar di sisi lain.",
+    "Tokoh berhenti untuk membantu mengambil barang yang terjatuh di trotoar, lalu melanjutkan perjalanannya."
   ];
   if (!options) return direction;
   const previous = new Set((Array.isArray(previousDirections) ? previousDirections : [])
