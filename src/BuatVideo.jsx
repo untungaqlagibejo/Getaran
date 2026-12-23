@@ -1064,7 +1064,26 @@ function buildPreviousClipContinuity(explanation, sceneNumber) {
   ].join("\n");
 }
 
-function makePrompt(scene, character, visualStyle, storyConcept, environmentBible, aspectRatio = "16:9") {
+function getBrandAppearanceScenes(totalScenes, seedText) {
+  const total = Math.max(0, Number(totalScenes) || 0);
+  const count = Math.min(10, total);
+  if (!count) return [];
+  let seed = 2166136261;
+  for (const char of String(seedText || "Getaran Virtual")) {
+    seed ^= char.charCodeAt(0);
+    seed = Math.imul(seed, 16777619);
+  }
+  const chosen = [];
+  for (let slot = 0; slot < count; slot++) {
+    const start = Math.floor(slot * total / count);
+    const end = Math.max(start + 1, Math.floor((slot + 1) * total / count));
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    chosen.push(start + (seed % (end - start)));
+  }
+  return chosen.map(index => index + 1);
+}
+
+function makePrompt(scene, character, visualStyle, storyConcept, environmentBible, aspectRatio = "16:9", totalScenes = 1) {
   const identity = "REFERENSI KARAKTER FLOW: Gunakan karakter utama yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian karakter utama. Jangan mengganti atau mengubah identitas karakter utama. Pertahankan karakter utama yang sama persis di seluruh klip.";
   const isOpening = Number(scene.number || 1) === 1;
   const environmentText = String(scene.environmentBible || environmentBible || "").trim();
@@ -1073,6 +1092,11 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
   const directionText = String(scene.sceneDirection || "").trim();
   const actionText = directionText.replace(/^AKSI:\s*/i, "").trim();
   const actionLabel = "AKSI VISUAL KHUSUS ADEGAN: " + (actionText || "Tokoh melakukan aksi alami yang sesuai dengan perkembangan cerita dan kondisi lokasi.");
+  const brandScenes = aspectRatio === "9:16" ? [] : getBrandAppearanceScenes(totalScenes, storyConcept + "|" + totalScenes);
+  const showBrand = brandScenes.includes(Number(scene.number || 1));
+  const brandInstruction = showBrand
+    ? "PENEMPATAN IDENTITAS MEREK: Tampilkan tepat satu logo dengan tulisan yang terbaca persis \"Getaran Virtual\" sebagai bagian alami dari properti/latar adegan ini. Pilih secara kreatif dan acak satu media yang paling cocok dengan lokasi, misalnya banner acara kecil, baliho pinggir jalan, papan nama toko/kafe, stiker pada kaca atau benda, poster, papan informasi, atau media fisik lain yang wajar. Acak posisi dalam komposisi dan jenis medianya; jangan menutupi wajah, tubuh, aksi utama, atau momen emosional. Logo harus terlihat sekilas, proporsional, realistis, tidak menjadi fokus utama, dan bukan overlay digital."
+    : "IDENTITAS MEREK: Jangan tampilkan tulisan atau logo Getaran Virtual pada klip ini.";
   const shared = [
     "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.",
     "RASIO ASPEK: " + (aspectRatio === "9:16" ? "9:16 (vertikal)." : "16:9 (horizontal)."),
@@ -1087,7 +1111,8 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     "ARAHAN VISUAL: Buat satu adegan sinematik yang realistis dan sesuai dengan tema musik. Gerakan tubuh, ekspresi wajah, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Satu adegan kontinu, bukan montage. Karakter utama adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "KARAKTER PENDUKUNG DAN KEHIDUPAN LATAR: Boleh tambahkan karakter lain selain karakter utama jika keberadaan mereka masuk akal dan sesuai dengan lokasi, waktu, situasi, serta kejadian adegan. Contohnya pejalan kaki di trotoar, pedagang dan pembeli di pasar, penumpang di halte atau stasiun, pengunjung di kafe, warga di lingkungan desa, atau orang yang berinteraksi langsung dengan tokoh utama bila cerita membutuhkannya. Beri mereka aktivitas kecil yang alami dan beragam, seperti berjalan, berbincang, bekerja, menunggu, bertransaksi, atau melintas. Jumlah dan perilaku mereka harus sesuai kepadatan tempat; jangan memenuhi setiap adegan dengan kerumunan. Karakter pendukung tidak harus memakai gambar referensi karakter utama dan tidak boleh menyerupai atau menggantikan karakter utama. Jaga wajah, pakaian, posisi, dan gerakan mereka wajar; hindari orang kembar/duplikat, gerakan seragam, tatapan ke kamera, atau interaksi yang tidak relevan. Karakter utama tetap menjadi fokus visual dan emosional, sementara lingkungan terasa hidup secara alami.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh adegan. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
-    "KONTINUITAS: Pertahankan identitas karakter utama dari referensi Flow dan gaya visual yang sama. Karakter pendukung boleh berbeda antaradegan sesuai kebutuhan cerita; jaga kesinambungan hanya untuk karakter pendukung yang memang kembali muncul. Jangan menambahkan teks, subtitle, logo, atau watermark."
+    "KONTINUITAS: Pertahankan identitas karakter utama dari referensi Flow dan gaya visual yang sama. Karakter pendukung boleh berbeda antaradegan sesuai kebutuhan cerita; jaga kesinambungan hanya untuk karakter pendukung yang memang kembali muncul. Jangan menambahkan subtitle atau watermark.",
+    brandInstruction
   ];
   if (isOpening) {
     return shared.concat([
@@ -1424,7 +1449,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         previousClipExplanation: previousScene?.clipExplanation || ""
       };
       const inferredCharacter = buildAutomaticCharacter(title, activeStory, inferSongCharacterGender(title, activeStory));
-      scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, activeStory, activeEnvironment, renderAspectRatio);
+      scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, activeStory, activeEnvironment, renderAspectRatio, currentScenes.length);
       if (!scene.prompt || !scene.prompt.trim()) throw new Error("Prompt adegan " + (index + 1) + " kosong.");
       const next = currentScenes.map((item, itemIndex) => itemIndex === index ? scene : item);
       const batchIssues = validateStoryboardBatch([scene]);
@@ -1709,7 +1734,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         <textarea rows={7} value={scene.prompt} disabled={!String(scene.prompt || "").trim()} placeholder="Prompt adegan ini akan tersedia setelah video dan penjelasan adegan sebelumnya tersimpan." onChange={e => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: e.target.value } : s)); }} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.5, opacity: !String(scene.prompt || "").trim() ? .6 : 1 }}/>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
           <button type="button" style={buttonStyle} onClick={() => navigator.clipboard?.writeText(scene.prompt).then(() => setNotice("Prompt adegan " + scene.number + " disalin."))}>Salin Prompt Flow</button>
-          <button type="button" disabled={!String(scene.prompt || "").trim() || (index > 0 && (!(scenes[index - 1]?.clip_storage_path || scenes[index - 1]?.videoPath) || !String(scenes[index - 1]?.clipExplanation || "").trim() || scenes[index - 1]?.clipExplanationSaved !== true)) || busy} style={{ ...buttonStyle, background: "#475467", opacity: !String(scene.prompt || "").trim() || (index > 0 && (!(scenes[index - 1]?.clip_storage_path || scenes[index - 1]?.videoPath) || !String(scenes[index - 1]?.clipExplanation || "").trim() || scenes[index - 1]?.clipExplanationSaved !== true)) ? .45 : 1 }} onClick={() => { const previous = index > 0 ? scenes[index - 1] : null; if (index > 0 && (!previous || !(previous.clip_storage_path || previous.videoPath) || !String(previous.clipExplanation || "").trim() || previous.clipExplanationSaved !== true)) { setError("Prompt hanya dapat dibuat ulang setelah video dan penjelasan adegan sebelumnya tersimpan."); setNotice(""); return; } setPromptAudit(null); setScenes(current => current.map((s,i) => { if (i !== index) return s; const promptRevision = (s.promptRevision || 0) + 1; const updated = { ...s, previousPrompt: s.prompt, promptRevision, previousClipExplanation: previous?.clipExplanation || "", sceneDirection: buildSceneDirection(i, current.length, s.conceptCue || getConceptForScene(i, current.length, storyConcept), storyConcept, promptRevision, current.slice(0, i).map(item => item.sceneDirection), s.environmentBible) }; return { ...updated, prompt: makePrompt(updated, character, visualStyle, storyConcept, environmentBible, renderAspectRatio) }; })); }}>Buat Ulang Prompt</button>
+          <button type="button" disabled={!String(scene.prompt || "").trim() || (index > 0 && (!(scenes[index - 1]?.clip_storage_path || scenes[index - 1]?.videoPath) || !String(scenes[index - 1]?.clipExplanation || "").trim() || scenes[index - 1]?.clipExplanationSaved !== true)) || busy} style={{ ...buttonStyle, background: "#475467", opacity: !String(scene.prompt || "").trim() || (index > 0 && (!(scenes[index - 1]?.clip_storage_path || scenes[index - 1]?.videoPath) || !String(scenes[index - 1]?.clipExplanation || "").trim() || scenes[index - 1]?.clipExplanationSaved !== true)) ? .45 : 1 }} onClick={() => { const previous = index > 0 ? scenes[index - 1] : null; if (index > 0 && (!previous || !(previous.clip_storage_path || previous.videoPath) || !String(previous.clipExplanation || "").trim() || previous.clipExplanationSaved !== true)) { setError("Prompt hanya dapat dibuat ulang setelah video dan penjelasan adegan sebelumnya tersimpan."); setNotice(""); return; } setPromptAudit(null); setScenes(current => current.map((s,i) => { if (i !== index) return s; const promptRevision = (s.promptRevision || 0) + 1; const updated = { ...s, previousPrompt: s.prompt, promptRevision, previousClipExplanation: previous?.clipExplanation || "", sceneDirection: buildSceneDirection(i, current.length, s.conceptCue || getConceptForScene(i, current.length, storyConcept), storyConcept, promptRevision, current.slice(0, i).map(item => item.sceneDirection), s.environmentBible) }; return { ...updated, prompt: makePrompt(updated, character, visualStyle, storyConcept, environmentBible, renderAspectRatio, current.length) }; })); }}>Buat Ulang Prompt</button>
           {scene.previousPrompt && <button type="button" style={{ ...buttonStyle, background: "#667085" }} onClick={() => { setPromptAudit(null); setScenes(current => current.map((s,i) => i === index ? { ...s, prompt: s.previousPrompt, previousPrompt: s.prompt } : s)); }}>Pulihkan Prompt Sebelumnya</button>}
           <label title={!projectId ? "Simpan Proyek & Musik terlebih dahulu." : "Pilih video hasil Flow"} style={{ ...buttonStyle, position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", background: scene.videoPath ? "#16803d" : "#344054", opacity: busy || !projectId || !String(scene.prompt || "").trim() ? .45 : 1, cursor: busy || !projectId || !String(scene.prompt || "").trim() ? "not-allowed" : "pointer", overflow: "hidden" }}>{scene.videoPath ? "Ganti Video Flow" : "Upload Hasil Flow"}<input ref={el => { flowInputRefs.current[index] = el; }} type="file" accept={ACCEPT_VIDEO} disabled={busy || !projectId || !String(scene.prompt || "").trim()} onChange={e => { const file = e.target.files?.[0]; if (file) uploadSceneVideo(index, file); e.target.value = ""; }} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: busy || !projectId || !String(scene.prompt || "").trim() ? "not-allowed" : "pointer" }} /></label>
         </div>
