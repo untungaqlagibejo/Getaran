@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { supabase } from "./supabaseClient";
 import BuatVideo from "./BuatVideo";
 
 function clock(value) {
@@ -56,6 +57,23 @@ export default function BuatShort({ userId }) {
   const [previewUrl, setPreviewUrl] = useState("");
   const [trimPreviewUrl, setTrimPreviewUrl] = useState("");
   const [continueToCreate, setContinueToCreate] = useState(false);
+  const [savedProjects, setSavedProjects] = useState([]);
+  const [loadingProjects, setLoadingProjects] = useState(true);
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadSavedProjects() {
+      setLoadingProjects(true);
+      const { data, error: listError } = await supabase.from("gv_music_story_projects")
+        .select("id,title,duration_seconds,status,render_status,created_at,updated_at")
+        .eq("user_id", userId).order("updated_at", { ascending: false }).limit(20);
+      if (active && !listError) setSavedProjects(data || []);
+      if (active) setLoadingProjects(false);
+    }
+    loadSavedProjects();
+    return () => { active = false; };
+  }, [userId]);
 
   useEffect(() => {
     if (!sourceFile) { setPreviewUrl(""); return; }
@@ -162,6 +180,6 @@ export default function BuatShort({ userId }) {
       </div>}
     </div>}
     {(notice || error) && <div role={error ? "alert" : "status"} style={{ ...panel, borderColor: error ? "#d92d20" : "#16803d" }}>{error || notice}</div>}
-    {musicFile && continueToCreate && <BuatVideo key={musicFile.name + musicFile.size} userId={userId} initialMusicFile={musicFile} hideMusicPicker renderAspectRatio="9:16" />}
+    {selectedProjectId && <BuatVideo key={"saved-short-" + selectedProjectId} userId={userId} initialProjectId={selectedProjectId} renderAspectRatio="9:16" />}\n    {musicFile && continueToCreate && <BuatVideo key={musicFile.name + musicFile.size} userId={userId} initialMusicFile={musicFile} hideMusicPicker renderAspectRatio="9:16" />}
   </section>;
 }
