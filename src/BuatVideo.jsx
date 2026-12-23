@@ -112,7 +112,7 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
     { name: "area halte transportasi umum", time: "sore mendung", detail: "halte, bangku tunggu, dan jalur kendaraan" },
     { name: "pelataran terbuka tepi kota", time: "senja", detail: "ruang terbuka dan siluet bangunan" }
   ];
-  const previousLocation = previous.length ? (previous[previous.length - 1].match(/LOKASI ADEGAN(?:\s+\\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim() : "";
+  const previousLocation = previous.length ? (previous[previous.length - 1].match(/LOKASI ADEGAN(?:\s+\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim() : "";
   const transitions = [
     { from: /jalan pedestrian|area pedestrian|jalan kota/, to: [
       { name: "area halte transportasi umum", time: "pagi beranjak siang", detail: "halte, bangku tunggu, dan lalu lintas kota" },
@@ -162,7 +162,7 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
       { name: "halaman rumah dengan taman kecil", time: "sore", detail: "tanaman, kursi teras, dan suasana rumah" }
     ] }
   ];
-  const priorNames = previous.map(value => (value.match(/LOKASI ADEGAN(?:\s+\\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim().toLowerCase()).filter(Boolean);
+  const priorNames = previous.map(value => (value.match(/LOKASI ADEGAN(?:\s+\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim().toLowerCase()).filter(Boolean);
   const previousTransition = transitions.find(item => item.from.test(previousLocation));
   const nextOptions = previousTransition ? previousTransition.to.filter(place => !priorNames.includes(place.name.toLowerCase())) : [];
   let chosen;
@@ -567,7 +567,7 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
   const identity = "REFERENSI KARAKTER FLOW: Gunakan karakter utama yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian karakter utama. Jangan mengganti atau mengubah identitas karakter utama. Pertahankan karakter utama yang sama persis di seluruh klip.";
   const isOpening = Number(scene.number || 1) === 1;
   const environmentText = String(scene.environmentBible || environmentBible || "").trim();
-  const locationMatch = environmentText.match(/LOKASI ADEGAN(?:\s+\\d+)?\s*:\s*([^.]+)/i);
+  const locationMatch = environmentText.match(/LOKASI ADEGAN(?:\s+\d+)?\s*:\s*([^.]+)/i);
   const locationLabel = "LOKASI ADEGAN: " + (locationMatch ? locationMatch[1].trim() : "Lokasi sinematik yang sesuai dengan kesinambungan cerita.");
   const directionText = String(scene.sceneDirection || "").trim();
   const actionText = directionText.replace(/^AKSI:\s*/i, "").trim();
