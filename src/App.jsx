@@ -143,14 +143,10 @@ function buildRuleBasedYoutubeKit(video, sourceText = "") {
 }
 
 const navigation = [
-  { label: "Ringkasan", icon: "⌂" },
   { label: "Buat Video", icon: "🎬" },
   { label: "Buat Short", icon: "▯" },
-  { label: "Produksi Musik", icon: "▣" },
-  { label: "Potong Lagu", icon: "♫" },
-  { label: "Video 16:9", icon: "▰" },
-  { label: "Short 9:16", icon: "▯" },
-  { label: "Publikasi", icon: "↗" },
+  { label: "Video Jadi", icon: "▰" },
+  { label: "Short Jadi", icon: "▯" },
   { label: "Pengaturan", icon: "⚙" },
 ];
 
@@ -3183,7 +3179,7 @@ function App() {
   const [authReady, setAuthReady] = useState(false);
   const [databaseStatus, setDatabaseStatus] = useState("checking");
   const [signingOut, setSigningOut] = useState(false);
-  const [activePage, setActivePage] = useState("Ringkasan");
+  const [activePage, setActivePage] = useState("Buat Video");
   const [projectToEdit, setProjectToEdit] = useState(null);
   const [projectToPublish, setProjectToPublish] = useState("");
   useEffect(() => {
@@ -3218,15 +3214,14 @@ function App() {
   return <div className="app-shell">
     <aside className="sidebar"><div className="brand"><img className="brand-logo" src="https://raw.githubusercontent.com/untungaqlagibejo/Getaran/main/render-worker/assets/Logo02.png" alt="Getaran Virtual" /></div>
       <div className="workspace-label">WORKSPACE</div><nav className="navigation" aria-label="Navigasi utama">
-        {navigation.map(item=><button className={(activePage===item.label ? "nav-item active" : "nav-item") + (item.label==="Buat Berkas" ? " nav-subitem" : "")} key={item.label} type="button"
-          onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-          {item.label!=="Ringkasan" && item.label!=="Buat Video" && item.label!=="Buat Short" && item.label!=="Produksi Musik" && item.label!=="Video 16:9" && item.label!=="Short 9:16" && item.label!=="Publikasi" && item.label!=="Potong Lagu" && <span className="nav-soon">NANTI</span>}</button>)}
+        {navigation.map(item=><button className={activePage===item.label ? "nav-item active" : "nav-item"} key={item.label} type="button"
+          onClick={()=>setActivePage(item.label)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span></button>)}
       </nav><div className="sidebar-bottom"><div className="status-dot" /><div><strong>Workspace siap</strong><span>Admin pribadi</span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Buat Short" ? <BuatShort userId={user.id}/> : activePage==="Publikasi" ? <PublicationManager userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Produksi Musik" ? <VideoStudio userId={user.id} initialProject={projectToEdit}/> : activePage==="Hasil Video" ? <VideoResults userId={user.id} onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Video 16:9" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={short => { setProjectToPublish(short.id); setActivePage("Publikasi"); }}/> : activePage==="Short 9:16" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> : activePage==="Potong Lagu" ? <ReuploadAudioEditor/> : activePage==="Ringkasan" ? <RingkasanMusicTrending/> :
+      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Buat Short" ? <BuatShort userId={user.id}/> : activePage==="Video Jadi" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={video => { setProjectToPublish(video.id); setActivePage("Publikasi"); }}/> : activePage==="Short Jadi" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={video => { setProjectToPublish(video.id); setActivePage("Publikasi"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> :
         <section className="content"><div className="eyebrow">DALAM PENGEMBANGAN</div><h1>{activePage}</h1><p className="login-intro">Menu ini akan kita bangun pada tahap berikutnya.</p></section>}
     </main></div>;
 }
