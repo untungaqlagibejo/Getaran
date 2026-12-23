@@ -519,6 +519,8 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   const [trimEndText, setTrimEndText] = useState("00:00");
   const [trimBusy, setTrimBusy] = useState(false);
   const [musicPreviewUrl, setMusicPreviewUrl] = useState("");
+  const [trimPreviewUrl, setTrimPreviewUrl] = useState("");
+  const [trimmedMusicFile, setTrimmedMusicFile] = useState(null);
   const [trimSourceFile, setTrimSourceFile] = useState(null);
 
   const [storyConcept, setStoryConcept] = useState("");
@@ -580,18 +582,25 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   }, [projectId, renderInfo.status, userId]);
 
   useEffect(() => {
-    if (!music) { setMusicPreviewUrl(""); return; }
-    const url = URL.createObjectURL(music);
+    if (!trimSourceFile) { setMusicPreviewUrl(""); return; }
+    const url = URL.createObjectURL(trimSourceFile);
     setMusicPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [music]);
+  }, [trimSourceFile]);
+
+  useEffect(() => {
+    if (!trimmedMusicFile) { setTrimPreviewUrl(""); return; }
+    const url = URL.createObjectURL(trimmedMusicFile);
+    setTrimPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [trimmedMusicFile]);
 
   const sceneCount = duration > 0 ? Math.ceil(duration / 10) : 0;
   const readyToPlan = Boolean((music || musicPath) && duration > 0);
   const readyToRender = scenes.length === sceneCount && sceneCount > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath));
 
   async function chooseMusic(file) {
-    setMusic(file || null); setTrimSourceFile(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible(""); setStoryConcept("");
+    setMusic(file || null); setTrimSourceFile(file || null); setTrimmedMusicFile(null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible(""); setStoryConcept("");
     setTrimBuffer(null); setTrimStart(0); setTrimEnd(0); setTrimStartText("00:00"); setTrimEndText("00:00");
     setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null);
     setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
@@ -616,11 +625,25 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
     } catch (e) { setError("Durasi musik gagal dibaca: " + e.message); }
   }
 
+  function invalidateSongTrim() {
+    if (!trimmedMusicFile) return;
+    setTrimmedMusicFile(null);
+    setMusic(trimSourceFile);
+    setDuration(trimBuffer?.duration || 0);
+    setTitle(trimSourceFile?.name?.replace(/\.[^.]+$/, "") || "");
+    setScenes([]);
+    setProjectId("");
+    setMusicPath("");
+    setPromptAudit(null);
+    setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
+    setNotice("");
+  }
+
   async function applySongTrim() {
     if (trimBusy) return;
     setError("");
     setNotice("");
-    if (!music || !trimBuffer) {
+    if (!trimSourceFile || !trimBuffer) {
       setError("File musik belum siap dipotong. Coba unggah ulang file musik.");
       return;
     }
@@ -633,8 +656,9 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
     try {
       await new Promise(resolve => window.requestAnimationFrame(resolve));
       const blob = wavBlob(trimBuffer, trimStart, trimEnd);
-      const base = music.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]+/g, "-");
+      const base = trimSourceFile.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]+/g, "-");
       const trimmed = new File([blob], (base || "musik") + "-potongan.wav", { type: "audio/wav" });
+      setTrimmedMusicFile(trimmed);
       setMusic(trimmed);
       setDuration(trimEnd - trimStart);
       setTitle((base || "musik") + " (Potongan)");
@@ -1025,19 +1049,21 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         <div className="card-kicker">01 / MUSIK</div><h3>{hideMusicPicker ? "File musik terpilih" : "Upload file musik"}</h3>
         <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Judul proyek video" style={inputStyle}/>
         {!hideMusicPicker && <input type="file" accept={ACCEPT_AUDIO} onChange={e => { chooseMusic(e.target.files?.[0]); e.target.value = ""; }} style={inputStyle}/>}
-        {music && <div style={{ marginTop: 10 }}><strong>{music.name}</strong><p style={{ fontSize: 12, opacity: .7 }}>File musik terpilih dan siap disimpan.</p>{musicPreviewUrl && <audio key={musicPreviewUrl} controls preload="metadata" src={musicPreviewUrl} style={{ display: "block", width: "100%", marginTop: 8 }}>Browser tidak mendukung pemutar audio.</audio>}</div>}{!music && musicPath && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>Musik proyek sudah tersimpan di Google Drive.</p>}
+        {trimSourceFile && <div style={{ marginTop: 10 }}><strong>{trimSourceFile.name}</strong><p style={{ fontSize: 12, opacity: .7 }}>File musik asli · {trimBuffer ? clock(trimBuffer.duration) : clock(duration)}</p>{musicPreviewUrl && <audio key={musicPreviewUrl} controls preload="metadata" src={musicPreviewUrl} style={{ display: "block", width: "100%", marginTop: 8 }}>Browser tidak mendukung pemutar audio.</audio>}</div>}
+        {trimmedMusicFile && <div style={{ marginTop: 14, padding: 14, border: "1px solid #16803d", borderRadius: 10 }}><strong style={{ color: "#16803d" }}>✓ Potongan lagu siap</strong><p style={{ margin: "6px 0 10px", fontSize: 13 }}>{trimmedMusicFile.name} · {clock(duration)}</p>{trimPreviewUrl && <audio key={trimPreviewUrl} controls preload="metadata" src={trimPreviewUrl} style={{ display: "block", width: "100%" }}>Browser tidak mendukung pemutar audio.</audio>}<p style={{ fontSize: 12, opacity: .72, margin: "8px 0 0" }}>File WAV ini yang akan disimpan dan digunakan dalam pembuatan video.</p></div>}
+        {!trimSourceFile && !music && musicPath && <p style={{ fontSize: 12, color: "#16803d", marginTop: 8 }}>Musik proyek sudah tersimpan di Google Drive.</p>}
         {duration > 0 && <div style={{ marginTop: 12, padding: 12, borderRadius: 9, background: "rgba(22,163,74,.09)" }}><strong>Durasi lagu terpilih: {clock(duration)} ({duration.toFixed(1)} detik)</strong><div style={{ fontSize: 13, marginTop: 4 }}>Kebutuhan klip Flow: <b>{sceneCount} klip</b> · Maksimal 10 detik per klip.</div></div>}
         {!hideMusicPicker && trimBuffer && <div style={{ marginTop: 14, padding: 14, border: "1px solid var(--border)", borderRadius: 10 }}>
           <div className="card-kicker">02 / POTONG LAGU</div><h3 style={{ margin: "5px 0" }}>Pilih bagian lagu untuk video</h3>
           <p style={{ fontSize: 13, opacity: .75 }}>Dengarkan lagu, tentukan waktu mulai dan selesai, lalu terapkan potongan. Hanya bagian terpilih yang akan disimpan ke proyek.</p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10, marginTop: 12 }}>
-            <label>Waktu Mulai (MM:SS)<input type="text" inputMode="text" value={trimStartText} onChange={e => setTrimStartText(e.target.value)} onBlur={() => { const v=parseClock(trimStartText); if(v!==null){const n=Math.min(v,Math.max(0,trimBuffer.duration-1));setTrimStart(n);if(n>=trimEnd){const end=Math.min(trimBuffer.duration,n+1);setTrimEnd(end);setTrimEndText(clock(end));}setTrimStartText(clock(n));}else setTrimStartText(clock(trimStart)); }} style={inputStyle}/></label>
-            <label>Waktu Selesai (MM:SS)<input type="text" inputMode="text" value={trimEndText} onChange={e => setTrimEndText(e.target.value)} onBlur={() => { const v=parseClock(trimEndText); if(v!==null){const n=Math.max(trimStart+1,Math.min(v,trimBuffer.duration));setTrimEnd(n);setTrimEndText(clock(n));}else setTrimEndText(clock(trimEnd)); }} style={inputStyle}/></label>
+            <label>Waktu Mulai (MM:SS)<input type="text" inputMode="text" value={trimStartText} onChange={e => setTrimStartText(e.target.value)} onBlur={() => { const v=parseClock(trimStartText); if(v!==null){const n=Math.min(v,Math.max(0,trimBuffer.duration-1));invalidateSongTrim();setTrimStart(n);if(n>=trimEnd){const end=Math.min(trimBuffer.duration,n+1);setTrimEnd(end);setTrimEndText(clock(end));}setTrimStartText(clock(n));}else setTrimStartText(clock(trimStart)); }} style={inputStyle}/></label>
+            <label>Waktu Selesai (MM:SS)<input type="text" inputMode="text" value={trimEndText} onChange={e => setTrimEndText(e.target.value)} onBlur={() => { const v=parseClock(trimEndText); if(v!==null){const n=Math.max(trimStart+1,Math.min(v,trimBuffer.duration));invalidateSongTrim();setTrimEnd(n);setTrimEndText(clock(n));}else setTrimEndText(clock(trimEnd)); }} style={inputStyle}/></label>
           </div>
-          <label style={{ display: "block", marginTop: 12 }}>Geser titik mulai: {clock(trimStart)}<input aria-label="Geser titik mulai lagu" type="range" min="0" max={Math.max(0,trimBuffer.duration-1)} step="0.1" value={Math.min(trimStart,Math.max(0,trimBuffer.duration-1))} onChange={e=>{const n=Number(e.target.value);setTrimStart(n);setTrimStartText(clock(n));if(n>=trimEnd){const end=Math.min(trimBuffer.duration,n+1);setTrimEnd(end);setTrimEndText(clock(end));}}} style={{ width:"100%" }}/></label>
-          <label style={{ display: "block", marginTop: 10 }}>Geser titik selesai: {clock(trimEnd)}<input aria-label="Geser titik selesai lagu" type="range" min={Math.min(trimBuffer.duration,trimStart+1)} max={trimBuffer.duration} step="0.1" value={trimEnd} onChange={e=>{const n=Number(e.target.value);setTrimEnd(n);setTrimEndText(clock(n));}} style={{ width:"100%" }}/></label>
+          <label style={{ display: "block", marginTop: 12 }}>Geser titik mulai: {clock(trimStart)}<input aria-label="Geser titik mulai lagu" type="range" min="0" max={Math.max(0,trimBuffer.duration-1)} step="0.1" value={Math.min(trimStart,Math.max(0,trimBuffer.duration-1))} onChange={e=>{const n=Number(e.target.value);invalidateSongTrim();setTrimStart(n);setTrimStartText(clock(n));if(n>=trimEnd){const end=Math.min(trimBuffer.duration,n+1);setTrimEnd(end);setTrimEndText(clock(end));}}} style={{ width:"100%" }}/></label>
+          <label style={{ display: "block", marginTop: 10 }}>Geser titik selesai: {clock(trimEnd)}<input aria-label="Geser titik selesai lagu" type="range" min={Math.min(trimBuffer.duration,trimStart+1)} max={trimBuffer.duration} step="0.1" value={trimEnd} onChange={e=>{const n=Number(e.target.value);invalidateSongTrim();setTrimEnd(n);setTrimEndText(clock(n));}} style={{ width:"100%" }}/></label>
           <p style={{ fontSize: 12, opacity: .7 }}>Durasi potongan: <strong>{Math.max(0,trimEnd-trimStart).toFixed(1)} detik</strong>. Gunakan pemutar audio di atas untuk mendengarkan lagu sebelum memotong.</p>
-          <button type="button" onClick={event => { event.preventDefault(); event.stopPropagation(); applySongTrim(); }} disabled={busy || trimBusy || !music || !trimBuffer} style={{ ...buttonStyle, marginTop: 4, opacity: busy || trimBusy || !music || !trimBuffer ? .6 : 1 }}>{trimBusy ? "Memproses Potongan..." : "Gunakan Potongan Lagu"}</button>
+          <button type="button" onClick={event => { event.preventDefault(); event.stopPropagation(); applySongTrim(); }} disabled={busy || trimBusy || !trimSourceFile || !trimBuffer} style={{ ...buttonStyle, marginTop: 4, opacity: busy || trimBusy || !trimSourceFile || !trimBuffer ? .6 : 1 }}>{trimBusy ? "Memproses Potongan..." : "Gunakan Potongan Lagu"}</button>
         </div>}
         <button type="button" onClick={createProject} disabled={!music || busy} style={{ ...buttonStyle, marginTop: 12, opacity: !music || busy ? .55 : 1 }}>{busy ? "Menyimpan..." : projectId ? "Simpan Perubahan Proyek" : "Simpan Proyek & Musik"}</button>
         <p style={{ fontSize: 12, opacity: .7, marginTop: 12 }}>Karakter mengikuti isi lagu dan konsep cerita. Gunakan gambar karakter milik Mas sebagai referensi identitas di Google Flow.</p>
