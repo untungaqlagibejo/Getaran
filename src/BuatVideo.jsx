@@ -513,6 +513,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   const [trimStartText, setTrimStartText] = useState("00:00");
   const [trimEndText, setTrimEndText] = useState("00:00");
   const [musicPreviewUrl, setMusicPreviewUrl] = useState("");
+  const [trimSourceFile, setTrimSourceFile] = useState(null);
 
   const [storyConcept, setStoryConcept] = useState("");
   const [environmentBible, setEnvironmentBible] = useState("");
@@ -573,18 +574,18 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   }, [projectId, renderInfo.status, userId]);
 
   useEffect(() => {
-    if (!music) { setMusicPreviewUrl(""); return; }
-    const url = URL.createObjectURL(music);
+    if (!trimSourceFile) { setMusicPreviewUrl(""); return; }
+    const url = URL.createObjectURL(trimSourceFile);
     setMusicPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [music]);
+  }, [trimSourceFile]);
 
   const sceneCount = duration > 0 ? Math.ceil(duration / 10) : 0;
   const readyToPlan = Boolean((music || musicPath) && duration > 0);
   const readyToRender = scenes.length === sceneCount && sceneCount > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath));
 
   async function chooseMusic(file) {
-    setMusic(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible(""); setStoryConcept("");
+    setMusic(file || null); setTrimSourceFile(file || null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible(""); setStoryConcept("");
     setTrimBuffer(null); setTrimStart(0); setTrimEnd(0); setTrimStartText("00:00"); setTrimEndText("00:00");
     setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null);
     setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
