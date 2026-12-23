@@ -2938,7 +2938,15 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           {isFinishedVideoResults && <button type="button" className="video-result-download action-instrument" disabled={youtubeKitBusyId === video.id || (video.project_settings?.workflow_type === "music_story" && video.render_status !== "completed")} onClick={() => createYoutubeKit(video)}>
             {youtubeKitBusyId === video.id ? "Membuat Instrumen YT..." : "✦ Buat Instrumen YT"}
           </button>}
-          {video.externalUrl && <a className="video-result-download action-drive" href={video.externalUrl} target="_blank" rel="noreferrer">↗ Buka di Google Drive</a>}
+          {video.externalUrl && <>
+            <label className="video-result-download action-drive" htmlFor={"thumbnail-upload-" + video.id}>
+              {uploadingThumbnailId === video.id ? "Mengunggah Thumbnail..." : "▧ Upload Thumbnail"}
+            </label>
+            <input id={"thumbnail-upload-" + video.id} className="video-result-file-input" type="file"
+              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              disabled={uploadingThumbnailId === video.id}
+              onChange={event => uploadVideoThumbnail(video, event)} />
+          </>}
           {isFinishedVideoResults && video.render_status !== "failed" && <button type="button" className="video-result-download action-upload" disabled={youtubeUploadBusyId === video.id} onClick={() => uploadVideoDirectlyToYoutube(video)}>{youtubeUploadBusyId === video.id ? "Mengunggah ke YouTube..." : "↑ Upload ke YouTube"}</button>}
           {video.project_settings?.workflow_type === "music_story" && <button className="video-result-download action-delete" type="button"
             disabled={deletingId === video.id}
