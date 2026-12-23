@@ -1847,12 +1847,13 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           }));
           thumbnailMap = Object.fromEntries(signed);
         }
-        // Activate link-viewer access for completed Drive outputs so the in-app player can stream them.
-        // The account owner has explicitly approved this sharing setting.
+        // Obtain short-lived signed streaming URLs for completed Google Drive videos.
+        const playbackUrlMap = {};
+        let playbackFailure = "";
         const { data: currentSession } = await supabase.auth.getSession();
         const userAccessToken = currentSession?.session?.access_token;
         if (userAccessToken) {
-          await Promise.all(matchingProjects
+          const playbackResults = await Promise.all(matchingProjects
             .filter(project => project.render_status === "completed" && project.render_output_bucket === "google-drive")
             .map(async project => {
               try {
@@ -1866,12 +1867,21 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
                   body: JSON.stringify({ action: "enable_playback", project_id: project.id })
                 });
                 const result = await response.json();
-                if (!response.ok) console.warn("Tidak dapat mengaktifkan pemutaran Drive:", result.error);
+                if (!response.ok || !result.playback_url) {
+                  playbackFailure = result.error || "Tautan pemutaran video gagal disiapkan.";
+                  return [project.id, ""];
+                }
+                return [project.id, result.playback_url];
               } catch (playbackError) {
-                console.warn("Gagal mengaktifkan pemutaran Drive:", playbackError);
+                playbackFailure = playbackError instanceof Error ? playbackError.message : "Gagal menyiapkan pemutaran video.";
+                return [project.id, ""];
               }
             }));
+          Object.assign(playbackUrlMap, Object.fromEntries(playbackResults));
+        } else {
+          playbackFailure = "Sesi login tidak ditemukan. Silakan masuk kembali.";
         }
+        if (playbackFailure) setError("Pemutar Short: " + playbackFailure);
         const resultRows = matchingProjects.map(project => ({
           id: "music-story-" + project.id,
           source_project_id: project.id,
@@ -1886,8 +1896,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           render_progress: Number(project.render_progress || (project.render_status === "completed" ? 100 : 0)),
           output_bucket: project.render_output_bucket || "",
           output_path: project.render_output_path || "",
-          videoUrl: "",
-          externalUrl: project.render_status === "completed" ? (project.render_output_path || "") : "",
+          videoUrl: playbackUrlMap[project.id] || "",
+          externalUrl: project.render_status === "completed" ? (playbackUrlMap[project.id] || "") : "",
           thumbnail_asset_id: project.thumbnail_asset_id || null,
           thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "",
           project_settings: { workflow_type: "music_story", youtube_kit: project.youtube_kit || {} },
