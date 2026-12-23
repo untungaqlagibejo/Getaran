@@ -580,11 +580,11 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   }, [projectId, renderInfo.status, userId]);
 
   useEffect(() => {
-    if (!trimSourceFile) { setMusicPreviewUrl(""); return; }
-    const url = URL.createObjectURL(trimSourceFile);
+    if (!music) { setMusicPreviewUrl(""); return; }
+    const url = URL.createObjectURL(music);
     setMusicPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [trimSourceFile]);
+  }, [music]);
 
   const sceneCount = duration > 0 ? Math.ceil(duration / 10) : 0;
   const readyToPlan = Boolean((music || musicPath) && duration > 0);
