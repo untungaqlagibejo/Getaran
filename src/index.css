@@ -792,3 +792,41 @@ footer{font-size:8px;letter-spacing:1.5px;color:#606a7e;margin-top:36px}footer s
   .video-results-content .short-result-actions{gap:6px;padding:8px}
   .video-results-content .short-result-actions .video-result-download{font-size:8px;padding:7px 5px}
 }
+
+
+/* Saat Paket Publikasi YT dibuka pada Short Jadi:
+   kartu melebar, video tetap di kiri, formulir tampil di kanan. */
+.video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline){
+  grid-column:1 / -1!important;
+  display:grid!important;
+  grid-template-columns:minmax(220px,280px) minmax(0,1fr)!important;
+  align-items:start!important;
+  column-gap:16px!important;
+  padding:12px!important;
+}
+.video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline)>.video-result-cover{
+  grid-column:1!important;grid-row:1!important;width:100%!important;
+  margin:0!important;aspect-ratio:9 / 16!important;
+}
+.video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline)>.short-result-actions{
+  grid-column:1!important;grid-row:2!important;align-self:start!important;
+  padding:8px 0 0!important;border-top:0!important;
+}
+.video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline)>.video-result-info{
+  grid-column:2!important;grid-row:1 / span 2!important;
+  min-width:0!important;padding:0!important;
+}
+.video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline) .youtube-kit-inline{
+  margin:0!important;min-width:0!important;
+}
+@media(max-width:680px){
+  .video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline){
+    grid-template-columns:minmax(0,1fr)!important;row-gap:10px!important;
+  }
+  .video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline)>.video-result-cover,
+  .video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline)>.short-result-actions,
+  .video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline)>.video-result-info{grid-column:1!important}
+  .video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline)>.video-result-cover{grid-row:1!important;max-width:280px!important}
+  .video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline)>.short-result-actions{grid-row:2!important}
+  .video-results-content .video-result-card.is-portrait:has(.youtube-kit-inline)>.video-result-info{grid-row:3!important}
+}
