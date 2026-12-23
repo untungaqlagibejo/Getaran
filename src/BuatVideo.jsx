@@ -88,6 +88,32 @@ function getConceptForScene(index, count, storyConcept) {
   return parts.slice(start, end).join(" ");
 }
 
+
+function buildContinuationFromPreviousClip(explanation, sceneNumber) {
+  const source = String(explanation || "").replace(/\\n/g, " ").replace(/\\s+/g, " ").trim();
+  if (!source) return null;
+  const section = (label, nextLabels) => {
+    const next = nextLabels.join("|");
+    const match = source.match(new RegExp(label + "\\s*:?\\s*([\\s\\S]*?)(?=\\s*(?:" + next + ")\\s*:|$)", "i"));
+    return match ? match[1].replace(/^[-*•\\s]+|[-*•\\s]+$/g, "").trim() : "";
+  };
+  const action = section("Aksi karakter", ["Posisi serta arah gerak di akhir klip", "Kondisi lokasi", "Pergerakan kamera", "Perubahan penting"]);
+  const position = section("Posisi serta arah gerak di akhir klip", ["Kondisi lokasi", "Pergerakan kamera", "Perubahan penting"]);
+  const location = section("Kondisi lokasi", ["Pergerakan kamera", "Perubahan penting"]);
+  if (!position && !location && !action) return null;
+  const locationSentence = location.match(/[^.!?]+[.!?]?/)?.[0]?.trim() || location || "lokasi yang sama seperti keadaan terakhir klip sebelumnya";
+  const continuationAction = /duduk|kursi|bangku|bersandar/i.test(position)
+    ? "Pertahankan posisi duduk atau gerakan menuju duduk yang sudah dimulai; selesaikan gerakan itu dengan wajar, lalu tunjukkan gestur kecil yang sesuai."
+    : /berjalan|melangkah|bergerak menjauh|menuju/i.test(position)
+      ? "Lanjutkan langkah dari arah dan posisi terakhir yang dijelaskan; jangan mengulang perjalanan yang sudah selesai atau membalik arah tanpa alasan."
+      : /berdiri|diam|menunggu|berhenti/i.test(position)
+        ? "Mulai dari posisi berdiri/diam terakhir; pertahankan tempatnya dan lanjutkan dengan gestur atau interaksi kecil yang masuk akal."
+        : "Lanjutkan tepat dari posisi tubuh dan arah gerak terakhir; jangan mengembalikan tokoh ke posisi awal.";
+  const environment = "LOKASI ADEGAN " + sceneNumber + ": " + locationSentence.replace(/[.!?]+$/, "") + ". WAKTU: lanjutkan waktu dan pencahayaan yang sama. CIRI VISUAL: " + location + ". PRIORITAS: lokasi aktual klip sebelumnya dipertahankan.";
+  const direction = "AKSI: " + continuationAction + " Keadaan aksi yang telah terjadi: " + action + ". Posisi dan arah terakhir: " + position + ". Buat hanya perkembangan kecil berikutnya dalam lokasi yang sama; perpindahan lokasi dilarang kecuali perpindahan itu sudah terlihat dimulai pada akhir klip sebelumnya. KAMERA: gunakan framing yang membantu kesinambungan posisi, tanpa memindahkan tokoh.";
+  return { environment, direction, position, location, action };
+}
+
 function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvironment, previousEnvironments = []) {
   const cue = String(conceptText || storyConcept || "").toLowerCase();
   const previous = (Array.isArray(previousEnvironments) ? previousEnvironments : []).map(value => String(value || "").toLowerCase());
@@ -1138,6 +1164,7 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     identity,
     locationLabel,
     actionLabel,
+    ...(scene.isContinuationFromClip ? ["PRIORITAS KONTINUITAS WAJIB: Lokasi dan keadaan akhir yang diambil dari penjelasan video terakhir adalah sumber kebenaran utama. Jangan gunakan lokasi atau aksi otomatis dari konsep lagu untuk menggantinya. Mulai dari posisi akhir karakter; jika karakter sedang duduk atau baru mulai duduk, lanjutkan gerakan duduk itu. Pertahankan lokasi, waktu, pakaian, properti, dan arah gerak yang masih relevan. Jangan pindah lokasi hanya demi variasi."] : []),
     "",
     "ARAHAN VISUAL: Buat satu adegan sinematik yang realistis dan sesuai dengan tema musik. Gerakan tubuh, ekspresi wajah, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Satu adegan kontinu, bukan montage. Karakter utama adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "VARIASI AKTIVITAS KARAKTER: Karakter utama tidak harus selalu berjalan atau berpindah tempat. Pilih aktivitas yang paling sesuai dengan cerita dan lokasi pada klip ini. Variasikan secara alami antara duduk, berdiri, menunggu, mengamati pemandangan, bersandar, berbincang, berinteraksi dengan benda atau lingkungan, makan/minum, menggunakan transportasi, dan berjalan hanya ketika alur memang membutuhkannya. Jangan menjadikan berjalan sebagai aksi otomatis di setiap klip. Berikan jeda tenang dan momen diam yang tetap ekspresif; sesuaikan posisi tubuh dengan fasilitas yang benar-benar ada di lokasi. Hindari mengulang aktivitas dominan pada klip sebelumnya kecuali kesinambungan cerita memang mengharuskannya.",
@@ -1468,13 +1495,20 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       const storyBeat = buildStoryBeat(index, sceneCount, sceneConcept);
       const previousLocations = currentScenes.map(item => item.environmentBible);
       const previousDirections = currentScenes.map(item => item.sceneDirection);
-      const sceneEnvironment = buildSceneEnvironment(index, sceneCount, sceneConcept, activeStory, activeEnvironment, previousLocations);
-      const rawSceneDirection = buildSceneDirection(index, sceneCount, sceneConcept, activeStory, storyboardRevision + index, previousDirections, sceneEnvironment);
-      const sceneDirection = alignSceneDirectionToEnvironment(rawSceneDirection, sceneEnvironment, index, previousDirections);
+      const continuation = previousScene
+        ? buildContinuationFromPreviousClip(previousScene.clipExplanation, index + 1)
+        : null;
+      const sceneEnvironment = continuation?.environment
+        || buildSceneEnvironment(index, sceneCount, sceneConcept, activeStory, activeEnvironment, previousLocations);
+      const rawSceneDirection = continuation?.direction
+        || buildSceneDirection(index, sceneCount, sceneConcept, activeStory, storyboardRevision + index, previousDirections, sceneEnvironment);
+      const sceneDirection = continuation
+        ? rawSceneDirection
+        : alignSceneDirectionToEnvironment(rawSceneDirection, sceneEnvironment, index, previousDirections);
       const scene = {
         number: index + 1, totalScenes: sceneCount, conceptCue: sceneConcept, start_seconds: start,
         end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
-        sceneDirection, environmentBible: sceneEnvironment, prompt: "", videoPath: "", videoName: "",
+        sceneDirection, environmentBible: sceneEnvironment, isContinuationFromClip: Boolean(continuation), prompt: "", videoPath: "", videoName: "",
         previousPrompt: "", previousSceneDirection: previousScene?.sceneDirection || "",
         previousClipName: previousScene?.videoName || "",
         previousClipPath: previousScene?.clip_storage_path || previousScene?.videoPath || "",
