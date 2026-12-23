@@ -131,15 +131,15 @@ export default function BuatShort({ userId }) {
     }
   }
 
-  const panel = { border: "1px solid var(--border)", borderRadius: 14, padding: 18, marginTop: 16 };
+  const panel = { border: "1px solid var(--border)", borderRadius: 12, padding: 14, marginTop: 10 };
   const button = { border: 0, borderRadius: 9, padding: "10px 14px", background: "#176b52", color: "#fff", fontWeight: 700, cursor: "pointer" };
 
-  return <section className="content" style={{ maxWidth: 1180 }}>
-    <div className="eyebrow">UPLOAD MUSIK • POTONG AUDIO • SHORT 9:16</div>
-    <h1>Buat Short</h1>
-    <p className="login-intro">Upload file musik dari perangkat, potong bagian lagu yang diperlukan, lalu lanjutkan proses pembuatan Short.</p>
+  return <section className="content" style={{ maxWidth: 1180, paddingTop: 8 }}>
+    <div className="eyebrow" style={{ marginBottom: 4 }}>UPLOAD MUSIK • POTONG AUDIO • SHORT 9:16</div>
+    <h1 style={{ margin: "2px 0 6px" }}>Buat Short</h1>
+    <p className="login-intro" style={{ margin: "0 0 6px", lineHeight: 1.45 }}>Upload file musik dari perangkat, potong bagian lagu yang diperlukan, lalu lanjutkan proses pembuatan Short.</p>
     <div style={panel}>
-      <h3>Proyek Tersimpan</h3>
+      <h3 style={{ margin: "0 0 6px" }}>Proyek Tersimpan</h3>
       {loadingProjects ? <p>Memuat proyek tersimpan...</p> : savedProjects.length ? <div style={{ display: "grid", gap: 9, marginTop: 12 }}>
         {savedProjects.map(project => <div key={project.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: 10, border: "1px solid var(--border)", borderRadius: 10 }}>
           <div style={{ minWidth: 180, flex: "1 1 220px" }}><strong>{project.title || "Proyek tanpa judul"}</strong><div style={{ fontSize: 12, opacity: .7, marginTop: 3 }}>{clock(project.duration_seconds)} · {project.render_status === "completed" ? "Render selesai" : project.status || "Tersimpan"}</div></div>
@@ -148,13 +148,13 @@ export default function BuatShort({ userId }) {
       </div> : <p style={{ opacity: .7, marginTop: 8 }}>Belum ada proyek tersimpan.</p>}
     </div>
     <div style={panel}>
-      <h3>01 / Upload file musik</h3>
+      <h3 style={{ margin: "0 0 6px" }}>01 / Upload file musik</h3>
       <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.opus" disabled={busy} onChange={e => { loadMusic(e.target.files?.[0]); e.target.value = ""; }} style={{ display: "block", marginTop: 12, maxWidth: "100%" }} />
       {busy && <p>Memuat file musik...</p>}
       {sourceFile && <p style={{ marginTop: 10 }}>♫ <strong>{sourceFile.name}</strong> · {buffer ? clock(buffer.duration) : ""}</p>}
     </div>
     {buffer && <div style={panel}>
-      <h3>02 / Potong file musik</h3>
+      <h3 style={{ margin: "0 0 6px" }}>02 / Potong file musik</h3>
       <p>Dengarkan musik terlebih dahulu, lalu atur titik mulai dan selesai untuk memilih bagian lagu.</p>
       <div style={{ margin: "12px 0 18px", padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
         <strong style={{ display: "block", marginBottom: 8 }}>♫ Dengarkan file musik</strong>
