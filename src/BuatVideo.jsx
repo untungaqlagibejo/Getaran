@@ -399,8 +399,9 @@ function auditAllScenePrompts(scenes, aspectRatio = "16:9") {
     if (!/Omni 1\.2 Flash/i.test(prompt)) add("warning", "Model Omni 1.2 Flash belum tercantum.");
     if (!/REFERENSI KARAKTER FLOW:/i.test(prompt)) add("warning", "Instruksi penggunaan karakter referensi Flow belum tercantum.");
     if (!/ATURAN OBJEK:/i.test(prompt)) add("warning", "Aturan penggunaan objek belum tercantum.");
-    if (!/AKSI VISUAL KHUSUS ADEGAN:/i.test(prompt)) add("warning", "Aksi khusus adegan belum tercantum.");
-    if ((prompt.match(/LOKASI ADEGAN:/gi) || []).length !== 1) add("error", "Label lokasi harus muncul tepat satu kali.");
+    if (index === 0 && !/KLIP PEMBUKA:/i.test(prompt)) add("warning", "Instruksi kebebasan Flow untuk menentukan adegan pembuka belum tercantum.");
+    if (index > 0 && !/ARAHAN KLIP LANJUTAN:/i.test(prompt)) add("warning", "Instruksi kelanjutan berdasarkan video sebelumnya belum tercantum.");
+    if (index > 0 && !/PENJELASAN VISUAL KLIP SEBELUMNYA/i.test(prompt)) add("warning", "Penjelasan video sebelumnya belum menjadi acuan prompt.");
     if (/KAMERA:\s*KAMERA:|AKSI VISUAL KHUSUS ADEGAN:\s*AKSI:/i.test(prompt)) add("error", "Terdapat label kamera atau aksi ganda.");
     if (prompt.toLowerCase().includes("lirik lagu / sumber cerita")) add("error", "Lirik mentah tidak boleh masuk ke prompt Flow.");
     if (/menghadap kamera|menatap langsung ke kamera|berpose ke arah kamera/i.test(lower)) add("warning", "Ada instruksi yang mungkin membuat karakter menghadap kamera.");
@@ -448,34 +449,34 @@ function buildPreviousClipContinuity(explanation, sceneNumber) {
 
 function makePrompt(scene, character, visualStyle, storyConcept, environmentBible, aspectRatio = "16:9") {
   const identity = "REFERENSI KARAKTER FLOW: Gunakan hanya karakter yang sudah dibuat dan dipilih pengguna langsung di Google Flow. Gambar referensi Flow adalah satu-satunya sumber identitas wajah, rambut, usia, bentuk tubuh, dan pakaian. Jangan membuat deskripsi atau karakter pengganti. Pertahankan karakter yang sama persis di seluruh klip.";
-  const rawLocation = scene.environmentBible || environmentBible || "Pilih lokasi yang paling sesuai dengan peristiwa adegan.";
-  const location = String(rawLocation).trim().replace(/^LOKASI ADEGAN(?:\s+\d+)?\s*:\s*/i, "");
-  const rawAction = scene.sceneDirection || buildSceneDirection((scene.number || 1) - 1, scene.totalScenes || 1, "", storyConcept);
-  const action = String(rawAction).replace(/^\s*AKSI:\s*/i, "");
-  const story = storyConcept ? String(storyConcept).trim() : "Bangun cerita visual yang selaras dengan tema lagu.";
-  return [
+  const isOpening = Number(scene.number || 1) === 1;
+  const shared = [
     "BUAT SATU KLIP VIDEO " + scene.seconds + " DETIK.",
     "RASIO ASPEK: " + (aspectRatio === "9:16" ? "9:16 (vertikal)." : "16:9 (horizontal)."),
     "RESOLUSI: 360p.",
     "MODEL VIDEO: Omni 1.2 Flash.",
     "GAYA VISUAL: " + (visualStyle || "cinematic realistis") + ".",
     "",
-    "KONTEKS CERITA: " + story,
-    "",
-    "LOKASI ADEGAN: " + location,
-    "",
     identity,
     "",
-    "ARAH CERITA: " + (scene.storyBeat || "Lanjutkan cerita secara wajar dari klip sebelumnya."),
-    "AKSI VISUAL KHUSUS ADEGAN: " + action,
+    "ARAHAN VISUAL: Buat satu adegan sinematik yang realistis dan sesuai dengan tema musik. Gerakan tubuh, ekspresi wajah, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Satu adegan kontinu, bukan montage. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
+    "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh adegan. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
+    "KONTINUITAS: Pertahankan karakter referensi Flow dan gaya visual yang sama. Jangan menambahkan teks, subtitle, logo, watermark, atau pemeran yang tidak diperlukan."
+  ];
+  if (isOpening) {
+    return shared.concat([
+      "",
+      "KLIP PEMBUKA: Ini adalah klip pertama dan belum memiliki video sebelumnya. Tentukan sendiri lokasi, waktu, suasana, alur, serta aksi pembuka yang paling sesuai dengan tema musik. Bebaskan kreativitas visual tanpa mengikuti lokasi atau aksi yang ditentukan sistem. Perkenalkan cerita secara alami dalam satu adegan kontinu."
+    ]).join("\n");
+  }
+  return shared.concat([
     "",
-    "ARAHAN VISUAL: Buat satu aksi utama yang jelas, realistis, dan selesai dalam durasi klip. Gerakan tubuh, ekspresi, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Karakter adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
-    "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh aksi atau cerita. Jika digunakan, arahkan sisi aktifnya secara alami kepada karakter, bukan kepada kamera. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
-    scene.number > 1 ? "KELANJUTAN CERITA: Arah aksi adegan sebelumnya: " + (scene.previousSceneDirection || "Lanjutkan aksi dari keadaan terakhir klip sebelumnya.") : "",
-    scene.number > 1 ? buildPreviousClipContinuity(scene.previousClipExplanation, scene.number) : "",
-    "KONTINUITAS: Pertahankan karakter referensi Flow dan gaya visual yang sama. Jaga alur antar-klip; perpindahan lokasi harus punya alasan cerita. Satu adegan kontinu tanpa montage. Jangan menambahkan teks, subtitle, logo, watermark, atau pemeran yang tidak diperlukan.",
-    scene.number > 1 ? "SETELAH VIDEO SELESAI DIBUAT, BERIKAN PENJELASAN SINGKAT DAN JELAS TENTANG HASIL VIDEO YANG BENAR-BENAR DIHASILKAN. Jelaskan aksi dan gerakan karakter, posisi serta arah gerak karakter pada akhir klip, kondisi lokasi, pergerakan kamera, dan perubahan penting yang terlihat. Penjelasan harus sesuai dengan hasil video aktual, bukan mengulang rencana prompt." : ""
-  ].filter(Boolean).join("\n");
+    buildPreviousClipContinuity(scene.previousClipExplanation, scene.number),
+    "",
+    "ARAHAN KLIP LANJUTAN: Jadikan video dan penjelasan klip sebelumnya sebagai acuan utama. Mulai dari keadaan terakhir yang benar-benar terlihat pada klip tersebut. Kembangkan cerita dengan aksi baru yang logis dan berbeda; jangan mengulang adegan atau mengubah karakter, pakaian, lokasi, waktu, dan properti tanpa alasan cerita. Tentukan sendiri kelanjutan adegan berdasarkan keadaan akhir klip sebelumnya.",
+    "",
+    "SETELAH VIDEO SELESAI DIBUAT, BERIKAN PENJELASAN SINGKAT TENTANG HASIL VIDEO YANG BENAR-BENAR DIHASILKAN. Jelaskan aksi, posisi akhir karakter, kondisi lokasi, gerakan kamera, dan perubahan penting yang terlihat."
+  ]).join("\n");
 }
 
 export default function BuatVideo({ userId, initialMusicFile = null, initialProjectId = "", hideMusicPicker = false, renderAspectRatio = "16:9" }) {
