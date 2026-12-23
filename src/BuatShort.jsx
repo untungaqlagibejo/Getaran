@@ -189,6 +189,7 @@ export default function BuatShort({ userId }) {
       </div>}
     </div>}
     {(notice || error) && <div role={error ? "alert" : "status"} style={{ ...panel, borderColor: error ? "#d92d20" : "#16803d" }}>{error || notice}</div>}
-    {selectedProjectId && <BuatVideo key={"saved-short-" + selectedProjectId} userId={userId} initialProjectId={selectedProjectId} renderAspectRatio="9:16" />}\n    {musicFile && continueToCreate && <BuatVideo key={musicFile.name + musicFile.size} userId={userId} initialMusicFile={musicFile} hideMusicPicker renderAspectRatio="9:16" />}
+    {selectedProjectId && <BuatVideo key={"saved-short-" + selectedProjectId} userId={userId} initialProjectId={selectedProjectId} renderAspectRatio="9:16" />}
+    {musicFile && continueToCreate && <BuatVideo key={musicFile.name + musicFile.size} userId={userId} initialMusicFile={musicFile} hideMusicPicker renderAspectRatio="9:16" />}
   </section>;
 }
