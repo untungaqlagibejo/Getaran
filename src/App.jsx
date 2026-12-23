@@ -547,6 +547,19 @@ function PublicationManager({ userId, initialProjectId = "" }) {
     if (!connectionError && data) setYoutubeConnection({ connected: Boolean(data.connected), channel_title: data.channel_title || "" });
   }
   useEffect(() => {
+    if (!initialProjectId || !projects.length || selectedProject) return;
+    const project = projects.find(item => item.id === initialProjectId);
+    if (!project) return;
+    setSelectedProject(project.id);
+    if (project.project_settings?.workflow_type === "kata_bijak_short" || String(project.aspect_ratio || "").includes("9:16")) {
+      setPublicationType("short");
+      setSelectedShortParent(project.project_settings?.parent_project_id || "");
+    } else {
+      setPublicationType("video");
+    }
+  }, [initialProjectId, projects, selectedProject]);
+
+  useEffect(() => {
     loadData();
     loadYoutubeConnection();
     const params = new URLSearchParams(window.location.search);
@@ -3477,7 +3490,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Buat Short" ? <BuatShort userId={user.id}/> : activePage==="Video Jadi" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={video => { setProjectToPublish(video.source_project_id || video.id); setActivePage("Publikasi"); }}/> : activePage==="Short Jadi" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={video => { setProjectToPublish(video.id); setActivePage("Publikasi"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> :
+      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Buat Short" ? <BuatShort userId={user.id}/> : activePage==="Video Jadi" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={video => { setProjectToPublish(video.source_project_id || video.id); setActivePage("Publikasi"); }}/> : activePage==="Short Jadi" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }} onPublish={video => { setProjectToPublish(video.id); setActivePage("Publikasi"); }}/> : activePage==="Publikasi" ? <PublicationManager key={projectToPublish || "publication"} userId={user.id} initialProjectId={projectToPublish}/> : activePage==="Pengaturan" ? <SettingsPanel/> :
         <section className="content"><div className="eyebrow">DALAM PENGEMBANGAN</div><h1>{activePage}</h1><p className="login-intro">Menu ini akan kita bangun pada tahap berikutnya.</p></section>}
     </main></div>;
 }
