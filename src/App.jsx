@@ -1796,7 +1796,6 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
   async function uploadVideoDirectlyToYoutube(video) {
     if (youtubeUploadBusyId) return;
-    if (!window.confirm("Upload video ini sekarang ke channel YouTube Getaran Virtual? Video akan langsung dipublikasikan.")) return;
     const sourceProjectId = video.source_project_id;
     if (!sourceProjectId) {
       setYoutubeUploadError("ID proyek sumber video tidak ditemukan. Upload dibatalkan.");
@@ -1822,21 +1821,50 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       }
       const savedKit = source.youtube_kit && typeof source.youtube_kit === "object" ? source.youtube_kit : {};
       const generatedKit = buildRuleBasedYoutubeKit(video, video.title || "");
-      setYoutubeKit({ videoId: video.id, videoTitle: video.title || "", title: savedKit.title || generatedKit.title, description: savedKit.description || generatedKit.description, tags: String(savedKit.tags || generatedKit.tags.join(", ")), playlist: savedKit.playlist || savedKit.playlist_name || generatedKit.playlist_name, publishAt: savedKit.publishAt || "" });
-      const uploadTitle = cleanYoutubeTitle(savedKit.title || generatedKit.title || video.title || "Getaran Virtual");
+      const activeKit = youtubeKit?.videoId === video.id ? youtubeKit : savedKit;
+      const resolvedKit = {
+        title: activeKit.title || generatedKit.title,
+        description: activeKit.description || generatedKit.description,
+        tags: String(activeKit.tags || generatedKit.tags.join(", ")),
+        playlist: activeKit.playlist || activeKit.playlist_name || generatedKit.playlist_name,
+        publishAt: String(activeKit.publishAt || "").trim()
+      };
+      setYoutubeKit({ videoId: video.id, videoTitle: video.title || "", ...resolvedKit });
+      let scheduledAt = null;
+      if (resolvedKit.publishAt) {
+        const match = resolvedKit.publishAt.match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/);
+        if (!match) throw new Error("Format tanggal dan jam tayang tidak valid. Pilih kembali jadwal dalam WIB.");
+        const [, yearText, monthText, dayText, hourText, minuteText] = match;
+        const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+        const hour = Number(hourText), minute = Number(minuteText);
+        const localCheck = new Date(Date.UTC(year, month - 1, day, hour, minute));
+        if (localCheck.getUTCFullYear() !== year || localCheck.getUTCMonth() + 1 !== month
+          || localCheck.getUTCDate() !== day || hour > 23 || minute > 59) {
+          throw new Error("Tanggal atau jam tayang tidak valid.");
+        }
+        const scheduledTimestamp = Date.UTC(year, month - 1, day, hour - 7, minute);
+        if (scheduledTimestamp <= Date.now() + 30000) {
+          throw new Error("Jadwal tayang harus lebih dari 30 detik dari waktu sekarang (WIB).");
+        }
+        scheduledAt = new Date(scheduledTimestamp).toISOString();
+      }
+      const scheduleConfirmation = scheduledAt
+        ? " Video akan diunggah sekarang sebagai Privat, lalu dijadwalkan tayang " + resolvedKit.publishAt.slice(0, 10).split("-").reverse().join("/") + " pukul " + resolvedKit.publishAt.slice(11, 16) + " WIB."
+        : " Karena tanggal dan jam tayang kosong, video akan langsung dipublikasikan (Public).";
+      if (!window.confirm("Upload video ini ke channel YouTube Getaran Virtual?" + scheduleConfirmation)) return;
+      const uploadTitle = cleanYoutubeTitle(resolvedKit.title || video.title || "Getaran Virtual");
       if (!uploadTitle) throw new Error("Judul YouTube tidak tersedia.");
-      const tagList = String(savedKit.tags || generatedKit.tags.join(", "))
-        .split(",").map(tag => tag.trim()).filter(Boolean);
+      const tagList = resolvedKit.tags.split(",").map(tag => tag.trim()).filter(Boolean);
       const publicationPayload = {
         user_id: userId,
         source_type: "music_story",
         project_id: null,
         music_story_project_id: sourceProjectId,
         youtube_title: uploadTitle,
-        description: String(savedKit.description || generatedKit.description || ""),
+        description: String(resolvedKit.description || ""),
         tags: tagList,
-        playlist_name: savedKit.playlist || savedKit.playlist_name || generatedKit.playlist_name || null,
-        scheduled_at: null,
+        playlist_name: resolvedKit.playlist || null,
+        scheduled_at: scheduledAt,
         status: "draft",
         youtube_video_id: null,
         error_message: null
@@ -1909,7 +1937,10 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         thumbnailMessage = "Video terkirim, tetapi pemasangan thumbnail gagal: " + (thumbnailError?.message || "silakan coba lagi.");
       }
       setYoutubeUploadProgress("");
-      setYoutubeUploadMessage(["✓ Video berhasil diunggah ke YouTube Getaran Virtual.", "https://youtu.be/" + youtubeVideoId, completed.warning, thumbnailMessage].filter(Boolean).join(" "));
+      const publicationMessage = scheduledAt
+        ? "✓ Video berhasil diunggah dan dijadwalkan tayang " + resolvedKit.publishAt.slice(0, 10).split("-").reverse().join("/") + " pukul " + resolvedKit.publishAt.slice(11, 16) + " WIB."
+        : "✓ Video berhasil diunggah dan langsung dipublikasikan ke YouTube Getaran Virtual.";
+      setYoutubeUploadMessage([publicationMessage, "https://youtu.be/" + youtubeVideoId, completed.warning, thumbnailMessage].filter(Boolean).join(" "));
     } catch (uploadError) {
       if (publicationId) {
         await supabase.functions.invoke("youtube-upload", {
@@ -2957,7 +2988,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             <label>Tag YouTube ({youtubeKit.tags.length}/500 karakter)<textarea rows={3} maxLength={500} value={youtubeKit.tags} onChange={event => setYoutubeKit(current => ({ ...current, tags: event.target.value.slice(0, 500) }))} /></label>
             <label>Playlist YouTube<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
             <label>🗓️ Tanggal & Jam Tayang YouTube (WIB)<input type="datetime-local" value={youtubeKit.publishAt || ""} onChange={event => setYoutubeKit(current => ({ ...current, publishAt: event.target.value }))} /></label>
-            <small>Atur tanggal dan jam ini juga di YouTube Studio saat memilih visibilitas “Jadwalkan”. Website hanya menyiapkan informasinya; YouTube yang akan menayangkan video sesuai jadwal setelah kamu menyimpannya di YouTube Studio.</small>
+            <small>Jika tanggal dan jam diisi, Getaran Virtual mengunggah video sebagai Privat dan mengirim jadwal tayang ke YouTube secara otomatis. Jika dikosongkan, video langsung dipublikasikan.</small>
             <button type="button" className="primary-button" onClick={saveYoutubeKit} disabled={youtubeKitSaving}>
               {youtubeKitSaving ? "Menyimpan..." : "💾 Simpan Perubahan"}
             </button>
