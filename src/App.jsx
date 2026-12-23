@@ -1810,8 +1810,69 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError("");
 
-    // Short Jadi membaca langsung dari tabel proyek Music Story baru.
-    // Jalur ini sengaja dipisahkan sebelum query arsip lama gv_video_projects.
+    // Video Jadi dan Short Jadi hanya membaca proyek dari alur produksi Music Story baru.
+    // Keduanya tidak mengambil atau mencampur data dari arsip Studio Video lama.
+    if (isLandscapeResults || isPortraitMusicResults) {
+      const expectedRatio = isLandscapeResults ? "16:9" : "9:16";
+      const { data: storyProjects, error: storyError } = await supabase.from("gv_music_story_projects")
+        .select("id,title,duration_seconds,render_status,render_progress,render_output_bucket,render_output_path,render_error,youtube_kit,thumbnail_asset_id,analysis_data,created_at,updated_at")
+        .eq("user_id", userId)
+        .in("render_status", ["queued", "processing", "completed", "failed"])
+        .order("updated_at", { ascending: false });
+      if (storyError) {
+        setError("Gagal memuat hasil produksi musik: " + storyError.message);
+        setVideos([]);
+      } else {
+        const matchingProjects = (storyProjects || []).filter(project => {
+          const ratio = String(project.analysis_data?.visual_aspect_ratio || "").replace(/\\s/g, "");
+          const active = ["queued", "processing", "failed"].includes(project.render_status);
+          const completedOnDrive = project.render_status === "completed"
+            && project.render_output_bucket === "google-drive" && Boolean(project.render_output_path);
+          return ratio === expectedRatio && (active || completedOnDrive);
+        });
+        const thumbnailIds = [...new Set(matchingProjects.map(project => project.thumbnail_asset_id).filter(Boolean))];
+        let thumbnailMap = {};
+        if (thumbnailIds.length) {
+          const { data: assets } = await supabase.from("gv_media_assets")
+            .select("id,storage_path").in("id", thumbnailIds).eq("user_id", userId).eq("asset_type", "thumbnail");
+          const signed = await Promise.all((assets || []).map(async asset => {
+            const { data } = await supabase.storage.from("gv-thumbnails").createSignedUrl(asset.storage_path, 60 * 60);
+            return [asset.id, data?.signedUrl || ""];
+          }));
+          thumbnailMap = Object.fromEntries(signed);
+        }
+        const resultRows = matchingProjects.map(project => ({
+          id: "music-story-" + project.id,
+          source_project_id: project.id,
+          title: project.title || (isLandscapeResults ? "Video selesai" : "Short selesai"),
+          category: "",
+          aspect_ratio: expectedRatio,
+          output_duration_seconds: Number(project.duration_seconds || 0),
+          created_at: project.created_at,
+          updated_at: project.updated_at || project.created_at,
+          render_error: project.render_error || null,
+          render_status: project.render_status || "completed",
+          render_progress: Number(project.render_progress || (project.render_status === "completed" ? 100 : 0)),
+          output_bucket: project.render_output_bucket || "",
+          output_path: project.render_output_path || "",
+          videoUrl: "",
+          externalUrl: project.render_status === "completed" ? (project.render_output_path || "") : "",
+          thumbnail_asset_id: project.thumbnail_asset_id || null,
+          thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "",
+          project_settings: { workflow_type: "music_story", youtube_kit: project.youtube_kit || {} },
+          shorts: []
+        }));
+        setVideos(resultRows);
+        const savedYoutubeKit = resultRows.find(video => video.project_settings?.youtube_kit
+          && Object.keys(video.project_settings.youtube_kit).length)?.project_settings?.youtube_kit;
+        if (savedYoutubeKit) setYoutubeKit(savedYoutubeKit);
+      }
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+
+    // Arsip Studio Video lama tetap berada di jalur terpisah dan tidak dipakai oleh Video Jadi/Short Jadi.
     if (isPortraitMusicResults) {
       const { data: storyProjects, error: storyError } = await supabase.from("gv_music_story_projects")
         .select("id,title,duration_seconds,render_status,render_progress,render_output_bucket,render_output_path,render_error,youtube_kit,thumbnail_asset_id,analysis_data,created_at,updated_at")
