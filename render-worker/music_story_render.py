@@ -74,6 +74,20 @@ def probe_duration(path):
         raise RuntimeError(f"Durasi media tidak valid: {path.name}")
     return duration
 
+def probe_video_dimensions(path):
+    value = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", str(path)],
+        text=True
+    ).strip()
+    try:
+        width, height = (int(part) for part in value.split("x", 1))
+    except (TypeError, ValueError):
+        raise RuntimeError(f"Dimensi video tidak dapat dibaca: {path.name}")
+    if width <= 0 or height <= 0:
+        raise RuntimeError(f"Dimensi video tidak valid: {path.name}")
+    return width, height
+
 
 def upload_tus(bucket, object_path, source):
     import base64
@@ -227,6 +241,11 @@ def validate_project(project):
 
 def render(project):
     duration, scenes, audio_storage_path = validate_project(project)
+    aspect = str((project.get("analysis_data") or {}).get("visual_aspect_ratio") or "").strip()
+    if aspect not in ("9:16", "16:9"):
+        raise RuntimeError("Rasio video proyek tidak tercatat dengan benar. Render dihentikan agar format tidak berubah otomatis menjadi 16:9.")
+    width, height = (1080, 1920) if aspect == "9:16" else (1920, 1080)
+    expected_ratio = width / height
     user_id = str(project["user_id"])
     with tempfile.TemporaryDirectory(prefix="gv-music-story-") as temp:
         folder = Path(temp)
@@ -242,13 +261,19 @@ def render(project):
             clip = folder / f"scene-{index + 1:03d}.mp4"
             download_object(scene["clip_storage_path"], clip, drive_token)
             clip_duration = probe_duration(clip)
+            clip_width, clip_height = probe_video_dimensions(clip)
+            actual_ratio = clip_width / clip_height
+            if abs(actual_ratio - expected_ratio) > 0.01:
+                raise RuntimeError(
+                    f"Rasio video adegan {index + 1} adalah {clip_width}x{clip_height} "
+                    f"({actual_ratio:.4f}), sedangkan proyek meminta {aspect}. "
+                    "Render dihentikan; file sumber tidak akan diubah ke rasio lain."
+                )
             required = float(scene["seconds"])
             if clip_duration + 0.15 < required:
                 raise RuntimeError(f"Video adegan {index + 1} hanya {clip_duration:.2f} detik; perlu minimal {required:.2f} detik.")
             clip_paths.append(clip)
         patch_project({"render_progress": 25, "updated_at": datetime.now(timezone.utc).isoformat()})
-        aspect = str((project.get("analysis_data") or {}).get("visual_aspect_ratio") or "16:9")
-        width, height = (1080, 1920) if aspect == "9:16" else (1920, 1080)
         filters = []
         command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(audio_path)]
         scene_durations = [float(scene["seconds"]) for scene in scenes]
