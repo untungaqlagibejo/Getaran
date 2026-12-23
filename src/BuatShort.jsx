@@ -139,6 +139,15 @@ export default function BuatShort({ userId }) {
     <h1>Buat Short</h1>
     <p className="login-intro">Upload file musik dari perangkat, potong bagian lagu yang diperlukan, lalu lanjutkan proses pembuatan Short.</p>
     <div style={panel}>
+      <h3>Proyek Tersimpan</h3>
+      {loadingProjects ? <p>Memuat proyek tersimpan...</p> : savedProjects.length ? <div style={{ display: "grid", gap: 9, marginTop: 12 }}>
+        {savedProjects.map(project => <div key={project.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: 10, border: "1px solid var(--border)", borderRadius: 10 }}>
+          <div style={{ minWidth: 180, flex: "1 1 220px" }}><strong>{project.title || "Proyek tanpa judul"}</strong><div style={{ fontSize: 12, opacity: .7, marginTop: 3 }}>{clock(project.duration_seconds)} · {project.render_status === "completed" ? "Render selesai" : project.status || "Tersimpan"}</div></div>
+          <button type="button" style={button} onClick={() => setSelectedProjectId(project.id)}>Lanjutkan Proyek</button>
+        </div>)}
+      </div> : <p style={{ opacity: .7, marginTop: 8 }}>Belum ada proyek tersimpan.</p>}
+    </div>
+    <div style={panel}>
       <h3>01 / Upload file musik</h3>
       <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.opus" disabled={busy} onChange={e => { loadMusic(e.target.files?.[0]); e.target.value = ""; }} style={{ display: "block", marginTop: 12, maxWidth: "100%" }} />
       {busy && <p>Memuat file musik...</p>}
