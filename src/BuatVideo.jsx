@@ -162,9 +162,507 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
       { name: "halaman rumah dengan taman kecil", time: "sore", detail: "tanaman, kursi teras, dan suasana rumah" }
     ] }
   ];
+  const expandedLocationGroups = [
+  {
+    "id": "city",
+    "pattern": "jalan|trotoar|pedestrian|pusat kota|pertokoan|plaza|alun-alun|gang kota|kawasan kota|jembatan penyeberangan",
+    "time": "siang atau sore",
+    "detail": "aktivitas warga, bangunan, jalur pejalan kaki dan kendaraan",
+    "places": [
+      "koridor pedestrian pusat bisnis",
+      "kawasan ruko lama",
+      "simpang lima kota",
+      "jalur zebra cross pusat kota",
+      "lorong mural perkotaan",
+      "boulevard dengan pepohonan",
+      "pelataran gedung perkantoran",
+      "kawasan toko pakaian",
+      "jalan heritage pusat kota",
+      "teras pertokoan modern"
+    ]
+  },
+  {
+    "id": "transit",
+    "pattern": "halte|terminal|stasiun|peron|kereta|angkutan|bandara|pelabuhan penumpang",
+    "time": "siang",
+    "detail": "penumpang, papan informasi, area tunggu dan akses transportasi",
+    "places": [
+      "halte bus tepi boulevard",
+      "terminal bus antarkota",
+      "peron kereta komuter",
+      "concourse stasiun",
+      "area taksi stasiun",
+      "jembatan penghubung peron",
+      "lobi terminal penumpang",
+      "area keberangkatan bandara",
+      "ruang tunggu pelabuhan",
+      "pintu keluar stasiun"
+    ]
+  },
+  {
+    "id": "market",
+    "pattern": "pasar|kios|pedagang|pertokoan|ruko|toko|pusat belanja",
+    "time": "pagi atau sore",
+    "detail": "kios, etalase, pedagang dan pengunjung",
+    "places": [
+      "pasar sayur tradisional",
+      "pasar bunga",
+      "pasar barang antik",
+      "lorong pasar basah",
+      "kawasan toko elektronik",
+      "sentra kerajinan lokal",
+      "pasar malam terbuka",
+      "pusat grosir kota",
+      "deretan toko kelontong",
+      "galeri pertokoan kecil"
+    ]
+  },
+  {
+    "id": "food",
+    "pattern": "kafe|cafe|kopi|warung|kuliner|restoran|kedai|rumah makan",
+    "time": "sore menjelang malam",
+    "detail": "meja makan, pengunjung, pekerja dan suasana tempat makan",
+    "places": [
+      "kedai kopi pinggir jalan",
+      "warung makan keluarga",
+      "teras restoran terbuka",
+      "kedai roti dan pastry",
+      "food court terbuka",
+      "gerobak jajanan malam",
+      "kedai mi sederhana",
+      "kedai teh di sudut kota",
+      "restoran tepi jalan",
+      "area jajanan kaki lima"
+    ]
+  },
+  {
+    "id": "park",
+    "pattern": "taman|plaza|alun-alun|lapangan|pepohonan|bangku taman",
+    "time": "sore",
+    "detail": "jalur taman, pepohonan, bangku dan aktivitas warga",
+    "places": [
+      "taman bunga kota",
+      "kebun botani",
+      "taman bermain keluarga",
+      "taman dengan kolam refleksi",
+      "lapangan rumput kota",
+      "taman baca terbuka",
+      "kebun komunitas",
+      "hutan kota",
+      "jalur jogging taman",
+      "pelataran air mancur"
+    ]
+  },
+  {
+    "id": "water",
+    "pattern": "sungai|tepi air|tepi danau|danau|dermaga|jembatan pejalan|kanal",
+    "time": "senja",
+    "detail": "permukaan air, jalur tepi air, pepohonan dan pantulan cahaya",
+    "places": [
+      "promenade tepi sungai",
+      "jembatan lengkung pejalan kaki",
+      "dermaga kayu kecil",
+      "tepi waduk kota",
+      "jalur kanal perkotaan",
+      "gazebo tepian danau",
+      "taman tepi sungai",
+      "bantaran sungai tertata",
+      "menara pandang tepi air",
+      "pelataran dermaga wisata"
+    ]
+  },
+  {
+    "id": "home",
+    "pattern": "rumah|interior|teras|halaman|permukiman|perumahan|pintu rumah",
+    "time": "pagi atau sore",
+    "detail": "rumah, pagar, halaman dan suasana lingkungan tempat tinggal",
+    "places": [
+      "teras rumah bergaya tropis",
+      "halaman rumah dengan pohon mangga",
+      "gang perumahan sederhana",
+      "kompleks rumah berkanopi",
+      "halaman belakang rumah",
+      "beranda rumah kayu",
+      "jalan komplek saat senja",
+      "taman kecil depan rumah",
+      "pos ronda permukiman",
+      "halaman rumah tetangga"
+    ]
+  },
+  {
+    "id": "village",
+    "pattern": "desa|kampung|pedesaan|jalan kecil|warung desa",
+    "time": "pagi",
+    "detail": "rumah warga, jalan kampung, pepohonan dan aktivitas desa",
+    "places": [
+      "jalan utama desa",
+      "balai desa",
+      "warung kopi kampung",
+      "jembatan irigasi desa",
+      "lapangan desa",
+      "gang rumah kampung",
+      "halaman rumah joglo",
+      "jalan setapak antar dusun",
+      "pos ronda desa",
+      "pendopo kampung"
+    ]
+  },
+  {
+    "id": "farm",
+    "pattern": "sawah|padi|ladang|kebun|petani|perkebunan",
+    "time": "pagi berkabut",
+    "detail": "hamparan tanaman, pematang, pepohonan dan aktivitas pertanian",
+    "places": [
+      "pematang sawah luas",
+      "kebun sayur dataran tinggi",
+      "perkebunan teh",
+      "kebun kopi",
+      "ladang jagung",
+      "kebun buah tropis",
+      "saluran irigasi sawah",
+      "saung tengah sawah",
+      "jalan kebun bambu",
+      "terasering pertanian"
+    ]
+  },
+  {
+    "id": "forest",
+    "pattern": "hutan|pepohonan lebat|rimba|air terjun|curug",
+    "time": "pagi",
+    "detail": "pepohonan, jalur alami, suara alam dan cahaya menembus dedaunan",
+    "places": [
+      "jalur hutan pinus",
+      "hutan bambu",
+      "jalur menuju air terjun",
+      "jembatan kayu dalam hutan",
+      "pondok istirahat hutan",
+      "sungai kecil hutan",
+      "kawasan konservasi hijau",
+      "jalur akar pepohonan",
+      "padang rumput tepi hutan",
+      "gardu pandang hutan"
+    ]
+  },
+  {
+    "id": "hill",
+    "pattern": "bukit|perbukitan|lembah|lereng",
+    "time": "pagi atau senja",
+    "detail": "kontur bukit, vegetasi dan panorama lembah",
+    "places": [
+      "puncak bukit rumput",
+      "jalan berkelok perbukitan",
+      "gardu pandang lembah",
+      "jalur setapak lereng",
+      "kebun teh di lereng",
+      "teras batu bukit",
+      "padang ilalang perbukitan",
+      "pondok bukit",
+      "jembatan kecil lembah",
+      "area istirahat jalur bukit"
+    ]
+  },
+  {
+    "id": "mountain",
+    "pattern": "gunung|pendaki|pegunungan|kawah",
+    "time": "pagi berkabut",
+    "detail": "lereng gunung, kabut, vegetasi dan panorama pegunungan",
+    "places": [
+      "pos pendakian gunung",
+      "jalur hutan menuju puncak",
+      "area camping pegunungan",
+      "padang edelweiss",
+      "tepi danau vulkanik",
+      "jalan desa kaki gunung",
+      "gardu pandang gunung",
+      "pondok pendaki",
+      "jalur batu pegunungan",
+      "lembah berkabut"
+    ]
+  },
+  {
+    "id": "beach",
+    "pattern": "pantai|pesisir|ombak|pasir|laut",
+    "time": "senja",
+    "detail": "garis pantai, ombak, pasir dan cakrawala laut",
+    "places": [
+      "pantai pasir hitam",
+      "pantai teluk tenang",
+      "jalur kayu tepi pantai",
+      "pantai karang",
+      "pantai nelayan",
+      "laguna pesisir",
+      "bukit pasir pantai",
+      "pondok pantai",
+      "pantai dengan batu pemecah ombak",
+      "jalur pesisir saat matahari terbenam"
+    ]
+  },
+  {
+    "id": "harbor",
+    "pattern": "pelabuhan|nelayan|perahu|kapal|dermaga",
+    "time": "sore",
+    "detail": "perahu, dermaga, tali tambat dan aktivitas pesisir",
+    "places": [
+      "dermaga kapal nelayan",
+      "tempat pelelangan ikan",
+      "galangan perahu kayu",
+      "kampung nelayan",
+      "mercusuar pesisir",
+      "dermaga penyeberangan",
+      "gudang pelabuhan lama",
+      "jalan tepi pelabuhan",
+      "dermaga wisata",
+      "area tambat perahu"
+    ]
+  },
+  {
+    "id": "campus",
+    "pattern": "sekolah|kampus|universitas|kelas|perpustakaan|belajar",
+    "time": "siang",
+    "detail": "pelajar, gedung pendidikan, halaman dan koridor",
+    "places": [
+      "koridor kampus terbuka",
+      "perpustakaan umum",
+      "halaman sekolah",
+      "taman kampus",
+      "selasar gedung kuliah",
+      "lapangan basket sekolah",
+      "kantin kampus",
+      "aula pendidikan",
+      "gerbang universitas",
+      "laboratorium luar gedung"
+    ]
+  },
+  {
+    "id": "office",
+    "pattern": "kantor|kerja|pekerjaan|gedung|perkantoran",
+    "time": "siang",
+    "detail": "gedung, lobi, pekerja dan area publik perkantoran",
+    "places": [
+      "lobi gedung perkantoran",
+      "skybridge antargedung",
+      "teras gedung kantor",
+      "plaza bisnis",
+      "koridor kantor modern",
+      "area parkir gedung",
+      "tangga darurat luar gedung",
+      "kantin perkantoran",
+      "taman atap gedung",
+      "lobi gedung pemerintahan"
+    ]
+  },
+  {
+    "id": "culture",
+    "pattern": "museum|galeri|seni|budaya|heritage|sejarah",
+    "time": "siang",
+    "detail": "arsitektur, karya seni, pengunjung dan suasana budaya",
+    "places": [
+      "halaman museum kota",
+      "galeri seni kontemporer",
+      "kawasan bangunan kolonial",
+      "pendopo budaya",
+      "alun-alun heritage",
+      "koridor museum",
+      "teras gedung kesenian",
+      "kampung batik",
+      "sentra kerajinan tradisional",
+      "halaman situs bersejarah"
+    ]
+  },
+  {
+    "id": "sport",
+    "pattern": "stadion|olahraga|sepak bola|basket|lapangan|jogging",
+    "time": "sore",
+    "detail": "fasilitas olahraga dan orang yang beraktivitas",
+    "places": [
+      "lintasan jogging stadion",
+      "lapangan sepak bola lingkungan",
+      "lapangan basket terbuka",
+      "arena skatepark",
+      "lapangan badminton luar ruang",
+      "jalur sepeda kota",
+      "area olahraga taman",
+      "tribun stadion",
+      "lapangan voli pantai",
+      "kompleks olahraga warga"
+    ]
+  },
+  {
+    "id": "religious",
+    "pattern": "masjid|gereja|vihara|pura|tempat ibadah",
+    "time": "pagi atau sore",
+    "detail": "arsitektur tempat ibadah dan area luar yang tenang",
+    "places": [
+      "halaman masjid lingkungan",
+      "pelataran gereja kota",
+      "taman sekitar vihara",
+      "halaman pura",
+      "serambi masjid",
+      "jalan menuju tempat ibadah",
+      "pelataran rumah doa",
+      "halaman kompleks pesantren",
+      "taman refleksi umum",
+      "koridor kawasan religi"
+    ]
+  },
+  {
+    "id": "resort",
+    "pattern": "hotel|penginapan|villa|resor|resort",
+    "time": "pagi atau senja",
+    "detail": "bangunan penginapan, taman, jalur pejalan kaki dan suasana santai",
+    "places": [
+      "lobi hotel butik",
+      "taman vila tropis",
+      "teras penginapan pegunungan",
+      "jalur kolam resor",
+      "halaman homestay desa",
+      "balkon penginapan",
+      "koridor hotel terbuka",
+      "gazebo resor",
+      "jalan setapak vila",
+      "pelataran penginapan tepi pantai"
+    ]
+  }
+];
+  const expandedTransitions = {
+  "city": [
+    "transit",
+    "market",
+    "food",
+    "park",
+    "culture",
+    "office"
+  ],
+  "transit": [
+    "food",
+    "market",
+    "city",
+    "park",
+    "office"
+  ],
+  "market": [
+    "food",
+    "city",
+    "transit",
+    "home"
+  ],
+  "food": [
+    "park",
+    "city",
+    "market",
+    "water",
+    "culture"
+  ],
+  "park": [
+    "water",
+    "sport",
+    "culture",
+    "city",
+    "home"
+  ],
+  "water": [
+    "park",
+    "harbor",
+    "food",
+    "beach",
+    "city"
+  ],
+  "home": [
+    "city",
+    "food",
+    "park",
+    "village",
+    "campus"
+  ],
+  "village": [
+    "farm",
+    "water",
+    "home",
+    "market",
+    "forest"
+  ],
+  "farm": [
+    "village",
+    "hill",
+    "forest",
+    "home"
+  ],
+  "forest": [
+    "water",
+    "hill",
+    "mountain",
+    "village"
+  ],
+  "hill": [
+    "mountain",
+    "forest",
+    "farm",
+    "water"
+  ],
+  "mountain": [
+    "hill",
+    "forest",
+    "village",
+    "resort"
+  ],
+  "beach": [
+    "harbor",
+    "water",
+    "food",
+    "resort"
+  ],
+  "harbor": [
+    "beach",
+    "water",
+    "market",
+    "city"
+  ],
+  "campus": [
+    "city",
+    "park",
+    "food",
+    "sport"
+  ],
+  "office": [
+    "city",
+    "food",
+    "park",
+    "transit"
+  ],
+  "culture": [
+    "city",
+    "park",
+    "food",
+    "market"
+  ],
+  "sport": [
+    "park",
+    "campus",
+    "city"
+  ],
+  "religious": [
+    "home",
+    "city",
+    "park",
+    "culture"
+  ],
+  "resort": [
+    "beach",
+    "water",
+    "hill",
+    "park"
+  ]
+};
+  const previousGroup = expandedLocationGroups.find(group => new RegExp(group.pattern, "i").test(previousLocation));
+  const expandedOptions = previousGroup
+    ? (expandedTransitions[previousGroup.id] || []).flatMap(groupId => {
+        const group = expandedLocationGroups.find(item => item.id === groupId);
+        return group ? group.places.map(name => ({ name, time: group.time, detail: group.detail })) : [];
+      }).filter(place => !previous.some(value => value.includes(place.name.toLowerCase())))
+    : [];
   const priorNames = previous.map(value => (value.match(/LOKASI ADEGAN(?:\s+\d+)?\s*:\s*([^.]+)/i) || [,""])[1].trim().toLowerCase()).filter(Boolean);
   const previousTransition = transitions.find(item => item.from.test(previousLocation));
-  const nextOptions = previousTransition ? previousTransition.to.filter(place => !priorNames.includes(place.name.toLowerCase())) : [];
+  const nextOptions = previousTransition ? previousTransition.to.filter(place => !priorNames.includes(place.name.toLowerCase())) : expandedOptions;
   let chosen;
   if (explicit) chosen = explicit;
   else if (nextOptions.length && index > 0) {
