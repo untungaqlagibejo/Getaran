@@ -1149,6 +1149,8 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
   const directionText = String(scene.sceneDirection || "").trim();
   const actionText = directionText.replace(/^AKSI:\s*/i, "").trim();
   const actionLabel = "AKSI VISUAL KHUSUS ADEGAN: " + (actionText || "Tokoh melakukan aksi alami yang sesuai dengan perkembangan cerita dan kondisi lokasi.");
+  const storySource = String(scene.conceptCue || "").trim();
+  const storyBeatText = String(scene.storyBeat || "").trim();
   const brandScenes = aspectRatio === "9:16" ? [] : getBrandAppearanceScenes(totalScenes, storyConcept + "|" + totalScenes);
   const showBrand = brandScenes.includes(Number(scene.number || 1));
   const brandInstruction = showBrand
@@ -1163,7 +1165,10 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     "",
     identity,
     locationLabel,
+    ...(storySource ? ["MAKNA LIRIK DAN KARAKTER MUSIK ADEGAN INI (panduan cerita, bukan teks untuk ditampilkan): " + storySource] : []),
+    ...(storyBeatText ? ["POSISI ADEGAN DALAM ALUR CERITA: " + storyBeatText] : []),
     actionLabel,
+    "Jangan menampilkan, menulis, menyanyikan, atau melakukan lip-sync terhadap lirik lagu. Gunakan makna lirik dan karakter musik hanya untuk membentuk cerita visual.",
     ...(scene.isContinuationFromClip ? ["PRIORITAS KONTINUITAS WAJIB: Lokasi dan keadaan akhir yang diambil dari penjelasan video terakhir adalah sumber kebenaran utama. Jangan gunakan lokasi atau aksi otomatis dari konsep lagu untuk menggantinya. Mulai dari posisi akhir karakter; jika karakter sedang duduk atau baru mulai duduk, lanjutkan gerakan duduk itu. Pertahankan lokasi, waktu, pakaian, properti, dan arah gerak yang masih relevan. Jangan pindah lokasi hanya demi variasi."] : []),
     "",
     "ARAHAN VISUAL: Buat satu adegan sinematik yang realistis dan sesuai dengan tema musik. Gerakan tubuh, ekspresi wajah, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Satu adegan kontinu, bukan montage. Karakter utama adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
