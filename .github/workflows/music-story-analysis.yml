@@ -35,7 +35,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: gv-song-whisper-small-${{ runner.os }}-v1
+          key: gv-song-whisper-medium-${{ runner.os }}-v1
       - name: Install local analysis dependencies
         run: pip install -r render-worker/analysis-requirements.txt
       - name: Validate and test analysis worker
@@ -48,7 +48,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           MUSIC_STORY_PROJECT_ID: ${{ inputs.music_story_project_id }}
-          WHISPER_MODEL: small
+          WHISPER_MODEL: medium
           WHISPER_LANGUAGE: auto
           WHISPER_CACHE_DIR: /home/runner/.cache/huggingface
         run: python render-worker/music_story_analysis.py
