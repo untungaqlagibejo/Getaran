@@ -28,9 +28,9 @@ jobs:
         run: pip install -r youtube-mp3-worker/requirements.txt
       - name: Download YouTube audio and convert to MP3
         env:
-          SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
-          SUPABASE_SECRET_KEY: \${{ secrets.SUPABASE_SECRET_KEY }}
-          YOUTUBE_MP3_REQUEST_ID: \${{ inputs.request_id }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          YOUTUBE_MP3_REQUEST_ID: ${{ inputs.request_id }}
         run: python youtube-mp3-worker/worker.py
   cleanup-expired:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.request_id == '')
@@ -45,7 +45,7 @@ jobs:
         run: pip install -r youtube-mp3-worker/requirements.txt
       - name: Remove expired temporary MP3 files
         env:
-          SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
-          SUPABASE_SECRET_KEY: \${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           CLEANUP_ONLY: "true"
         run: python youtube-mp3-worker/worker.py
