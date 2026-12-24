@@ -1,5 +1,11 @@
+import tempfile
 import unittest
-from music_story_analysis import score_emotions, summarize_story
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+from music_story_analysis import analyze_audio_features, score_emotions, summarize_story
 
 class MusicStoryAnalysisTests(unittest.TestCase):
     def test_indonesian_heartbreak(self):
@@ -11,6 +17,18 @@ class MusicStoryAnalysisTests(unittest.TestCase):
         emotion, scores = score_emotions("Aku percaya pada harapan dan mimpi esok hari")
         self.assertEqual(emotion, "hope")
         self.assertGreater(scores["hope"], 0)
+
+    def test_librosa_extracts_audio_profile_from_wave(self):
+        sample_rate = 22050
+        time_axis = np.arange(sample_rate * 3, dtype=np.float32) / sample_rate
+        signal = 0.2 * np.sin(2 * np.pi * 220 * time_axis)
+        with tempfile.TemporaryDirectory() as folder:
+            audio_path = Path(folder) / "sample.wav"
+            sf.write(audio_path, signal, sample_rate)
+            result = analyze_audio_features(audio_path, 3.0)
+        self.assertEqual(len(result["sections"]), 1)
+        self.assertIn("tempo_bpm", result)
+        self.assertIn(result["sections"][0]["energy"], {"lembut", "sedang", "kuat"})
 
     def test_timed_lyrics_and_audio_drive_scenes(self):
         transcript = [
