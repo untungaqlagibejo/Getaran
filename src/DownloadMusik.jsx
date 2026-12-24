@@ -13,10 +13,10 @@ export default function DownloadMusik({userId}) {
     if(!requestId||!supabase)return undefined;
     let active=true,timer;
     const refresh=async()=>{
-      const {data,error:readError}=await supabase.from("gv_youtube_mp3_downloads").select("id,status,title,duration_seconds,file_path,error_message,expires_at").eq("id",requestId).eq("user_id",userId).maybeSingle();
+      const {data,error:readError}=await supabase.from("gv_youtube_mp3_downloads").select("id,status,title,duration_seconds,drive_file_id,error_message,expires_at").eq("id",requestId).eq("user_id",userId).maybeSingle();
       if(!active)return;
       if(readError){setError("Gagal memeriksa status unduhan: "+readError.message);return;}
-      if(data){setJob(data);if(data.status==="failed")setError(data.error_message||"Gagal memproses audio YouTube.");if(data.status==="ready")setNotice("MP3 siap diunduh ke komputer.");if(data.status==="queued"||data.status==="processing")timer=window.setTimeout(refresh,4000);}
+      if(data){setJob(data);if(data.status==="failed")setError(data.error_message||"Gagal memproses audio YouTube.");if(data.status==="ready")setNotice("MP3 siap diunduh dari Google Drive.");if(data.status==="queued"||data.status==="processing")timer=window.setTimeout(refresh,4000);}
     };
     refresh();return()=>{active=false;window.clearTimeout(timer);};
   },[requestId,userId]);
@@ -34,12 +34,12 @@ export default function DownloadMusik({userId}) {
     }catch(err){setError(err?.message||"Gagal memulai proses download.");}finally{setSubmitting(false);}
   }
   async function downloadFile(){
-    if(!job?.file_path||!supabase)return;setDownloading(true);setError("");
+    if(!job?.id||!supabase)return;setDownloading(true);setError("");
     try{
-      const {data,error:signError}=await supabase.storage.from("gv-youtube-mp3-temp").createSignedUrl(job.file_path,900,{download:(job.title||"musik-getaran-virtual")+".mp3"});
-      if(signError)throw signError;if(!data?.signedUrl)throw new Error("Tautan unduhan tidak tersedia.");
-      window.location.assign(data.signedUrl);setNotice("Unduhan MP3 dimulai. File sementara akan dihapus otomatis dalam 24 jam.");
-    }catch(err){setError(err?.message||"Gagal membuat tautan unduhan.");}finally{setDownloading(false);}
+      const {data,error:accessError}=await supabase.functions.invoke("youtube-mp3-drive-access",{body:{request_id:job.id}});
+      if(accessError)throw accessError;if(!data?.download_url)throw new Error(data?.error||"Tautan unduhan tidak tersedia.");
+      window.location.assign(data.download_url);setNotice("Unduhan MP3 dari Google Drive dimulai. File sementara dihapus otomatis setelah 24 jam.");
+    }catch(err){setError(err?.message||"Gagal menyiapkan unduhan Google Drive.");}finally{setDownloading(false);}
   }
   function resetForm(){setYoutubeUrl("");setRequestId("");setJob(null);setError("");setNotice("");}
   const isWorking=job?.status==="queued"||job?.status==="processing";
@@ -53,7 +53,7 @@ export default function DownloadMusik({userId}) {
       {job?.status==="ready"&&<div className="download-music-result"><div className="download-music-result-copy"><span className="download-music-ready">MP3 SIAP</span><strong>{job.title||"Audio YouTube"}</strong><span>{job.duration_seconds?formatDuration(job.duration_seconds)+" · MP3":"Format MP3"}</span></div><button type="button" onClick={downloadFile} disabled={downloading}>{downloading?"Menyiapkan...":"↓ Unduh ke Komputer"}</button></div>}
       {(job?.status==="ready"||job?.status==="failed")&&<button className="download-music-reset" type="button" onClick={resetForm}>Download link lain</button>}
     </div>
-    <div className="download-music-note"><strong>Proses di Getaran Virtual</strong><p>Audio diproses oleh GitHub Worker. File MP3 hanya disimpan sementara di penyimpanan privat GV dan dihapus otomatis setelah 24 jam. Tidak disimpan ke Google Drive.</p></div>
+    <div className="download-music-note"><strong>Penyimpanan sementara Google Drive</strong><p>MP3 disimpan di folder GV/Download Musik pada Google Drive yang terhubung di Pengaturan. Supabase hanya menyimpan data antrean. File MP3 dihapus otomatis setelah 24 jam dan tidak memenuhi kuota Supabase Storage.</p></div>
     <footer>GETARAN VIRTUAL <span>•</span> DOWNLOAD MUSIK</footer>
   </section>;
 }
