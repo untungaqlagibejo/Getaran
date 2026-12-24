@@ -1,0 +1,28 @@
+name: Validate YouTube MP3 Worker
+on:
+  push:
+    branches: [feature/gv-youtube-mp3-download]
+    paths:
+      - "youtube-mp3-worker/**"
+      - ".github/workflows/validate-youtube-mp3-worker.yml"
+  pull_request:
+    paths:
+      - "youtube-mp3-worker/**"
+      - ".github/workflows/validate-youtube-mp3-worker.yml"
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install worker dependencies
+        run: pip install -r youtube-mp3-worker/requirements.txt
+      - name: Check syntax and tests
+        working-directory: youtube-mp3-worker
+        run: |
+          python -m py_compile worker.py test_worker.py
+          python -m unittest test_worker.py

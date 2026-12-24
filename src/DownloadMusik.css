@@ -1,0 +1,21 @@
+.download-music-page .welcome-row{margin-bottom:38px}
+.download-music-card{max-width:780px;border:1px solid #303849;background:linear-gradient(145deg,#1b2230,#171c28);border-radius:15px;padding:25px}
+.download-music-card-head{display:flex;align-items:center;gap:13px;margin-bottom:26px}
+.download-music-icon{width:43px;height:43px;display:grid;place-items:center;border-radius:12px;background:#302849;color:#c4b4ff;font-size:22px}
+.download-music-card-head strong{font:700 15px Manrope,sans-serif}.download-music-card-head p{font-size:10px;color:#8993a8;margin:5px 0 0}
+.download-music-form{display:grid;gap:10px}.download-music-form label{font-size:10px;color:#c5cada}
+.download-music-form input{width:100%;height:47px;padding:0 14px;border:1px solid #3a4356;border-radius:8px;background:#111722;color:#f3f4f8;font:12px 'DM Sans',sans-serif;outline:none}
+.download-music-form input:focus{border-color:#9b83ff;box-shadow:0 0 0 3px #9b83ff20}
+.download-music-form button,.download-music-result button{height:45px;border:0;border-radius:8px;padding:0 18px;background:linear-gradient(100deg,#8069df,#a18be9);color:white;font-size:11px;font-weight:700;cursor:pointer}
+.download-music-form button:disabled,.download-music-result button:disabled{opacity:.55;cursor:wait}
+.download-music-message{margin-top:16px;padding:11px 13px;border-radius:8px;font-size:10px;line-height:1.6}
+.download-music-message.error{background:#3b2029;border:1px solid #78444c;color:#ffb8c0}.download-music-message.success{background:#20382f;border:1px solid #37614f;color:#9de2bd}
+.download-music-progress{display:flex;align-items:center;gap:13px;margin-top:20px;padding:15px;border:1px solid #343044;border-radius:9px;background:#1d1b2b}
+.download-music-spinner{width:22px;height:22px;border:2px solid #514477;border-top-color:#c7baff;border-radius:50%;animation:gv-download-spin .8s linear infinite;flex-shrink:0}
+.download-music-progress strong,.download-music-progress span{display:block;font-size:10px}.download-music-progress span{color:#8d96a9;margin-top:5px}
+@keyframes gv-download-spin{to{transform:rotate(360deg)}}
+.download-music-result{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:20px;padding:16px;border:1px solid #37614f;border-radius:10px;background:#1b2c29}
+.download-music-result-copy{min-width:0;display:grid;gap:5px}.download-music-result-copy strong{font-size:12px;overflow-wrap:anywhere}.download-music-result-copy>span:last-child{font-size:9px;color:#9aa7a5}.download-music-ready{font-size:8px;letter-spacing:1.2px;color:#8de0b0}
+.download-music-reset{margin-top:13px;border:0;background:transparent;color:#b8a9fa;font-size:10px;cursor:pointer}
+.download-music-note{max-width:780px;margin-top:17px;padding:15px 17px;border:1px solid #2d3545;border-radius:10px;background:#171d29}.download-music-note strong{font-size:10px}.download-music-note p{font-size:10px;line-height:1.7;color:#929bad;margin:6px 0 0}
+@media(max-width:600px){.download-music-card{padding:18px}.download-music-result{align-items:stretch;flex-direction:column}.download-music-result button{width:100%}}
