@@ -1558,7 +1558,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       if (batchIssues.length) throw new Error("Validasi Prompt Adegan " + (index + 1) + " gagal: " + batchIssues.slice(0, 5).join(" "));
       if (!projectId) throw new Error("Simpan Proyek & Musik terlebih dahulu sebelum membuat prompt.");
       const { data: savedPromptRows, error: saveError } = await supabase.from("gv_music_story_projects").update({
-        lyrics_text: "", story_concept: activeStory,
+        story_concept: activeStory,
         analysis_data: { ...analysisData, visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10, visual_aspect_ratio: renderAspectRatio },
         storyboard_data: next, status: "storyboard_ready"
       }).eq("id", projectId).eq("user_id", userId).select("id");
