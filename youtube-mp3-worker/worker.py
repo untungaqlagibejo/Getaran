@@ -32,7 +32,7 @@ def clean_filename(value):
  text=re.sub(r"[^\w\s.-]","",str(value or ""),flags=re.UNICODE);text=re.sub(r"\s+","-",text).strip("-._")
  return (text[:100] or "audio-youtube")+".mp3"
 def get_drive_token(request_id):
- r=requests.post(TOKEN_FUNCTION,headers={**HEADERS,"Content-Type":"application/json"},json={"request_id":request_id},timeout=90)
+ r=requests.post(TOKEN_FUNCTION,headers={**HEADERS,"Authorization":"Bearer "+SERVICE_KEY,"Content-Type":"application/json"},json={"request_id":request_id},timeout=90)
  if not r.ok: raise RuntimeError("Token Google Drive gagal: "+r.text[:700])
  token=r.json().get("access_token")
  if not token: raise RuntimeError("Google Drive tidak mengirim access token.")
