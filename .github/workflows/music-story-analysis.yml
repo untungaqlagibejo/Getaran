@@ -1,0 +1,54 @@
+name: GETARAN VIRTUAL Song Analysis
+
+on:
+  workflow_dispatch:
+    inputs:
+      music_story_project_id:
+        description: "ID proyek Buat Video yang akan dianalisis."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-song:
+    name: Analyze uploaded song locally
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Install FFmpeg for audio decoding
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: render-worker/analysis-requirements.txt
+      - name: Cache Whisper model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: gv-song-whisper-small-${{ runner.os }}-v1
+      - name: Install local analysis dependencies
+        run: pip install -r render-worker/analysis-requirements.txt
+      - name: Validate and test analysis worker
+        working-directory: render-worker
+        run: |
+          python -m py_compile music_story_analysis.py test_music_story_analysis.py
+          python -m unittest test_music_story_analysis.py
+      - name: Analyze song
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          MUSIC_STORY_PROJECT_ID: ${{ inputs.music_story_project_id }}
+          WHISPER_MODEL: small
+          WHISPER_LANGUAGE: auto
+          WHISPER_CACHE_DIR: /home/runner/.cache/huggingface
+        run: python render-worker/music_story_analysis.py

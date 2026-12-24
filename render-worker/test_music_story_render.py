@@ -56,7 +56,7 @@ class MusicStoryValidationTests(unittest.TestCase):
     def test_rejects_path_outside_user_project_folder(self):
         data = project(10, [10])
         data["storyboard_data"][0]["clip_storage_path"] = "someone-else/project/video.mp4"
-        with self.assertRaisesRegex(RuntimeError, "Video adegan 1"):
+        with self.assertRaisesRegex(RuntimeError, "Lokasi video adegan 1 tidak valid"):
             validate_project(data)
 
     def test_rejects_gaps_between_scenes(self):

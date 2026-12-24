@@ -1149,6 +1149,8 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
   const directionText = String(scene.sceneDirection || "").trim();
   const actionText = directionText.replace(/^AKSI:\s*/i, "").trim();
   const actionLabel = "AKSI VISUAL KHUSUS ADEGAN: " + (actionText || "Tokoh melakukan aksi alami yang sesuai dengan perkembangan cerita dan kondisi lokasi.");
+  const storySource = String(scene.conceptCue || "").trim();
+  const storyBeatText = String(scene.storyBeat || "").trim();
   const brandScenes = aspectRatio === "9:16" ? [] : getBrandAppearanceScenes(totalScenes, storyConcept + "|" + totalScenes);
   const showBrand = brandScenes.includes(Number(scene.number || 1));
   const brandInstruction = showBrand
@@ -1163,7 +1165,10 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     "",
     identity,
     locationLabel,
+    ...(storySource ? ["MAKNA LIRIK DAN KARAKTER MUSIK ADEGAN INI (panduan cerita, bukan teks untuk ditampilkan): " + storySource] : []),
+    ...(storyBeatText ? ["POSISI ADEGAN DALAM ALUR CERITA: " + storyBeatText] : []),
     actionLabel,
+    "Jangan menampilkan, menulis, menyanyikan, atau melakukan lip-sync terhadap lirik lagu. Gunakan makna lirik dan karakter musik hanya untuk membentuk cerita visual.",
     ...(scene.isContinuationFromClip ? ["PRIORITAS KONTINUITAS WAJIB: Lokasi dan keadaan akhir yang diambil dari penjelasan video terakhir adalah sumber kebenaran utama. Jangan gunakan lokasi atau aksi otomatis dari konsep lagu untuk menggantinya. Mulai dari posisi akhir karakter; jika karakter sedang duduk atau baru mulai duduk, lanjutkan gerakan duduk itu. Pertahankan lokasi, waktu, pakaian, properti, dan arah gerak yang masih relevan. Jangan pindah lokasi hanya demi variasi."] : []),
     "",
     "ARAHAN VISUAL: Buat satu adegan sinematik yang realistis dan sesuai dengan tema musik. Gerakan tubuh, ekspresi wajah, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Satu adegan kontinu, bukan montage. Karakter utama adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
@@ -1205,6 +1210,8 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   const [trimSourceFile, setTrimSourceFile] = useState(null);
 
   const [storyConcept, setStoryConcept] = useState("");
+  const [analysisData, setAnalysisData] = useState({});
+  const [analysisBusy, setAnalysisBusy] = useState(false);
   const [environmentBible, setEnvironmentBible] = useState("");
   const [visualStyle, setVisualStyle] = useState("cinematic realistis");
     const [character, setCharacter] = useState({ name: "", age: "", gender: "Pria", face: "", hair: "", skin: "", body: "", outfit: "", notes: "", portraitPrompt: "", bodyPrompt: "" });
@@ -1283,7 +1290,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   async function chooseMusic(file) {
     setMusic(file || null); setTrimSourceFile(file || null); setTrimmedMusicFile(null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible(""); setStoryConcept("");
     setTrimBuffer(null); setTrimStart(0); setTrimEnd(0); setTrimStartText("00:00"); setTrimEndText("00:00");
-    setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null);
+    setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null); setAnalysisData({});
     setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
     if (!file) return;
     try {
@@ -1435,7 +1442,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
         duration_seconds: duration, lyrics_text: "", story_concept: storyConcept.trim() || (renderAspectRatio === "9:16" ? "Video musik Short 9:16 dengan klip Flow maksimal 10 detik." : "Video musik 16:9 dengan klip Flow maksimal 10 detik."),
-        analysis_data: { visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10, visual_aspect_ratio: renderAspectRatio },
+        analysis_data: { ...analysisData, visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10, visual_aspect_ratio: renderAspectRatio },
         storyboard_data: scenes, status: scenes.length === Math.ceil(duration / 10) && scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
       const { data: savedRow, error: dbError } = await supabase.from("gv_music_story_projects")
@@ -1448,6 +1455,24 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       setSavedProjects(data || []);
     } catch (e) { setError("Gagal menyimpan proyek: " + e.message); setNotice(""); }
     finally { setBusy(false); }
+  }
+
+  async function requestSongAnalysis() {
+    if (!projectId) { setError("Simpan Proyek & Musik terlebih dahulu sebelum menganalisis lagu."); setNotice(""); return; }
+    if (analysisBusy) return;
+    setAnalysisBusy(true); setError(""); setNotice("Mengirim lagu ke GitHub Worker untuk dianalisis...");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("dispatch-music-story-analysis", { body: { project_id: projectId } });
+      if (invokeError) throw invokeError;
+      if (!data?.success) throw new Error(data?.error || "GitHub Worker belum menerima permintaan analisis.");
+      setAnalysisData(current => ({ ...current, audio_analysis: { status: "queued", engine: "faster-whisper+librosa-local-v1" } }));
+      setNotice("Analisis lagu masuk antrean GitHub Worker. Lirik dan karakter musik sedang diproses.");
+    } catch (e) {
+      setError("Gagal memulai analisis lagu: " + (e?.message || String(e)));
+      setNotice("");
+    } finally {
+      setAnalysisBusy(false);
+    }
   }
 
   function generateStoryConcept() {
@@ -1484,14 +1509,25 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
     const nextNumber = nextIndex + 1;
     setNotice("Membuat Prompt Adegan " + nextNumber + "...");
     try {
+      const audioAnalysis = analysisData?.audio_analysis;
+      if (audioAnalysis?.status !== "completed") throw new Error("Analisis lagu belum selesai. Jalankan Analisis Lagu terlebih dahulu agar storyboard mengikuti lirik dan musik.");
       const savedStory = storyConcept.trim();
       const isGenericAutoStory = !savedStory || /^video musik 16:9 dengan klip flow maksimal 10 detik\\.?$/i.test(savedStory) || /^bangun cerita visual yang selaras dengan tema lagu\\.?$/i.test(savedStory) || /mengangkat tema perjalanan emosional kehidupan\\./i.test(savedStory);
-      const activeStory = !savedStory || isGenericAutoStory ? buildAutomaticStory(title) : savedStory;
+      const activeStory = !savedStory || isGenericAutoStory ? (audioAnalysis.story_concept || buildAutomaticStory(title)) : savedStory;
       const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
       const index = nextIndex;
       const start = index * 10;
       const seconds = Math.min(10, Math.max(0.001, duration - start));
-      const sceneConcept = getConceptForScene(index, sceneCount, activeStory);
+      const analyzedScene = Array.isArray(audioAnalysis.scene_analysis) ? audioAnalysis.scene_analysis[index] : null;
+      const sceneConcept = analyzedScene
+        ? [
+            "Fase cerita: " + (analyzedScene.story_phase || "perkembangan") + ".",
+            analyzedScene.lyric_excerpt ? "Potongan lirik pada waktu ini: " + analyzedScene.lyric_excerpt : "Bagian ini merupakan jeda instrumental atau lirik tidak terdeteksi.",
+            "Emosi lirik: " + (analyzedScene.lyric_emotion || "reflektif") + ".",
+            "Karakter musik: tempo " + (analyzedScene.tempo || "tidak diketahui") + ", energi " + (analyzedScene.energy || "sedang") + ", tekstur " + (analyzedScene.texture || "netral") + ".",
+            "Arahan visual dari analisis audio: " + (analyzedScene.visual_direction || "")
+          ].join(" ")
+        : getConceptForScene(index, sceneCount, activeStory);
       const storyBeat = buildStoryBeat(index, sceneCount, sceneConcept);
       const previousLocations = currentScenes.map(item => item.environmentBible);
       const previousDirections = currentScenes.map(item => item.sceneDirection);
@@ -1522,8 +1558,8 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       if (batchIssues.length) throw new Error("Validasi Prompt Adegan " + (index + 1) + " gagal: " + batchIssues.slice(0, 5).join(" "));
       if (!projectId) throw new Error("Simpan Proyek & Musik terlebih dahulu sebelum membuat prompt.");
       const { data: savedPromptRows, error: saveError } = await supabase.from("gv_music_story_projects").update({
-        lyrics_text: "", story_concept: activeStory,
-        analysis_data: { visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10, visual_aspect_ratio: renderAspectRatio },
+        story_concept: activeStory,
+        analysis_data: { ...analysisData, visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10, visual_aspect_ratio: renderAspectRatio },
         storyboard_data: next, status: "storyboard_ready"
       }).eq("id", projectId).eq("user_id", userId).select("id");
       if (saveError) throw saveError;
@@ -1633,7 +1669,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
     try {
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
-      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setStoryConcept(data.story_concept || ""); 
+      setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setStoryConcept(data.story_concept || ""); setAnalysisData(data.analysis_data || {}); 
       setMusicPath(data.audio_storage_path || ""); setMusic(null); setTrimSourceFile(null); setTrimmedMusicFile(null); setTrimBuffer(null);
       setEnvironmentBible(data.analysis_data?.environment_bible || "");
       const profile = data.analysis_data?.character || {};
@@ -1650,6 +1686,31 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   }
 
   useEffect(() => { if (initialProjectId) loadProject(initialProjectId); }, [initialProjectId]);
+
+  useEffect(() => {
+    const status = analysisData?.audio_analysis?.status;
+    if (!projectId || !["queued", "processing"].includes(status)) return;
+    let active = true;
+    const poll = async () => {
+      const { data, error: pollError } = await supabase.from("gv_music_story_projects")
+        .select("analysis_data,story_concept").eq("id", projectId).eq("user_id", userId).maybeSingle();
+      if (!active || pollError || !data) return;
+      const nextAnalysis = data.analysis_data || {};
+      setAnalysisData(nextAnalysis);
+      if (data.story_concept) setStoryConcept(data.story_concept);
+      if (nextAnalysis.audio_analysis?.status === "completed") {
+        setVisualStyle(nextAnalysis.visual_style || "hybrid cinematic");
+        setNotice("Analisis lagu selesai. Storyboard sekarang dapat dibuat berdasarkan lirik, musik, dan emosi.");
+        setError("");
+      } else if (nextAnalysis.audio_analysis?.status === "failed") {
+        setError("Analisis lagu gagal: " + (nextAnalysis.audio_analysis.error || "Periksa log GitHub Actions."));
+        setNotice("");
+      }
+    };
+    const timer = window.setInterval(poll, 5000);
+    poll();
+    return () => { active = false; window.clearInterval(timer); };
+  }, [projectId, userId, analysisData?.audio_analysis?.status]);
 
   async function refreshRenderStatus() {
     if (!projectId) return;
@@ -1771,16 +1832,37 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
     </div>
 
     <div style={{ ...panelStyle, marginTop: 16 }}>
-      <div className="card-kicker">03 / PROMPT ADEGAN GOOGLE FLOW</div>
+      <div className="card-kicker">03 / ANALISIS LAGU</div>
+      <h3>Analisis lirik, musik, dan emosi</h3>
+      <p style={{ fontSize: 13, opacity: .75, margin: "0 0 10px" }}>GitHub Worker membaca lirik dari audio dengan Whisper dan mengukur tempo serta dinamika musik dengan librosa. Tidak memakai Gemini atau API AI berbayar.</p>
+      <button type="button" onClick={requestSongAnalysis} disabled={!projectId || analysisBusy || ["queued", "processing"].includes(analysisData?.audio_analysis?.status)} style={{ ...buttonStyle, opacity: !projectId || analysisBusy || ["queued", "processing"].includes(analysisData?.audio_analysis?.status) ? .55 : 1 }}>
+        {analysisBusy || ["queued", "processing"].includes(analysisData?.audio_analysis?.status) ? "Analisis Sedang Berjalan..." : analysisData?.audio_analysis?.status === "completed" ? "Analisis Ulang Lagu" : "Analisis Lagu"}
+      </button>
+      {!projectId && <p style={{ fontSize: 12, opacity: .7, margin: "8px 0 0" }}>Simpan proyek dan musik terlebih dahulu.</p>}
+      {analysisData?.audio_analysis?.status && <div style={{ marginTop: 10, fontSize: 13 }}>
+        <strong>Status: {analysisData.audio_analysis.status === "completed" ? "Selesai" : analysisData.audio_analysis.status === "failed" ? "Gagal" : analysisData.audio_analysis.status === "queued" ? "Dalam antrean" : "Memproses"}</strong>
+        {analysisData.audio_analysis.status === "completed" && <div style={{ marginTop: 6 }}>
+          <div>Bahasa: <b>{analysisData.audio_analysis.language || "tidak terdeteksi"}</b></div>
+          <div>Tempo: <b>{analysisData.audio_analysis.tempo_bpm || 0} BPM</b></div>
+          <div>Tema lirik: <b>{analysisData.audio_analysis.theme || "reflektif"}</b></div>
+          <div>Bagian analisis: <b>{analysisData.audio_analysis.scene_analysis?.length || 0}</b></div>
+          <p style={{ opacity: .72, fontSize: 11, marginTop: 6 }}>{analysisData.audio_analysis.limitations || "Hasil analisis otomatis."}</p>
+        </div>}
+        {analysisData.audio_analysis.status === "failed" && <p style={{ color: "#b42318", marginTop: 5 }}>{analysisData.audio_analysis.error || "Periksa log GitHub Actions."}</p>}
+      </div>}
+    </div>
+
+    <div style={{ ...panelStyle, marginTop: 16 }}>
+      <div className="card-kicker">04 / PROMPT ADEGAN GOOGLE FLOW</div>
       <h3>Siapkan video latar</h3>
-      <p style={{ fontSize: 13, opacity: .75, margin: "0 0 10px" }}>GV menyusun cerita visual dan prompt secara otomatis berdasarkan judul serta isi proyek. Mas tidak perlu mengisi konsep cerita, panduan lokasi, atau memilih gaya visual secara manual. Identitas karakter mengikuti gambar referensi yang Mas gunakan langsung di Google Flow.</p>
-      <p style={{ fontSize: 12, opacity: .72, margin: "0 0 12px" }}>Setelah proyek disimpan, buat Prompt Adegan 1. Buat klip 10 detik di Google Flow (Omni 1.2 Flash, {renderAspectRatio === "9:16" ? "9:16" : "16:9"}, 360p), lalu unggah hasilnya. Prompt adegan berikutnya terbuka bertahap setelah klip sebelumnya diunggah dan penjelasan hasilnya diisi.</p>
-      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || !projectId || busy || scenes.length > 0 && scenes.every(scene => String(scene.prompt || "").trim()) || (scenes.findIndex(scene => !String(scene.prompt || "").trim()) > 0 && (!(scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].clip_storage_path || scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].videoPath) || !String(scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].clipExplanation || "").trim()))} style={{ ...buttonStyle, marginTop: 2, opacity: !readyToPlan || !projectId || busy ? .55 : 1 }}>{busy ? "Membuat Prompt..." : scenes.length > 0 && scenes.every(scene => String(scene.prompt || "").trim()) ? "Semua Prompt Selesai" : scenes.findIndex(scene => !String(scene.prompt || "").trim()) === 0 ? "Buat Prompt Adegan 1" : "Buat Prompt Adegan " + (scenes.findIndex(scene => !String(scene.prompt || "").trim()) + 1)}</button>
+      <p style={{ fontSize: 13, opacity: .75, margin: "0 0 10px" }}>Setelah analisis lagu selesai, GV menyusun cerita visual dan prompt berdasarkan potongan lirik, emosi, tempo, dan dinamika musik. Identitas karakter mengikuti gambar referensi yang Mas gunakan langsung di Google Flow.</p>
+      <p style={{ fontSize: 12, opacity: .72, margin: "0 0 12px" }}>Setelah proyek disimpan dan analisis lagu selesai, buat Prompt Adegan 1. Buat klip 10 detik di Google Flow (Omni 1.2 Flash, {renderAspectRatio === "9:16" ? "9:16" : "16:9"}, 360p), lalu unggah hasilnya. Prompt adegan berikutnya terbuka bertahap setelah klip sebelumnya diunggah dan penjelasan hasilnya diisi.</p>
+      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || !projectId || analysisData?.audio_analysis?.status !== "completed" || busy || scenes.length > 0 && scenes.every(scene => String(scene.prompt || "").trim()) || (scenes.findIndex(scene => !String(scene.prompt || "").trim()) > 0 && (!(scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].clip_storage_path || scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].videoPath) || !String(scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].clipExplanation || "").trim()))} style={{ ...buttonStyle, marginTop: 2, opacity: !readyToPlan || !projectId || busy ? .55 : 1 }}>{busy ? "Membuat Prompt..." : scenes.length > 0 && scenes.every(scene => String(scene.prompt || "").trim()) ? "Semua Prompt Selesai" : scenes.findIndex(scene => !String(scene.prompt || "").trim()) === 0 ? "Buat Prompt Adegan 1" : "Buat Prompt Adegan " + (scenes.findIndex(scene => !String(scene.prompt || "").trim()) + 1)}</button>
       {!projectId && <p style={{ fontSize: 12, opacity: .7, margin: "8px 0 0" }}>Simpan Proyek & Musik terlebih dahulu untuk membuka pembuatan prompt.</p>}
     </div>
 
     {scenes.length > 0 && <div style={{ marginTop: 18 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}><div><div className="card-kicker">04 / STORYBOARD FLOW</div><h2>Daftar adegan ({sceneCount})</h2></div><span className="setup-tag">{scenes.filter(s => s.videoPath || s.clip_storage_path).length}/{sceneCount} klip terunggah</span></div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}><div><div className="card-kicker">05 / STORYBOARD FLOW</div><h2>Daftar adegan ({sceneCount})</h2></div><span className="setup-tag">{scenes.filter(s => s.videoPath || s.clip_storage_path).length}/{sceneCount} klip terunggah</span></div>
       <div style={{ ...panelStyle, marginTop: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <div><strong>Pemeriksaan Semua Prompt</strong><p style={{ fontSize: 12, opacity: .72, margin: "5px 0 0" }}>Memeriksa kelengkapan format, identitas karakter, aturan objek, relevansi foto, dan pengulangan aksi secara otomatis di browser.</p></div>
