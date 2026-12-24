@@ -17,16 +17,13 @@ import numpy as np
 import requests
 from faster_whisper import WhisperModel
 
-SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SERVICE_KEY = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-PROJECT_ID = os.environ["MUSIC_STORY_PROJECT_ID"]
+PROJECT_ID = os.getenv("MUSIC_STORY_PROJECT_ID", "")
 BUCKET = "gv-music-story-assets"
 MODEL_NAME = os.getenv("WHISPER_MODEL", "small")
 MODEL_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "id")
 MODEL_CACHE = os.getenv("WHISPER_CACHE_DIR", "/tmp/huggingface")
-if not SERVICE_KEY:
-    raise RuntimeError("SUPABASE_SECRET_KEY is required.")
-
 HEADERS = {"apikey": SERVICE_KEY}
 if not SERVICE_KEY.startswith("sb_secret_"):
     HEADERS["Authorization"] = "Bearer " + SERVICE_KEY
@@ -204,6 +201,8 @@ def summarize_story(transcript, audio_sections, duration):
 
 
 def run_analysis():
+    if not SUPABASE_URL or not SERVICE_KEY or not PROJECT_ID:
+        raise RuntimeError("SUPABASE_URL, SUPABASE_SECRET_KEY, and MUSIC_STORY_PROJECT_ID are required.")
     project = get_project()
     analysis = dict(project.get("analysis_data") or {})
     analysis["audio_analysis"] = {"status": "processing", "engine": "faster-whisper+librosa-local-v1",
