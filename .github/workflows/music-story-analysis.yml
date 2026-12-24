@@ -45,6 +45,6 @@ jobs:
           SUPABASE_SECRET_KEY: ${ secrets.SUPABASE_SECRET_KEY }
           MUSIC_STORY_PROJECT_ID: ${ inputs.music_story_project_id }
           WHISPER_MODEL: small
-          WHISPER_LANGUAGE: id
+          WHISPER_LANGUAGE: auto
           WHISPER_CACHE_DIR: /home/runner/.cache/huggingface
         run: python render-worker/music_story_analysis.py
