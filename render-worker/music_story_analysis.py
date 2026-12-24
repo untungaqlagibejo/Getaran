@@ -24,8 +24,8 @@ BUCKET = "gv-music-story-assets"
 MODEL_NAME = os.getenv("WHISPER_MODEL", "small")
 MODEL_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "id")
 MODEL_CACHE = os.getenv("WHISPER_CACHE_DIR", "/tmp/huggingface")
-HEADERS = {"apikey": SERVICE_KEY}
-if not SERVICE_KEY.startswith("sb_secret_"):
+HEADERS = {"apikey": SERVICE_KEY} if SERVICE_KEY else {}
+if SERVICE_KEY and not SERVICE_KEY.startswith("sb_secret_"):
     HEADERS["Authorization"] = "Bearer " + SERVICE_KEY
 HTTP = requests.Session()
 HTTP.headers.update(HEADERS)
