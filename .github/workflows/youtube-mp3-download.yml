@@ -1,0 +1,51 @@
+name: GETARAN VIRTUAL YouTube MP3 Worker
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: "ID permintaan download MP3 dari Getaran Virtual."
+        required: false
+        type: string
+  schedule:
+    - cron: "17 */6 * * *"
+permissions:
+  contents: read
+jobs:
+  download-mp3:
+    if: github.event_name == 'workflow_dispatch' && inputs.request_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install MP3 worker dependencies
+        run: pip install -r youtube-mp3-worker/requirements.txt
+      - name: Download YouTube audio and convert to MP3
+        env:
+          SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: \${{ secrets.SUPABASE_SECRET_KEY }}
+          YOUTUBE_MP3_REQUEST_ID: \${{ inputs.request_id }}
+        run: python youtube-mp3-worker/worker.py
+  cleanup-expired:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.request_id == '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install worker dependencies
+        run: pip install -r youtube-mp3-worker/requirements.txt
+      - name: Remove expired temporary MP3 files
+        env:
+          SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: \${{ secrets.SUPABASE_SECRET_KEY }}
+          CLEANUP_ONLY: "true"
+        run: python youtube-mp3-worker/worker.py
