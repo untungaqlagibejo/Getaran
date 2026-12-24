@@ -6,7 +6,9 @@ import requests,yt_dlp
 SUPABASE_URL=os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_KEY=os.environ["SUPABASE_SECRET_KEY"]
 BUCKET="gv-youtube-mp3-temp"
-HEADERS={"apikey":SERVICE_KEY,"Authorization":"Bearer "+SERVICE_KEY}
+HEADERS={"apikey":SERVICE_KEY}
+if not SERVICE_KEY.startswith("sb_secret_"):
+ HEADERS["Authorization"]="Bearer "+SERVICE_KEY
 HTTP=requests.Session();HTTP.headers.update(HEADERS)
 MAX_DURATION_SECONDS=3600;MAX_FILE_BYTES=250*1024*1024
 def api(method,path,**kwargs):
