@@ -134,7 +134,7 @@ def tokenise(text):
 
 def score_emotions(text):
     words = tokenise(text)
-    counts = {emotion: sum(1 for word in words if word in vocabulary) for emotion, vocabulary in LEXICONS.items()}
+    counts = {emotion: sum(1 for word in words if any(word == term or word.startswith(term) for term in vocabulary)) for emotion, vocabulary in LEXICONS.items()}
     ranked = sorted(counts.items(), key=lambda item: item[1], reverse=True)
     return (ranked[0][0], counts) if ranked and ranked[0][1] else ("reflective", counts)
 
@@ -231,7 +231,7 @@ def run_analysis():
             "music_profile": {"average_energy": audio["average_rms"],
                               "description": "Tempo dan dinamika per bagian dihitung langsung dari audio.",
                               "analysis_note": "Tempo, energi RMS, kecerahan spektral, dan aktivitas onset dihitung dari audio. Nama instrumen spesifik tidak ditebak."},
-            "theme": theme, "theme_scores": theme_scores, "transcript_segments": transcript,
+            "theme": theme, "theme_scores": theme_scores, "story_concept": synopsis, "transcript_segments": transcript,
             "scene_analysis": scene_analysis,
             "limitations": "Emosi dan tema lirik dipetakan memakai kamus kata lokal; ini petunjuk otomatis, bukan pemahaman semantik setara model bahasa besar. Periksa transkripsi jika pelafalan atau bahasa lagu tidak jelas."
         }
