@@ -3,7 +3,6 @@ import { supabase } from "./supabaseClient";
 import CafeSessionMasterReferences from "./CafeSessionMasterReferences";
 import BuatVideo from "./BuatVideo";
 import BuatShort from "./BuatShort";
-import DownloadMusik from "./DownloadMusik";
 
 
 function cleanYoutubeTitle(value) {
@@ -159,7 +158,6 @@ function buildRuleBasedYoutubeKit(video, sourceText = "") {
 const navigation = [
   { label: "Buat Video", icon: "🎬" },
   { label: "Buat Short", icon: "▯" },
-  { label: "Download Musik", icon: "♫" },
   { label: "Video Jadi", icon: "▰" },
   { label: "Short Jadi", icon: "▯" },
   { label: "Pengaturan", icon: "⚙" },
@@ -3673,7 +3671,7 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> {activePage}</div>
       <div className="topbar-right"><span className="environment"><i /> ADMIN</span><div className="user-chip"><div className="avatar">{displayName.slice(0,1).toUpperCase()}</div><span>{displayName}</span></div>
         <button className="logout-button" type="button" onClick={handleSignOut} disabled={signingOut}>{signingOut ? "Keluar..." : "Keluar"}</button></div></header>
-      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Buat Short" ? <BuatShort userId={user.id}/> : activePage==="Video Jadi" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Short Jadi" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Download Musik" ? <DownloadMusik userId={user.id}/> : activePage==="Pengaturan" ? <SettingsPanel/> :
+      {activePage==="Buat Video" ? <BuatVideo userId={user.id}/> : activePage==="Buat Short" ? <BuatShort userId={user.id}/> : activePage==="Video Jadi" ? <VideoResults userId={user.id} resultType="landscape" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Short Jadi" ? <VideoResults userId={user.id} resultType="portrait-music" onEdit={project => { setProjectToEdit(project); setActivePage("Produksi Musik"); }}/> : activePage==="Pengaturan" ? <SettingsPanel/> :
         <section className="content"><div className="eyebrow">DALAM PENGEMBANGAN</div><h1>{activePage}</h1><p className="login-intro">Menu ini akan kita bangun pada tahap berikutnya.</p></section>}
     </main></div>;
 }
