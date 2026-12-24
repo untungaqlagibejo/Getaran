@@ -67,7 +67,7 @@ Deno.serve(async(req:Request)=>{
   if(auth==="Bearer "+key) {
    const body=await req.json(),id=String(body.request_id||"");
    const {data:job,error}=await admin.from("gv_youtube_mp3_downloads").select("id,user_id,status").eq("id",id).maybeSingle();
-   if(error||!job||job.status!=="processing") return json({error:"Permintaan MP3 tidak ditemukan atau status tidak valid."},404);
+   if(error||!job||!["processing","ready"].includes(job.status)) return json({error:"Permintaan MP3 tidak ditemukan atau status tidak valid."},404);
    return json({access_token:await driveToken(admin,job.user_id)});
   }
   if(!auth.startsWith("Bearer ")) return json({error:"Sesi login diperlukan."},401);
