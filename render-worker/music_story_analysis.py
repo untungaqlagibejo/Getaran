@@ -115,6 +115,11 @@ def transcribe_lyrics(audio_path):
         beam_size=5, vad_filter=False, condition_on_previous_text=False,
         temperature=0, no_speech_threshold=0.6, log_prob_threshold=-1.0,
         compression_ratio_threshold=2.4,
+        initial_prompt=(
+            "Lirik lagu berbahasa Jawa (Jawa ngoko) dan Indonesia. "
+            "Pertahankan kata-kata Jawa apa adanya, jangan diterjemahkan. "
+            "Judul lagu: Laut Kidul. Penyanyi: Denny Caknan dan Hendra Kumbara."
+        ),
     )
     transcript = []
     for segment in segments:
@@ -124,19 +129,21 @@ def transcribe_lyrics(audio_path):
                 "start": round(max(0.0, float(segment.start)), 3),
                 "end": round(max(float(segment.start), float(segment.end)), 3),
                 "text": text,
+                "avg_logprob": round(float(getattr(segment, "avg_logprob", 0.0)), 4),
+                "compression_ratio": round(float(getattr(segment, "compression_ratio", 0.0)), 4),
+                "no_speech_prob": round(float(getattr(segment, "no_speech_prob", 0.0)), 4),
             })
     return transcript, getattr(info, "language", None), getattr(info, "language_probability", None)
 
 
 
 def validate_transcript_quality(transcript, language, language_probability):
-    """Reject clearly corrupted Latin-script ASR before it drives story generation."""
+    """Reject malformed or low-confidence ASR before it drives story generation."""
     text = " ".join(item.get("text", "") for item in transcript).strip()
     if not text:
         raise RuntimeError("Whisper tidak menemukan lirik yang dapat ditranskripsikan.")
 
     # Indonesian, Javanese, Malay, and English are normally written in Latin script.
-    # Whisper occasionally emits decorative Unicode / unrelated scripts for sung vocals.
     if language in {"id", "jw", "ms", "en"}:
         letters = [char for char in text if unicodedata.category(char).startswith("L")]
         if letters:
@@ -148,10 +155,56 @@ def validate_transcript_quality(transcript, language, language_probability):
                     + str(round(ascii_ratio, 2))
                     + "). Hasil tidak dipakai untuk membuat konsep cerita."
                 )
+
+    probability = float(language_probability or 0)
+    if probability and probability < 0.55:
+        raise RuntimeError(
+            "Deteksi bahasa Whisper terlalu lemah ("
+            + str(round(probability, 2))
+            + "). Periksa bahasa audio sebelum membuat konsep cerita."
+        )
+
+    # Faster-Whisper exposes acoustic confidence per decoded segment.
+    # Keep this conservative: reject only when confidence is consistently poor.
+    scored = [
+        item for item in transcript
+        if item.get("avg_logprob") is not None
+        and item.get("no_speech_prob") is not None
+    ]
+    confidence_summary = {}
+    if scored:
+        logprobs = sorted(float(item["avg_logprob"]) for item in scored)
+        median_logprob = logprobs[len(logprobs) // 2]
+        weak_ratio = sum(value < -1.0 for value in logprobs) / len(logprobs)
+        likely_speech = [
+            item for item in scored if float(item.get("no_speech_prob", 1.0)) < 0.8
+        ]
+        confidence_summary = {
+            "scored_segment_count": len(scored),
+            "median_avg_logprob": round(median_logprob, 4),
+            "weak_segment_ratio": round(weak_ratio, 4),
+        }
+        if len(scored) >= 3 and (
+            median_logprob < -0.85 or weak_ratio > 0.35
+        ):
+            raise RuntimeError(
+                "Kualitas pengenalan suara Whisper rendah: median confidence "
+                + str(round(median_logprob, 2))
+                + ", segmen lemah "
+                + str(round(weak_ratio * 100))
+                + "%. Transkrip tidak dipakai untuk membuat konsep cerita."
+            )
+        if len(scored) >= 3 and len(likely_speech) / len(scored) < 0.5:
+            raise RuntimeError(
+                "Sebagian besar segmen terdeteksi sebagai kemungkinan bukan ucapan. "
+                "Transkrip tidak dipakai untuk membuat konsep cerita."
+            )
+
     return {
         "check": "passed",
         "segment_count": len(transcript),
-        "language_probability": round(float(language_probability or 0), 4),
+        "language_probability": round(probability, 4),
+        **confidence_summary,
     }
 
 def tokenise(text):
