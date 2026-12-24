@@ -3,6 +3,7 @@ name: Validate GV Song Analysis Worker
 on:
   push:
     branches:
+      - "main"
       - "feature/gv-audio-lyric-emotion-analysis"
     paths:
       - "render-worker/music_story_analysis.py"
