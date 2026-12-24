@@ -8,6 +8,7 @@ import math
 import os
 import re
 import tempfile
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -111,7 +112,9 @@ def transcribe_lyrics(audio_path):
     model = WhisperModel(MODEL_NAME, device="cpu", compute_type="int8", download_root=MODEL_CACHE)
     segments, info = model.transcribe(
         str(audio_path), language=MODEL_LANGUAGE if MODEL_LANGUAGE and MODEL_LANGUAGE != "auto" else None,
-        beam_size=5, vad_filter=True, condition_on_previous_text=True,
+        beam_size=5, vad_filter=False, condition_on_previous_text=False,
+        temperature=0, no_speech_threshold=0.6, log_prob_threshold=-1.0,
+        compression_ratio_threshold=2.4,
     )
     transcript = []
     for segment in segments:
@@ -124,6 +127,32 @@ def transcribe_lyrics(audio_path):
             })
     return transcript, getattr(info, "language", None), getattr(info, "language_probability", None)
 
+
+
+def validate_transcript_quality(transcript, language, language_probability):
+    """Reject clearly corrupted Latin-script ASR before it drives story generation."""
+    text = " ".join(item.get("text", "") for item in transcript).strip()
+    if not text:
+        raise RuntimeError("Whisper tidak menemukan lirik yang dapat ditranskripsikan.")
+
+    # Indonesian, Javanese, Malay, and English are normally written in Latin script.
+    # Whisper occasionally emits decorative Unicode / unrelated scripts for sung vocals.
+    if language in {"id", "jw", "ms", "en"}:
+        letters = [char for char in text if unicodedata.category(char).startswith("L")]
+        if letters:
+            ascii_ratio = sum(char.isascii() and char.isalpha() for char in letters) / len(letters)
+            if ascii_ratio < 0.72:
+                raise RuntimeError(
+                    "Transkripsi Whisper terdeteksi tidak wajar untuk bahasa "
+                    + str(language) + " (rasio huruf Latin standar "
+                    + str(round(ascii_ratio, 2))
+                    + "). Hasil tidak dipakai untuk membuat konsep cerita."
+                )
+    return {
+        "check": "passed",
+        "segment_count": len(transcript),
+        "language_probability": round(float(language_probability or 0), 4),
+    }
 
 def tokenise(text):
     return re.findall(r"[a-zA-ZÀ-ÿ']+", (text or "").lower())
@@ -220,12 +249,14 @@ def run_analysis():
             if actual_duration <= 0 or abs(actual_duration - duration) > 2.0:
                 raise RuntimeError("Durasi audio aktual tidak sesuai durasi proyek.")
             transcript, language, probability = transcribe_lyrics(source)
+            transcription_quality = validate_transcript_quality(transcript, language, probability)
             audio = analyze_audio_features(source, actual_duration)
             synopsis, scene_analysis, lyrics, theme, theme_scores = summarize_story(transcript, audio["sections"], actual_duration)
         result = {
             "status": "completed", "engine": "faster-whisper+librosa-local-v1",
             "completed_at": datetime.now(timezone.utc).isoformat(), "language": language,
             "language_probability": round(float(probability or 0), 4),
+            "transcription_quality": transcription_quality,
             "duration_seconds": round(actual_duration, 3), "tempo_bpm": audio["tempo_bpm"],
             "music_profile": {"average_energy": audio["average_rms"],
                               "description": "Tempo dan dinamika per bagian dihitung langsung dari audio.",
