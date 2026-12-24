@@ -1694,6 +1694,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       setAnalysisData(nextAnalysis);
       if (data.story_concept) setStoryConcept(data.story_concept);
       if (nextAnalysis.audio_analysis?.status === "completed") {
+        setVisualStyle(nextAnalysis.visual_style || "hybrid cinematic");
         setNotice("Analisis lagu selesai. Storyboard sekarang dapat dibuat berdasarkan lirik, musik, dan emosi.");
         setError("");
       } else if (nextAnalysis.audio_analysis?.status === "failed") {
