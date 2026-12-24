@@ -1731,6 +1731,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [shortsBusyId, setShortsBusyId] = useState("");
   const [expandedShortsId, setExpandedShortsId] = useState("");
   const [playingShortId, setPlayingShortId] = useState("");
+  const [playingVideoId, setPlayingVideoId] = useState("");
   const [shortsMessage, setShortsMessage] = useState("");
   const [shortsCropVideo, setShortsCropVideo] = useState(null);
   const [shortsCropUrl, setShortsCropUrl] = useState("");
@@ -2911,7 +2912,21 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             playsInline
             preload="metadata"
             style={{ width: "100%", height: "100%", display: "block", objectFit: "contain", background: "#080808" }}
-          /> : <iframe
+          /> : isLandscapeResults ? (playingVideoId === video.id ? <iframe
+            src={googleDrivePreviewUrl(video.externalUrl)}
+            title={"Putar " + (video.title || "video Getaran Virtual")}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+            loading="lazy"
+            style={{ width: "100%", height: "100%", border: 0, display: "block" }}
+          /> : <button type="button" onClick={() => setPlayingVideoId(video.id)}
+            aria-label={"Putar " + (video.title || "video Getaran Virtual")}
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", padding: 0, border: 0, cursor: "pointer", background: "#080808", color: "#fff" }}>
+            {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt={"Thumbnail " + (video.title || "video Getaran Virtual")} loading="lazy"
+              style={{ width: "100%", height: "100%", display: "block", objectFit: "cover" }} /> :
+              <div className="video-result-placeholder"><span>GETARAN VIRTUAL</span><small style={{ display: "block", marginTop: 8 }}>Video siap diputar</small></div>}
+            <span style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: 58, height: 58, borderRadius: "50%", display: "grid", placeItems: "center", background: "rgba(0,0,0,.72)", color: "#fff", fontSize: 25 }}>▶</span>
+          </button>) : <iframe
             src={googleDrivePreviewUrl(video.externalUrl)}
             title={"Putar " + (video.title || "video Getaran Virtual")}
             allow="autoplay; encrypted-media; picture-in-picture"
