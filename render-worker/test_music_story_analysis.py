@@ -5,13 +5,23 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from music_story_analysis import analyze_audio_features, score_emotions, summarize_story
+from music_story_analysis import analyze_audio_features, score_emotions, summarize_story, validate_transcript_quality
 
 class MusicStoryAnalysisTests(unittest.TestCase):
     def test_indonesian_heartbreak(self):
         emotion, scores = score_emotions("Aku kehilangan kamu, sendiri dalam luka dan air mata")
         self.assertEqual(emotion, "heartbreak")
         self.assertGreater(scores["heartbreak"], 0)
+
+    def test_rejects_corrupted_javanese_transcription(self):
+        transcript = [{"start": 0.0, "end": 8.0, "text": "ᴌİ āāṭ cánha ᴀĺŠčté ༀā Ṣã"}]
+        with self.assertRaisesRegex(RuntimeError, "tidak wajar"):
+            validate_transcript_quality(transcript, "jw", 0.84)
+
+    def test_accepts_normal_javanese_latin_transcription(self):
+        transcript = [{"start": 0.0, "end": 8.0, "text": "Aku tresna sliramu nganti tekan pungkasan"}]
+        result = validate_transcript_quality(transcript, "jw", 0.84)
+        self.assertEqual(result["check"], "passed")
 
     def test_hope(self):
         emotion, scores = score_emotions("Aku percaya pada harapan dan mimpi esok hari")
