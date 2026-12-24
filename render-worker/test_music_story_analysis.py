@@ -23,6 +23,31 @@ class MusicStoryAnalysisTests(unittest.TestCase):
         result = validate_transcript_quality(transcript, "jw", 0.84)
         self.assertEqual(result["check"], "passed")
 
+    def test_rejects_low_confidence_javanese_transcription(self):
+        transcript = [
+            {"start": 0.0, "end": 8.0, "text": "suara umba asat gara laut gitul",
+             "avg_logprob": -1.35, "compression_ratio": 1.2, "no_speech_prob": 0.1},
+            {"start": 8.0, "end": 16.0, "text": "Eleng senbiyen tarangkol",
+             "avg_logprob": -1.22, "compression_ratio": 1.1, "no_speech_prob": 0.1},
+            {"start": 16.0, "end": 24.0, "text": "Tapi mestim boblen janik",
+             "avg_logprob": -1.18, "compression_ratio": 1.1, "no_speech_prob": 0.1},
+        ]
+        with self.assertRaisesRegex(RuntimeError, "confidence"):
+            validate_transcript_quality(transcript, "jw", 0.82)
+
+    def test_accepts_high_confidence_javanese_transcription(self):
+        transcript = [
+            {"start": 0.0, "end": 8.0, "text": "Aku tresna sliramu",
+             "avg_logprob": -0.35, "compression_ratio": 1.1, "no_speech_prob": 0.05},
+            {"start": 8.0, "end": 16.0, "text": "nganti tekan pungkasan",
+             "avg_logprob": -0.42, "compression_ratio": 1.0, "no_speech_prob": 0.04},
+            {"start": 16.0, "end": 24.0, "text": "eling marang janji",
+             "avg_logprob": -0.38, "compression_ratio": 1.1, "no_speech_prob": 0.06},
+        ]
+        result = validate_transcript_quality(transcript, "jw", 0.84)
+        self.assertEqual(result["check"], "passed")
+        self.assertEqual(result["scored_segment_count"], 3)
+
     def test_hope(self):
         emotion, scores = score_emotions("Aku percaya pada harapan dan mimpi esok hari")
         self.assertEqual(emotion, "hope")
