@@ -113,7 +113,7 @@ def download_audio(audio_path, destination):
 def transcribe_lyrics(audio_path):
     model = WhisperModel(MODEL_NAME, device="cpu", compute_type="int8", download_root=MODEL_CACHE)
     segments, info = model.transcribe(
-        str(audio_path), language=MODEL_LANGUAGE if MODEL_LANGUAGE else None,
+        str(audio_path), language=MODEL_LANGUAGE if MODEL_LANGUAGE and MODEL_LANGUAGE != "auto" else None,
         beam_size=5, vad_filter=True, condition_on_previous_text=True,
     )
     transcript = []
