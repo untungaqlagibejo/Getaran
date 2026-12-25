@@ -919,14 +919,18 @@ function buildSceneDirection(index, count, conceptText, storyConcept, variation 
     .map(value => String(value || "").toLowerCase().replace(/\s+/g, " ").trim()));
   const categories = [
     { key: "relationship", test: /cinta|sayang|kekasih|bersama|berdua|pasangan/, actions: [
-      "Tokoh berjalan sejajar dengan pasangan yang memang tersedia dalam referensi, lalu saling bertukar pandang singkat.",
-      "Tokoh mengulurkan tangan kepada pasangan yang sudah ada dalam referensi, lalu keduanya melanjutkan langkah.",
-      "Kedua tokoh berhenti berdampingan, memperlihatkan gestur saling menguatkan, lalu bergerak bersama."
+      "Dua tokoh duduk berhadapan di meja, berbagi cerita dan saling merespons dengan ekspresi yang hangat.",
+      "Tokoh utama membantu pasangan merapikan sesuatu, lalu keduanya bertukar senyum dan tatapan.",
+      "Kedua tokoh berdansa perlahan di ruang yang sesuai, dengan gerakan sederhana dan emosional.",
+      "Tokoh utama menyerahkan benda kecil kepada pasangan; pasangan menerimanya dengan reaksi emosional yang alami.",
+      "Kedua tokoh berbincang serius, salah satu mencoba menggenggam tangan yang lain, lalu muncul jeda emosional."
     ] },
     { key: "longing", test: /rindu|kangen|menunggu|menanti|ngenteni/, actions: [
-      "Tokoh berhenti di tepi jalur, mengamati kejauhan, lalu menundukkan pandangan.",
-      "Tokoh duduk di bangku kosong, melihat orang berlalu di kejauhan, lalu bangkit perlahan.",
-      "Tokoh menoleh ke arah suara dari kejauhan, menunggu sesaat, lalu kembali berjalan."
+      "Tokoh utama menerima telepon, mendengarkan dengan ekspresi berubah, lalu menatap layar dalam diam.",
+      "Tokoh utama berbincang dengan seorang teman di meja kafe; teman itu memberi dukungan dan menepuk bahunya.",
+      "Tokoh utama melihat seseorang yang dikenal di seberang ruangan, bertukar tatapan, tetapi tidak langsung menghampiri.",
+      "Tokoh utama duduk bersama karakter pendukung yang menghibur, lalu perlahan menunjukkan senyum kecil.",
+      "Tokoh utama membuka pesan di ponsel, membacanya, lalu merespons dengan ekspresi rindu."
     ] },
     { key: "determination", test: /tekad|tekad-tekadke|ora nyerah|pantang|tetep|tetap|bertahan|kuat|rekasa|angel|susah|adhem|adem|mines|pait|sabar|ngadepi|nglakoni|ngelakoni/, actions: [
       "Tokoh berhenti, menarik napas dalam, menegakkan bahu, lalu kembali melangkah dengan mantap.",
@@ -974,12 +978,12 @@ function buildSceneDirection(index, count, conceptText, storyConcept, variation 
   ];
   const matched = categories.find(category => category.test.test(cue));
   const defaultActions = [
-    "Tokoh mengamati suasana sekitar, lalu memasuki area berikutnya dengan tenang.",
-    "Tokoh melewati aktivitas latar, memperhatikan sekeliling, lalu mengubah arah.",
-    "Tokoh berhenti di batas dua ruang, melihat tujuan, lalu melanjutkan langkah.",
-    "Tokoh menyesuaikan langkah saat melewati orang lain, lalu bergerak ke ruang yang lebih terbuka.",
-    "Tokoh berjalan dari latar yang ramai menuju area yang lebih tenang.",
-    "Tokoh memperhatikan perubahan suasana di sekitarnya, lalu mengambil keputusan untuk bergerak."
+    "Tokoh utama berbincang dengan karakter pendukung yang ditemui di lokasi; percakapan singkat memunculkan reaksi emosional yang jelas.",
+    "Tokoh utama melakukan aktivitas nyata yang sesuai lokasi, seperti memesan makanan, memilih barang, membaca, atau membantu seseorang.",
+    "Tokoh utama duduk bersama karakter pendukung, saling bertukar pandang dan merespons kejadian kecil secara alami.",
+    "Tokoh utama mengamati sebuah peristiwa di sekitarnya lalu mengambil tindakan yang relevan, bukan sekadar melihat.",
+    "Tokoh utama berinteraksi dengan benda penting dalam cerita, memperlihatkan detail tangan dan ekspresi wajah.",
+    "Tokoh utama bertemu seseorang, menyapa, lalu terlibat percakapan atau gestur yang bermakna."
   ];
   const environmentCue = String(sceneEnvironment || "").toLowerCase();
   const variedActions = [
@@ -1010,7 +1014,14 @@ function buildSceneDirection(index, count, conceptText, storyConcept, variation 
       "Tokoh berdiri diam menikmati angin dan pemandangan, dengan gerakan rambut serta pakaian yang lembut."
     );
   }
-  const actions = [...(matched ? matched.actions : defaultActions), ...variedActions];
+  const cinematicActions = [
+    "Karakter utama berinteraksi langsung dengan satu karakter pendukung: bertukar dialog, gestur, dan respons emosional yang terlihat jelas.",
+    "Karakter utama melakukan aktivitas sosial yang sesuai tempat bersama dua atau tiga orang pendukung, dengan blocking alami dan fokus tetap pada tokoh utama.",
+    "Tampilkan momen cerita yang spesifik: sebuah pertemuan, bantuan, penolakan, kejutan, perpisahan, atau rekonsiliasi yang sesuai emosi lagu.",
+    "Karakter utama melakukan kegiatan yang benar-benar terkait lokasi, sementara karakter pendukung menjalankan aktivitas berbeda di latar.",
+    "Bangun adegan melalui detail sinematik: close-up ekspresi, detail tangan atau benda, lalu medium shot yang memperlihatkan respons karakter lain."
+  ];
+  const actions = [...(matched ? matched.actions : defaultActions), ...cinematicActions, ...variedActions];
   const cameras = [
     "tracking tiga-perempat dari depan.",
     "follow shot stabil dari belakang.",
@@ -1027,7 +1038,7 @@ function buildSceneDirection(index, count, conceptText, storyConcept, variation 
       candidates.push("AKSI: " + action + " KAMERA: " + camera);
     });
   });
-  const offset = Math.abs(Number(variation) || index) % candidates.length;
+  const offset = (Math.abs(Number(variation) || index) * cameras.length) % candidates.length;
   const ordered = candidates.slice(offset).concat(candidates.slice(0, offset));
   let selected = ordered.find(candidate => !previous.has(candidate.toLowerCase().replace(/\s+/g, " ").trim()));
   if (!selected) {
@@ -1171,9 +1182,9 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     "Jangan menampilkan, menulis, menyanyikan, atau melakukan lip-sync terhadap lirik lagu. Gunakan makna lirik dan karakter musik hanya untuk membentuk cerita visual.",
     ...(scene.isContinuationFromClip ? ["PRIORITAS KONTINUITAS WAJIB: Lokasi dan keadaan akhir yang diambil dari penjelasan video terakhir adalah sumber kebenaran utama. Jangan gunakan lokasi atau aksi otomatis dari konsep lagu untuk menggantinya. Mulai dari posisi akhir karakter; jika karakter sedang duduk atau baru mulai duduk, lanjutkan gerakan duduk itu. Pertahankan lokasi, waktu, pakaian, properti, dan arah gerak yang masih relevan. Jangan pindah lokasi hanya demi variasi."] : []),
     "",
-    "ARAHAN VISUAL: Buat satu adegan sinematik yang realistis dan sesuai dengan tema musik. Gerakan tubuh, ekspresi wajah, interaksi dengan lingkungan, perspektif, dan gerakan kamera harus natural. Satu adegan kontinu, bukan montage. Karakter utama adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
+    "ARAHAN VISUAL: Buat satu adegan sinematik realistis dengan kualitas penyutradaraan video klip musik profesional. Setiap klip harus memiliki peristiwa visual yang jelas, blocking karakter, perubahan emosi, dan payoff kecil; jangan hanya memperlihatkan tokoh berjalan atau berpose. Gunakan komposisi berlapis, foreground/background, close-up ekspresi, detail tangan atau properti, medium shot interaksi, dan wide shot lokasi secara bervariasi. Satu adegan kontinu, bukan montage. Karakter utama adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "VARIASI AKTIVITAS KARAKTER: Karakter utama tidak harus selalu berjalan atau berpindah tempat. Pilih aktivitas yang paling sesuai dengan cerita dan lokasi pada klip ini. Variasikan secara alami antara duduk, berdiri, menunggu, mengamati pemandangan, bersandar, berbincang, berinteraksi dengan benda atau lingkungan, makan/minum, menggunakan transportasi, dan berjalan hanya ketika alur memang membutuhkannya. Jangan menjadikan berjalan sebagai aksi otomatis di setiap klip. Berikan jeda tenang dan momen diam yang tetap ekspresif; sesuaikan posisi tubuh dengan fasilitas yang benar-benar ada di lokasi. Hindari mengulang aktivitas dominan pada klip sebelumnya kecuali kesinambungan cerita memang mengharuskannya.",
-    "KARAKTER PENDUKUNG DAN KEHIDUPAN LATAR: Boleh tambahkan karakter lain selain karakter utama jika keberadaan mereka masuk akal dan sesuai dengan lokasi, waktu, situasi, serta kejadian adegan. Contohnya pejalan kaki di trotoar, pedagang dan pembeli di pasar, penumpang di halte atau stasiun, pengunjung di kafe, warga di lingkungan desa, atau orang yang berinteraksi langsung dengan tokoh utama bila cerita membutuhkannya. Beri mereka aktivitas kecil yang alami dan beragam, seperti berjalan, berbincang, bekerja, menunggu, bertransaksi, atau melintas. Jumlah dan perilaku mereka harus sesuai kepadatan tempat; jangan memenuhi setiap adegan dengan kerumunan. Karakter pendukung tidak harus memakai gambar referensi karakter utama dan tidak boleh menyerupai atau menggantikan karakter utama. Jaga wajah, pakaian, posisi, dan gerakan mereka wajar; hindari orang kembar/duplikat, gerakan seragam, tatapan ke kamera, atau interaksi yang tidak relevan. Karakter utama tetap menjadi fokus visual dan emosional, sementara lingkungan terasa hidup secara alami.",
+    "KARAKTER PENDUKUNG DAN KEHIDUPAN LATAR: Hadirkan karakter pendukung secara aktif ketika masuk akal bagi cerita, bukan hanya sebagai kerumunan dekoratif. Pada adegan yang membutuhkan hubungan sosial, tampilkan interaksi dua arah yang terbaca: menyapa, berbicara, menyerahkan atau menerima benda, membantu, bertransaksi, menari, menghibur, berselisih, atau berpisah. Beri karakter pendukung reaksi dan tujuan kecil yang berbeda; karakter utama tetap fokus emosional. Pada adegan yang lebih personal, karakter pendukung boleh hanya satu orang atau tidak ada jika memang lebih kuat secara cerita. Sesuaikan jumlah orang dengan lokasi; hindari duplikasi wajah, gerakan seragam, tatapan ke kamera, dan interaksi yang tidak relevan.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh adegan. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
     "KONTINUITAS: Pertahankan identitas karakter utama dari referensi Flow dan gaya visual yang sama. Karakter pendukung boleh berbeda antaradegan sesuai kebutuhan cerita; jaga kesinambungan hanya untuk karakter pendukung yang memang kembali muncul. Jangan menambahkan subtitle atau watermark.",
     brandInstruction
@@ -1188,7 +1199,7 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     "",
     buildPreviousClipContinuity(scene.previousClipExplanation, scene.number),
     "",
-    "ARAHAN KLIP LANJUTAN: Jadikan video dan penjelasan klip sebelumnya sebagai acuan utama. Mulai dari keadaan terakhir yang benar-benar terlihat pada klip tersebut. Kembangkan cerita dengan aksi baru yang logis dan berbeda; jangan mengulang adegan atau mengubah karakter, pakaian, lokasi, waktu, dan properti tanpa alasan cerita. Tentukan sendiri kelanjutan adegan berdasarkan keadaan akhir klip sebelumnya.",
+    "ARAHAN KLIP LANJUTAN: Jadikan video dan penjelasan klip sebelumnya sebagai acuan utama. Mulai dari keadaan terakhir yang benar-benar terlihat pada klip tersebut. Kembangkan cerita dengan aksi baru yang logis dan berbeda. Variasikan lokasi antarbagian cerita ketika alur memungkinkan; perpindahan harus terlihat wajar melalui perjalanan, keluar/masuk tempat, atau transisi kejadian, bukan berpindah mendadak. Jangan mengulang jenis tempat, aktivitas, blocking, atau framing secara berurutan. Pertahankan identitas karakter dan detail kontinuitas yang memang masih relevan.",
     "",
     "SETELAH VIDEO SELESAI DIBUAT, BERIKAN PENJELASAN SINGKAT TENTANG HASIL VIDEO YANG BENAR-BENAR DIHASILKAN. Jelaskan aksi, posisi akhir karakter, kondisi lokasi, gerakan kamera, dan perubahan penting yang terlihat."
   ]).join("\n");
