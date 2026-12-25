@@ -92,25 +92,28 @@ function getConceptForScene(index, count, storyConcept) {
 function buildContinuationFromPreviousClip(explanation, sceneNumber) {
   const source = String(explanation || "").replace(/\n/g, " ").replace(/\s+/g, " ").trim();
   if (!source) return null;
-  const section = (label, nextLabels) => {
-    const next = nextLabels.join("|");
-    const match = source.match(new RegExp(label + "\\s*:?\\s*([\\s\\S]*?)(?=\\s*(?:" + next + ")\\s*:|$)", "i"));
+  const section = (labels, nextLabels) => {
+    const labelPattern = labels.join("|");
+    const nextPattern = nextLabels.join("|");
+    const match = source.match(new RegExp("(?:^|\\s)(?:" + labelPattern + ")\\s*:?\\s*([\\s\\S]*?)(?=\\s*(?:" + nextPattern + ")\\s*:|$)", "i"));
     return match ? match[1].replace(/^[-*•\s]+|[-*•\s]+$/g, "").trim() : "";
   };
-  const action = section("Aksi karakter", ["Posisi serta arah gerak di akhir klip", "Kondisi lokasi", "Pergerakan kamera", "Perubahan penting"]);
-  const position = section("Posisi serta arah gerak di akhir klip", ["Kondisi lokasi", "Pergerakan kamera", "Perubahan penting"]);
-  const location = section("Kondisi lokasi", ["Pergerakan kamera", "Perubahan penting"]);
+  const action = section(["Aksi karakter", "Aksi"], ["Posisi serta arah gerak di akhir klip", "Posisi akhir karakter", "Kondisi lokasi", "Pergerakan kamera", "Gerakan kamera", "Perubahan penting"]);
+  const position = section(["Posisi serta arah gerak di akhir klip", "Posisi akhir karakter"], ["Kondisi lokasi", "Pergerakan kamera", "Gerakan kamera", "Perubahan penting"]);
+  const location = section(["Kondisi lokasi"], ["Pergerakan kamera", "Gerakan kamera", "Perubahan penting"]);
   if (!position && !location && !action) return null;
   const locationSentence = location.match(/[^.!?]+[.!?]?/)?.[0]?.trim() || location || "lokasi yang sama seperti keadaan terakhir klip sebelumnya";
-  const continuationAction = /duduk|bersandar/i.test(position)
-    ? "Pertahankan posisi duduk atau gerakan menuju duduk yang sudah dimulai; selesaikan gerakan itu dengan wajar, lalu tunjukkan gestur kecil yang sesuai."
-    : /berjalan|melangkah|bergerak menjauh|menuju/i.test(position)
-      ? "Lanjutkan langkah dari arah dan posisi terakhir yang dijelaskan; jangan mengulang perjalanan yang sudah selesai atau membalik arah tanpa alasan."
-      : /berdiri|diam|menunggu|berhenti/i.test(position)
-        ? "Mulai dari posisi berdiri/diam terakhir; pertahankan tempatnya dan lanjutkan dengan gestur atau interaksi kecil yang masuk akal."
-        : "Lanjutkan tepat dari posisi tubuh dan arah gerak terakhir; jangan mengembalikan tokoh ke posisi awal.";
+  const continuationAction = /menyerahkan|menerima|memberikan|diserahkan|diterima/i.test(action)
+    ? "Mulai tepat setelah interaksi serah-terima selesai. Tunjukkan reaksi lanjutan yang wajar dari penerima dan respons karakter utama; jangan mengulang proses menyerahkan atau menerima benda."
+    : /duduk|bersandar/i.test(position)
+      ? "Pertahankan posisi duduk atau gerakan menuju duduk yang sudah dimulai; selesaikan gerakan itu dengan wajar, lalu tunjukkan gestur kecil yang sesuai."
+      : /berjalan|melangkah|bergerak menjauh|menuju/i.test(position)
+        ? "Lanjutkan langkah dari arah dan posisi terakhir yang dijelaskan; jangan mengulang perjalanan yang sudah selesai atau membalik arah tanpa alasan."
+        : /berdiri|diam|menunggu|berhenti/i.test(position)
+          ? "Mulai dari posisi berdiri/diam terakhir; pertahankan tempatnya dan lanjutkan dengan gestur atau interaksi kecil yang masuk akal."
+          : "Lanjutkan tepat dari posisi tubuh dan arah gerak terakhir; jangan mengembalikan tokoh ke posisi awal.";
   const environment = "LOKASI ADEGAN " + sceneNumber + ": " + locationSentence.replace(/[.!?]+$/, "") + ". WAKTU: lanjutkan waktu dan pencahayaan yang sama. CIRI VISUAL: " + location + ". PRIORITAS: lokasi aktual klip sebelumnya dipertahankan.";
-  const direction = "AKSI: " + continuationAction + " Keadaan aksi yang telah terjadi: " + action + ". Posisi dan arah terakhir: " + position + ". Buat hanya perkembangan kecil berikutnya dalam lokasi yang sama; perpindahan lokasi dilarang kecuali perpindahan itu sudah terlihat dimulai pada akhir klip sebelumnya. KAMERA: gunakan framing yang membantu kesinambungan posisi, tanpa memindahkan tokoh.";
+  const direction = "AKSI: " + continuationAction + " Keadaan aksi yang telah terjadi: " + action + ". Posisi dan arah terakhir: " + position + ". Buat perkembangan aksi baru yang terbaca dalam lokasi yang sama; perpindahan lokasi dilarang kecuali perpindahan itu sudah terlihat dimulai pada akhir klip sebelumnya. KAMERA: gunakan framing yang menjaga posisi, lalu perlihatkan reaksi karakter melalui medium shot dan detail ekspresi/tangan tanpa mengulang framing klip sebelumnya.";
   return { environment, direction, position, location, action };
 }
 
