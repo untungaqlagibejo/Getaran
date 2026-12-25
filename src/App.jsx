@@ -1833,6 +1833,11 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         publishAt: String(activeKit.publishAt || "").trim()
       };
       const nextKit = { videoId: video.id, videoTitle: video.title || "", ...resolvedKit };
+      const { error: kitSaveError } = await supabase.from("gv_music_story_projects")
+        .update({ youtube_kit: nextKit })
+        .eq("id", sourceProjectId)
+        .eq("user_id", userId);
+      if (kitSaveError) throw new Error("Instrumen dibuat, tetapi gagal disimpan permanen: " + kitSaveError.message);
       setYoutubeKits(current => ({ ...current, [video.id]: nextKit }));
       setOpenYoutubeKitIds(current => current.includes(video.id) ? current : [...current, video.id]);
       let scheduledAt = null;
@@ -2093,8 +2098,15 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           shorts: []
         }));
         setVideos(resultRows);
-        // Jangan pulihkan instrumen dari baris pertama saat daftar Video Jadi refresh.
-        // Itu dapat menimpa panel instrumen yang sedang dibuka untuk video lain.
+        const persistedKits = Object.fromEntries(resultRows
+          .filter(video => video.project_settings?.youtube_kit && Object.keys(video.project_settings.youtube_kit).length)
+          .map(video => [video.id, {
+            ...video.project_settings.youtube_kit,
+            videoId: video.id,
+            videoTitle: video.title || video.project_settings.youtube_kit.videoTitle || ""
+          }]));
+        setYoutubeKits(current => ({ ...persistedKits, ...current }));
+        setOpenYoutubeKitIds(current => [...new Set([...current, ...Object.keys(persistedKits)])]);
       }
       setLoading(false);
       setRefreshing(false);
