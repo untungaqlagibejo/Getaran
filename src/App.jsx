@@ -136,7 +136,8 @@ function buildRuleBasedYoutubeKit(video, sourceText = "") {
     ...((playlistTags[playlist]) || []),
     ...contextPhrases,
     ...relatedMusicTags
-  ])].filter(tag => tag.length <= 30);
+  ])].filter(tag => tag.length <= 30
+    && !tag.split(/\s+/).some(word => ["320", "potongan"].includes(word)));
   const tags = [];
   let tagCharacters = 0;
   for (const tag of tagCandidates) {
@@ -1991,7 +1992,9 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         videoTitle: video.title || "",
         title: savedKit.title || data.title,
         description: savedKit.description || data.description,
-        tags: String(savedKit.tags || data.tags.join(", ")),
+        tags: (savedKit.tags
+          ? String(savedKit.tags).split(",").map(tag => tag.trim()).filter(tag => tag && !tag.toLocaleLowerCase("id-ID").split(/\s+/).some(word => ["320", "potongan"].includes(word))).join(", ")
+          : data.tags.join(", ")),
         playlist: savedKit.playlist || savedKit.playlist_name || data.playlist_name,
         publishAt: String(savedKit.publishAt || "")
       };
