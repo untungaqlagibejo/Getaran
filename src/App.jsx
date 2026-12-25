@@ -1970,31 +1970,39 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     setYoutubeKitBusyId(video.id);
     setYoutubeKitError("");
     setYoutubeKitNotice("");
-    setYoutubeKit(null);
     try {
       let sourceText = String(video.quote_text || "");
+      let savedKit = {};
       if (isMusicStory) {
         const { data: story, error: storyError } = await supabase.from("gv_music_story_projects")
-          .select("title,lyrics_text,story_concept,storyboard_data")
+          .select("title,lyrics_text,story_concept,storyboard_data,youtube_kit")
           .eq("id", video.source_project_id).eq("user_id", userId).maybeSingle();
         if (storyError) throw new Error("Gagal membaca data Music Story: " + storyError.message);
-        if (story) {
-          const storyboardText = Array.isArray(story.storyboard_data)
-            ? story.storyboard_data.map(scene => [scene?.action, scene?.description, scene?.prompt].filter(Boolean).join(" ")).join(" ")
-            : "";
-          sourceText = [story.lyrics_text, story.story_concept, storyboardText].filter(Boolean).join(" ").slice(0, 12000);
-        }
+        if (!story) throw new Error("Data proyek Music Story tidak ditemukan.");
+        savedKit = story.youtube_kit && typeof story.youtube_kit === "object" ? story.youtube_kit : {};
+        const storyboardText = Array.isArray(story.storyboard_data)
+          ? story.storyboard_data.map(scene => [scene?.action, scene?.description, scene?.prompt].filter(Boolean).join(" ")).join(" ")
+          : "";
+        sourceText = [story.lyrics_text, story.story_concept, storyboardText].filter(Boolean).join(" ").slice(0, 12000);
       }
       const data = buildRuleBasedYoutubeKit(video, sourceText);
-      setYoutubeKit({
+      const nextKit = {
         videoId: video.id,
         videoTitle: video.title || "",
-        title: data.title,
-        description: data.description,
-        tags: data.tags.join(", "),
-        playlist: data.playlist_name,
-        publishAt: ""
-      });
+        title: savedKit.title || data.title,
+        description: savedKit.description || data.description,
+        tags: String(savedKit.tags || data.tags.join(", ")),
+        playlist: savedKit.playlist || savedKit.playlist_name || data.playlist_name,
+        publishAt: String(savedKit.publishAt || "")
+      };
+      if (isMusicStory) {
+        const { error: saveError } = await supabase.from("gv_music_story_projects")
+          .update({ youtube_kit: nextKit })
+          .eq("id", video.source_project_id).eq("user_id", userId);
+        if (saveError) throw new Error("Instrumen berhasil dibuat tetapi gagal disimpan: " + saveError.message);
+      }
+      setYoutubeKits(current => ({ ...current, [video.id]: nextKit }));
+      setOpenYoutubeKitIds(current => current.includes(video.id) ? current : [...current, video.id]);
     } catch (err) {
       setYoutubeKitError("Gagal membuat instrumen YouTube: " + (err instanceof Error ? err.message : "Kesalahan tidak diketahui"));
     } finally {
