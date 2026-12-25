@@ -693,11 +693,11 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
     ...expandedOptions.filter(place => !previousTransition?.to.some(existing => existing.name.toLowerCase() === place.name.toLowerCase()))
   ];
   let chosen;
-  if (explicit) chosen = explicit;
-  else if (nextOptions.length && index > 0) {
+  if (index > 0 && nextOptions.length) {
     const next = nextOptions[(index + priorNames.length) % nextOptions.length];
     chosen = { ...next, detail: next.detail + "; perpindahan berlanjut secara wajar dari lokasi dan keadaan akhir klip sebelumnya" };
-  } else if (previousLocation) {
+  } else if (explicit) chosen = explicit;
+  else if (previousLocation) {
     chosen = { name: previousLocation, time: "waktu berlanjut secara wajar", detail: "lingkungan yang sama dengan adegan sebelumnya; lanjutkan dari posisi akhir klip sebelumnya" };
   } else chosen = fallback[Math.abs(Number(index) || 0) % fallback.length];
   const semantic = /tekad|kuat|tetep|tetap|ora nyerah|pantang|bertahan|sabar|rekasa|angel|susah|adhem|adem|mines|pait/.test(cue)
@@ -1181,6 +1181,7 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     actionLabel,
     "Jangan menampilkan, menulis, menyanyikan, atau melakukan lip-sync terhadap lirik lagu. Gunakan makna lirik dan karakter musik hanya untuk membentuk cerita visual.",
     ...(scene.isContinuationFromClip ? ["PRIORITAS KONTINUITAS WAJIB: Lokasi dan keadaan akhir yang diambil dari penjelasan video terakhir adalah sumber kebenaran utama. Jangan gunakan lokasi atau aksi otomatis dari konsep lagu untuk menggantinya. Mulai dari posisi akhir karakter; jika karakter sedang duduk atau baru mulai duduk, lanjutkan gerakan duduk itu. Pertahankan lokasi, waktu, pakaian, properti, dan arah gerak yang masih relevan. Jangan pindah lokasi hanya demi variasi."] : []),
+    ...(scene.locationTransitionFromPrevious ? ["TRANSISI LOKASI TERENCANA: Adegan ini adalah titik perpindahan lokasi dalam alur video klip. Mulai dengan kesinambungan singkat dari keadaan akhir klip sebelumnya, lalu tampilkan transisi yang masuk akal menuju lokasi baru yang tertulis di atas (misalnya tokoh keluar dari tempat lama, perjalanan singkat, lalu tiba di tempat baru). Jangan membuat perpindahan mendadak. Setelah tiba, lakukan aksi utama baru yang sesuai lokasi dan emosi lagu."] : []),
     "",
     "ARAHAN VISUAL: Buat satu adegan sinematik realistis dengan kualitas penyutradaraan video klip musik profesional. Setiap klip harus memiliki peristiwa visual yang jelas, blocking karakter, perubahan emosi, dan payoff kecil; jangan hanya memperlihatkan tokoh berjalan atau berpose. Gunakan komposisi berlapis, foreground/background, close-up ekspresi, detail tangan atau properti, medium shot interaksi, dan wide shot lokasi secara bervariasi. Satu adegan kontinu, bukan montage. Karakter utama adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "VARIASI AKTIVITAS KARAKTER: Karakter utama tidak harus selalu berjalan atau berpindah tempat. Pilih aktivitas yang paling sesuai dengan cerita dan lokasi pada klip ini. Variasikan secara alami antara duduk, berdiri, menunggu, mengamati pemandangan, bersandar, berbincang, berinteraksi dengan benda atau lingkungan, makan/minum, menggunakan transportasi, dan berjalan hanya ketika alur memang membutuhkannya. Jangan menjadikan berjalan sebagai aksi otomatis di setiap klip. Berikan jeda tenang dan momen diam yang tetap ekspresif; sesuaikan posisi tubuh dengan fasilitas yang benar-benar ada di lokasi. Hindari mengulang aktivitas dominan pada klip sebelumnya kecuali kesinambungan cerita memang mengharuskannya.",
@@ -1540,9 +1541,11 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
           ].join(" ")
         : getConceptForScene(index, sceneCount, activeStory);
       const storyBeat = buildStoryBeat(index, sceneCount, sceneConcept);
-      const previousLocations = currentScenes.map(item => item.environmentBible);
+      const previousLocations = currentScenes.map(item => item.environmentBible).filter(Boolean);
       const previousDirections = currentScenes.map(item => item.sceneDirection);
-      const continuation = previousScene
+      // Setiap tiga klip, rencanakan perpindahan lokasi agar video tidak terkurung di satu lingkungan.
+      const locationTransitionFromPrevious = Boolean(previousScene && index > 0 && index % 3 === 0);
+      const continuation = previousScene && !locationTransitionFromPrevious
         ? buildContinuationFromPreviousClip(previousScene.clipExplanation, index + 1)
         : null;
       const sceneEnvironment = continuation?.environment
@@ -1555,7 +1558,8 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       const scene = {
         number: index + 1, totalScenes: sceneCount, conceptCue: sceneConcept, start_seconds: start,
         end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
-        sceneDirection, environmentBible: sceneEnvironment, isContinuationFromClip: Boolean(continuation), prompt: "", videoPath: "", videoName: "",
+        sceneDirection, environmentBible: sceneEnvironment, isContinuationFromClip: Boolean(continuation),
+        locationTransitionFromPrevious, prompt: "", videoPath: "", videoName: "",
         previousPrompt: "", previousSceneDirection: previousScene?.sceneDirection || "",
         previousClipName: previousScene?.videoName || "",
         previousClipPath: previousScene?.clip_storage_path || previousScene?.videoPath || "",
