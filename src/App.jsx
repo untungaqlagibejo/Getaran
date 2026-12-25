@@ -2089,9 +2089,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           shorts: []
         }));
         setVideos(resultRows);
-        const savedYoutubeKit = resultRows.find(video => video.project_settings?.youtube_kit
-          && Object.keys(video.project_settings.youtube_kit).length)?.project_settings?.youtube_kit;
-        if (savedYoutubeKit) setYoutubeKit(savedYoutubeKit);
+        // Jangan pulihkan instrumen dari baris pertama saat daftar Video Jadi refresh.
+        // Itu dapat menimpa panel instrumen yang sedang dibuka untuk video lain.
       }
       setLoading(false);
       setRefreshing(false);
