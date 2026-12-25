@@ -1746,7 +1746,8 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [shortEditBusy, setShortEditBusy] = useState(false);
   const [shortEditMessage, setShortEditMessage] = useState("");
   const [youtubeKitBusyId, setYoutubeKitBusyId] = useState("");
-  const [youtubeKit, setYoutubeKit] = useState(null);
+  const [youtubeKits, setYoutubeKits] = useState({});
+  const [openYoutubeKitIds, setOpenYoutubeKitIds] = useState([]);
   const [youtubeKitSaving, setYoutubeKitSaving] = useState(false);
   const [youtubeKitError, setYoutubeKitError] = useState("");
   const [youtubeKitNotice, setYoutubeKitNotice] = useState("");
@@ -1755,9 +1756,10 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [youtubeUploadError, setYoutubeUploadError] = useState("");
   const [youtubeUploadProgress, setYoutubeUploadProgress] = useState("");
 
-  async function saveYoutubeKit() {
-    if (!youtubeKit?.videoId || youtubeKitSaving) return;
-    const targetVideo = videos.find(video => video.id === youtubeKit.videoId);
+  async function saveYoutubeKit(videoId) {
+    const kit = youtubeKits[videoId];
+    if (!kit?.videoId || youtubeKitSaving) return;
+    const targetVideo = videos.find(video => video.id === videoId);
     if (!targetVideo) {
       setYoutubeKitError("Video sumber tidak ditemukan. Muat ulang halaman lalu coba lagi.");
       return;
@@ -1768,23 +1770,23 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     try {
       if (targetVideo.project_settings?.workflow_type === "music_story") {
         const { error } = await supabase.from("gv_music_story_projects")
-          .update({ youtube_kit: { ...youtubeKit } })
+          .update({ youtube_kit: { ...kit } })
           .eq("id", targetVideo.source_project_id)
           .eq("user_id", userId);
         if (error) throw error;
       } else {
         const nextSettings = {
           ...(targetVideo.project_settings || {}),
-          youtube_kit: { ...youtubeKit }
+          youtube_kit: { ...kit }
         };
         const { error } = await supabase.from("gv_video_projects")
           .update({ project_settings: nextSettings })
-          .eq("id", youtubeKit.videoId)
+          .eq("id", videoId)
           .eq("user_id", userId);
         if (error) throw error;
       }
-      setVideos(current => current.map(video => video.id === youtubeKit.videoId
-        ? { ...video, project_settings: { ...(video.project_settings || {}), youtube_kit: { ...youtubeKit } } }
+      setVideos(current => current.map(video => video.id === videoId
+        ? { ...video, project_settings: { ...(video.project_settings || {}), youtube_kit: { ...kit } } }
         : video
       ));
       setYoutubeKitNotice("✓ Perubahan instrumen berhasil disimpan permanen.");
@@ -1822,7 +1824,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       }
       const savedKit = source.youtube_kit && typeof source.youtube_kit === "object" ? source.youtube_kit : {};
       const generatedKit = buildRuleBasedYoutubeKit(video, video.title || "");
-      const activeKit = youtubeKit?.videoId === video.id ? youtubeKit : savedKit;
+      const activeKit = youtubeKits[video.id] || savedKit;
       const resolvedKit = {
         title: activeKit.title || generatedKit.title,
         description: activeKit.description || generatedKit.description,
@@ -1830,7 +1832,9 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         playlist: activeKit.playlist || activeKit.playlist_name || generatedKit.playlist_name,
         publishAt: String(activeKit.publishAt || "").trim()
       };
-      setYoutubeKit({ videoId: video.id, videoTitle: video.title || "", ...resolvedKit });
+      const nextKit = { videoId: video.id, videoTitle: video.title || "", ...resolvedKit };
+      setYoutubeKits(current => ({ ...current, [video.id]: nextKit }));
+      setOpenYoutubeKitIds(current => current.includes(video.id) ? current : [...current, video.id]);
       let scheduledAt = null;
       if (resolvedKit.publishAt) {
         const match = resolvedKit.publishAt.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
@@ -3003,22 +3007,22 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           <span className="video-result-category">{displayCategory(video.category)}</span>
           <span>{formatDuration(video.output_duration_seconds)} · {new Date(video.created_at || video.updated_at).toLocaleDateString("id-ID")}</span>
           {video.render_error && <span className="video-result-error">{video.render_error}</span>}
-          {isFinishedVideoResults && youtubeKit?.videoId === video.id && <section className="youtube-kit-inline" aria-label="Paket publikasi YouTube">
-            <div className="youtube-kit-inline-heading"><strong>PAKET PUBLIKASI YOUTUBE</strong><span>{youtubeKit.videoTitle}</span></div>
-            <label>Judul YouTube<input maxLength={100} value={youtubeKit.title} onChange={event => setYoutubeKit(current => ({ ...current, title: event.target.value }))} /></label>
-            <label>Deskripsi YouTube<textarea rows={7} value={youtubeKit.description} onChange={event => setYoutubeKit(current => ({ ...current, description: event.target.value }))} /></label>
-            <label>Tag YouTube ({youtubeKit.tags.length}/500 karakter)<textarea rows={3} maxLength={500} value={youtubeKit.tags} onChange={event => setYoutubeKit(current => ({ ...current, tags: event.target.value.slice(0, 500) }))} /></label>
-            <label>Playlist YouTube<input value={youtubeKit.playlist} onChange={event => setYoutubeKit(current => ({ ...current, playlist: event.target.value }))} /></label>
-            <label>🗓️ Tanggal & Jam Tayang YouTube (WIB)<input type="datetime-local" value={youtubeKit.publishAt || ""} onChange={event => setYoutubeKit(current => ({ ...current, publishAt: event.target.value }))} /></label>
+          {isFinishedVideoResults && openYoutubeKitIds.includes(video.id) && <section className="youtube-kit-inline" aria-label="Paket publikasi YouTube">
+            <div className="youtube-kit-inline-heading"><strong>PAKET PUBLIKASI YOUTUBE</strong><span>{youtubeKits[video.id]?.videoTitle || video.title}</span></div>
+            <label>Judul YouTube<input maxLength={100} value={youtubeKits[video.id]?.title || ""} onChange={event => setYoutubeKits(current => ({ ...current, [video.id]: { ...current[video.id], title: event.target.value } }))} /></label>
+            <label>Deskripsi YouTube<textarea rows={7} value={youtubeKits[video.id]?.description || ""} onChange={event => setYoutubeKits(current => ({ ...current, [video.id]: { ...current[video.id], description: event.target.value } }))} /></label>
+            <label>Tag YouTube ({(youtubeKits[video.id]?.tags || "").length}/500 karakter)<textarea rows={3} maxLength={500} value={youtubeKits[video.id]?.tags || ""} onChange={event => setYoutubeKits(current => ({ ...current, [video.id]: { ...current[video.id], tags: event.target.value.slice(0, 500) } }))} /></label>
+            <label>Playlist YouTube<input value={youtubeKits[video.id]?.playlist || ""} onChange={event => setYoutubeKits(current => ({ ...current, [video.id]: { ...current[video.id], playlist: event.target.value } }))} /></label>
+            <label>🗓️ Tanggal & Jam Tayang YouTube (WIB)<input type="datetime-local" value={youtubeKits[video.id]?.publishAt || ""} onChange={event => setYoutubeKits(current => ({ ...current, [video.id]: { ...current[video.id], publishAt: event.target.value } }))} /></label>
             <small>Jika tanggal dan jam diisi, Getaran Virtual mengunggah video sebagai Privat dan mengirim jadwal tayang ke YouTube secara otomatis. Jika dikosongkan, video langsung dipublikasikan.</small>
-            <button type="button" className="primary-button" onClick={saveYoutubeKit} disabled={youtubeKitSaving}>
+            <button type="button" className="primary-button" onClick={() => saveYoutubeKit(video.id)} disabled={youtubeKitSaving}>
               {youtubeKitSaving ? "Menyimpan..." : "💾 Simpan Perubahan"}
             </button>
             {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
             {youtubeKitError && <div className="music-message error">{youtubeKitError}</div>}
             {youtubeUploadBusyId === video.id && <div className="music-message" role="status" aria-live="polite">{youtubeUploadProgress || "Upload sedang berjalan..."}</div>}
-            {youtubeUploadMessage && youtubeKit?.videoId === video.id && <div className="music-message success" role="status">{youtubeUploadMessage}</div>}
-            {youtubeUploadError && youtubeKit?.videoId === video.id && <div className="music-message error" role="alert">{youtubeUploadError}</div>}
+            {youtubeUploadMessage && youtubeUploadBusyId === video.id && <div className="music-message success" role="status">{youtubeUploadMessage}</div>}
+            {youtubeUploadError && youtubeUploadBusyId === video.id && <div className="music-message error" role="alert">{youtubeUploadError}</div>}
           </section>}
 
           {isLandscapeResults && video.aspect_ratio === "16:9" && !video.externalUrl && <div className="shorts-folder-panel">
