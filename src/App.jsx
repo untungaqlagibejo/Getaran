@@ -2054,6 +2054,42 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             && project.render_output_bucket === "google-drive" && Boolean(project.render_output_path);
           return ratio === expectedRatio && (active || completedOnDrive);
         });
+        // Bersihkan proyek lama yang sudah punya ID video YouTube setelah Edge Function
+        // memverifikasi video tersebut benar-benar milik channel pengguna.
+        const { data: priorPublications, error: priorPublicationsError } = await supabase.from("gv_video_publications")
+          .select("id,music_story_project_id,status,youtube_video_id")
+          .eq("user_id", userId)
+          .eq("source_type", "music_story")
+          .in("status", ["published", "scheduled"])
+          .not("youtube_video_id", "is", null);
+        const cleanedProjectIds = new Set();
+        if (!priorPublicationsError) {
+          for (const project of projectsAfterCleanup) {
+            if (project.render_status !== "completed") continue;
+            const publication = (priorPublications || []).find(item => item.music_story_project_id === project.id);
+            if (!publication?.youtube_video_id) continue;
+            try {
+              const { data: cleanupResult, error: cleanupError } = await supabase.functions.invoke("youtube-upload", {
+                body: {
+                  action: "cleanup",
+                  publication_id: publication.id,
+                  youtube_video_id: publication.youtube_video_id,
+                  project_id: project.id
+                }
+              });
+              if (!cleanupError && cleanupResult?.success) {
+                cleanedProjectIds.add(project.id);
+              } else {
+                console.warn("Pembersihan proyek lama belum berhasil:", cleanupResult?.error || cleanupError?.message || "Status belum terkonfirmasi.");
+              }
+            } catch (cleanupError) {
+              console.warn("Pembersihan proyek lama tertunda:", cleanupError?.message || cleanupError);
+            }
+          }
+        } else {
+          console.warn("Tidak dapat memeriksa publikasi lama untuk pembersihan:", priorPublicationsError.message);
+        }
+        const projectsAfterCleanup = matchingProjects.filter(project => !cleanedProjectIds.has(project.id));
         // Reuse signed media URLs during status refreshes. Reissuing them every poll
         // changes iframe/img src values and makes the browser download media again.
         const now = Date.now();
@@ -2062,7 +2098,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         );
         const thumbnailMap = {};
         const thumbnailExpiryMap = {};
-        const thumbnailIds = [...new Set(matchingProjects.map(project => project.thumbnail_asset_id).filter(Boolean))];
+        const thumbnailIds = [...new Set(projectsAfterCleanup.map(project => project.thumbnail_asset_id).filter(Boolean))];
         const cachedThumbnails = new Map();
         for (const project of matchingProjects) {
           const existing = existingByProjectId.get(project.id);
@@ -2143,7 +2179,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           }
         }
         if (playbackFailure) setError("Pemutar video: " + playbackFailure);
-        const resultRows = matchingProjects.map(project => ({
+        const resultRows = projectsAfterCleanup.map(project => ({
           id: "music-story-" + project.id,
           source_project_id: project.id,
           title: project.title || (isLandscapeResults ? "Video selesai" : "Short selesai"),
