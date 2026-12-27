@@ -550,6 +550,17 @@ Deno.serve(async (req: Request) => {
         || publication.youtube_video_id !== videoId) {
         return json({ error: "Upload belum terverifikasi sukses. File produksi tetap disimpan." }, 409);
       }
+      const { token: youtubeToken, connection: youtubeConnection } = await freshAccessToken(admin, user.id);
+      const verifiedVideo = await youtubeJson(
+        "https://www.googleapis.com/youtube/v3/videos?part=snippet%2Cstatus&id=" + encodeURIComponent(videoId),
+        youtubeToken
+      );
+      const ownedVideo = (verifiedVideo.items || []).some((item: any) =>
+        item.id === videoId && item.snippet?.channelId === youtubeConnection.channel_id
+      );
+      if (!ownedVideo) {
+        return json({ error: "YouTube belum mengonfirmasi video ini pada channel Getaran Virtual. File produksi tetap disimpan." }, 409);
+      }
       const projectId = publication.music_story_project_id || requestedProjectId;
       if (!projectId || (publication.music_story_project_id && requestedProjectId
         && publication.music_story_project_id !== requestedProjectId)) {
