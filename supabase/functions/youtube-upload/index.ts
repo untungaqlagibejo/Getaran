@@ -87,7 +87,7 @@ function driveFileId(value: string) {
 
 function collectDriveIds(value: unknown, result = new Set<string>()) {
   if (typeof value === "string") {
-    const matches = value.matchAll(/drive:([A-Za-z0-9_-]+)|drive\\.google\\.com\\/file\\/d\\/([A-Za-z0-9_-]+)/gi);
+    const matches = value.matchAll(/drive:([A-Za-z0-9_-]+)|drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/gi);
     for (const match of matches) {
       const id = match[1] || match[2];
       if (id) result.add(id);
