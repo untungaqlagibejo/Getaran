@@ -2064,7 +2064,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           .not("youtube_video_id", "is", null);
         const cleanedProjectIds = new Set();
         if (!priorPublicationsError) {
-          for (const project of projectsAfterCleanup) {
+          for (const project of matchingProjects) {
             if (project.render_status !== "completed") continue;
             const publication = (priorPublications || []).find(item => item.music_story_project_id === project.id);
             if (!publication?.youtube_video_id) continue;
@@ -2132,7 +2132,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         const playbackUrlMap = {};
         const playbackExpiryMap = {};
         const projectsNeedingPlayback = [];
-        for (const project of matchingProjects) {
+        for (const project of projectsAfterCleanup) {
           if (project.render_status !== "completed" || project.render_output_bucket !== "google-drive") continue;
           const existing = existingByProjectId.get(project.id);
           if (existing?.videoUrl && existing.playbackUrlExpiresAt
