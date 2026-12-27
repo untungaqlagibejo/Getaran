@@ -1947,11 +1947,24 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
       } catch (thumbnailError) {
         thumbnailMessage = "Video terkirim, tetapi pemasangan thumbnail gagal: " + (thumbnailError?.message || "silakan coba lagi.");
       }
+      let cleanupMessage = "";
+      try {
+        const { data: cleanupResult, error: cleanupError } = await supabase.functions.invoke("youtube-upload", {
+          body: { action: "cleanup", publication_id: publicationId, youtube_video_id: youtubeVideoId, project_id: sourceProjectId }
+        });
+        if (cleanupError || !cleanupResult?.success) {
+          cleanupMessage = "File produksi belum berhasil dibersihkan otomatis: " + (cleanupResult?.error || cleanupError?.message || "silakan coba lagi setelah koneksi Supabase pulih.");
+        } else {
+          setVideos(current => current.filter(item => item.id !== video.id));
+        }
+      } catch (cleanupError) {
+        cleanupMessage = "Video sudah terunggah, tetapi pembersihan file produksi belum selesai: " + (cleanupError?.message || "silakan coba lagi.");
+      }
       setYoutubeUploadProgress("");
       const publicationMessage = scheduledAt
         ? "✓ Video berhasil diunggah dan dijadwalkan tayang " + resolvedKit.publishAt.slice(0, 10).split("-").reverse().join("/") + " pukul " + resolvedKit.publishAt.slice(11, 16) + " WIB."
         : "✓ Video berhasil diunggah dan langsung dipublikasikan ke YouTube Getaran Virtual.";
-      setYoutubeUploadMessage([publicationMessage, "https://youtu.be/" + youtubeVideoId, completed.warning, thumbnailMessage].filter(Boolean).join(" "));
+      setYoutubeUploadMessage([publicationMessage, "https://youtu.be/" + youtubeVideoId, completed.warning, thumbnailMessage, cleanupMessage].filter(Boolean).join(" "));
     } catch (uploadError) {
       if (publicationId) {
         await supabase.functions.invoke("youtube-upload", {
