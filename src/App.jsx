@@ -2100,7 +2100,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         const thumbnailExpiryMap = {};
         const thumbnailIds = [...new Set(projectsAfterCleanup.map(project => project.thumbnail_asset_id).filter(Boolean))];
         const cachedThumbnails = new Map();
-        for (const project of matchingProjects) {
+        for (const project of projectsAfterCleanup) {
           const existing = existingByProjectId.get(project.id);
           if (project.thumbnail_asset_id && existing?.thumbnailUrl
             && existing.thumbnailUrlExpiresAt && existing.thumbnailUrlExpiresAt > now + 5 * 60 * 1000) {
