@@ -2041,26 +2041,65 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             && project.render_output_bucket === "google-drive" && Boolean(project.render_output_path);
           return ratio === expectedRatio && (active || completedOnDrive);
         });
+        // Reuse signed media URLs during status refreshes. Reissuing them every poll
+        // changes iframe/img src values and makes the browser download media again.
+        const now = Date.now();
+        const existingByProjectId = new Map(
+          videos.filter(video => video.source_project_id).map(video => [video.source_project_id, video])
+        );
+        const thumbnailMap = {};
+        const thumbnailExpiryMap = {};
         const thumbnailIds = [...new Set(matchingProjects.map(project => project.thumbnail_asset_id).filter(Boolean))];
-        let thumbnailMap = {};
-        if (thumbnailIds.length) {
+        const cachedThumbnails = new Map();
+        for (const project of matchingProjects) {
+          const existing = existingByProjectId.get(project.id);
+          if (project.thumbnail_asset_id && existing?.thumbnailUrl
+            && existing.thumbnailUrlExpiresAt && existing.thumbnailUrlExpiresAt > now + 5 * 60 * 1000) {
+            cachedThumbnails.set(project.thumbnail_asset_id, {
+              url: existing.thumbnailUrl,
+              expiresAt: existing.thumbnailUrlExpiresAt
+            });
+          }
+        }
+        for (const [assetId, cached] of cachedThumbnails) {
+          thumbnailMap[assetId] = cached.url;
+          thumbnailExpiryMap[assetId] = cached.expiresAt;
+        }
+        const missingThumbnailIds = thumbnailIds.filter(id => !thumbnailMap[id]);
+        if (missingThumbnailIds.length) {
           const { data: assets } = await supabase.from("gv_media_assets")
-            .select("id,storage_path").in("id", thumbnailIds).eq("user_id", userId).eq("asset_type", "thumbnail");
+            .select("id,storage_path").in("id", missingThumbnailIds).eq("user_id", userId).eq("asset_type", "thumbnail");
           const signed = await Promise.all((assets || []).map(async asset => {
             const { data } = await supabase.storage.from("gv-thumbnails").createSignedUrl(asset.storage_path, 60 * 60);
-            return [asset.id, data?.signedUrl || ""];
+            return [asset.id, data?.signedUrl || "", Date.now() + 55 * 60 * 1000];
           }));
-          thumbnailMap = Object.fromEntries(signed);
+          for (const [assetId, url, expiresAt] of signed) {
+            thumbnailMap[assetId] = url;
+            thumbnailExpiryMap[assetId] = expiresAt;
+          }
         }
-        // Obtain short-lived signed streaming URLs for completed Google Drive videos.
+
+        // Playback tickets last six hours; reuse them until shortly before expiry.
         const playbackUrlMap = {};
+        const playbackExpiryMap = {};
+        const projectsNeedingPlayback = [];
+        for (const project of matchingProjects) {
+          if (project.render_status !== "completed" || project.render_output_bucket !== "google-drive") continue;
+          const existing = existingByProjectId.get(project.id);
+          if (existing?.videoUrl && existing.playbackUrlExpiresAt
+            && existing.playbackUrlExpiresAt > now + 5 * 60 * 1000) {
+            playbackUrlMap[project.id] = existing.videoUrl;
+            playbackExpiryMap[project.id] = existing.playbackUrlExpiresAt;
+          } else {
+            projectsNeedingPlayback.push(project);
+          }
+        }
         let playbackFailure = "";
-        const { data: currentSession } = await supabase.auth.getSession();
-        const userAccessToken = currentSession?.session?.access_token;
-        if (userAccessToken) {
-          const playbackResults = await Promise.all(matchingProjects
-            .filter(project => project.render_status === "completed" && project.render_output_bucket === "google-drive")
-            .map(async project => {
+        if (projectsNeedingPlayback.length) {
+          const { data: currentSession } = await supabase.auth.getSession();
+          const userAccessToken = currentSession?.session?.access_token;
+          if (userAccessToken) {
+            const playbackResults = await Promise.all(projectsNeedingPlayback.map(async project => {
               try {
                 const response = await fetch("https://vqxepwpdfcunfdvrmtka.supabase.co/functions/v1/music-story-drive-worker-token", {
                   method: "POST",
@@ -2074,19 +2113,23 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
                 const result = await response.json();
                 if (!response.ok || !result.playback_url) {
                   playbackFailure = result.error || "Tautan pemutaran video gagal disiapkan.";
-                  return [project.id, ""];
+                  return [project.id, "", null];
                 }
-                return [project.id, result.playback_url];
+                return [project.id, result.playback_url, Date.now() + 5 * 60 * 60 * 1000 + 50 * 60 * 1000];
               } catch (playbackError) {
-                playbackFailure = playbackError instanceof Error ? playbackError.message : "Gagal menyiapkan pemutaran video.";
-                return [project.id, ""];
+                playbackFailure = playbackError instanceof Error ? playbackError.message : "Gagal menyiapkan tautan pemutaran video.";
+                return [project.id, "", null];
               }
             }));
-          Object.assign(playbackUrlMap, Object.fromEntries(playbackResults));
-        } else {
-          playbackFailure = "Sesi login tidak ditemukan. Silakan masuk kembali.";
+            for (const [projectId, url, expiresAt] of playbackResults) {
+              playbackUrlMap[projectId] = url;
+              if (expiresAt) playbackExpiryMap[projectId] = expiresAt;
+            }
+          } else {
+            playbackFailure = "Sesi login tidak ditemukan. Silakan masuk kembali.";
+          }
         }
-        if (playbackFailure) setError("Pemutar Short: " + playbackFailure);
+        if (playbackFailure) setError("Pemutar video: " + playbackFailure);
         const resultRows = matchingProjects.map(project => ({
           id: "music-story-" + project.id,
           source_project_id: project.id,
@@ -2102,9 +2145,11 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           output_bucket: project.render_output_bucket || "",
           output_path: project.render_output_path || "",
           videoUrl: playbackUrlMap[project.id] || "",
+          playbackUrlExpiresAt: playbackExpiryMap[project.id] || null,
           externalUrl: project.render_status === "completed" ? (playbackUrlMap[project.id] || "") : "",
           thumbnail_asset_id: project.thumbnail_asset_id || null,
           thumbnailUrl: thumbnailMap[project.thumbnail_asset_id] || "",
+          thumbnailUrlExpiresAt: thumbnailExpiryMap[project.thumbnail_asset_id] || null,
           project_settings: { workflow_type: "music_story", youtube_kit: project.youtube_kit || {} },
           shorts: []
         }));
@@ -2370,10 +2415,14 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
   useEffect(() => { setVideos([]); loadVideos(); }, [userId, resultType]);
   useEffect(() => {
+    const hasActiveRender = videos.some(video =>
+      ["queued", "processing"].includes(video.render_status)
+    );
     const hasActiveBatch = videos.some(video =>
       ["queued", "processing"].includes(video.project_settings?.shorts_batch_status)
     );
-    if (!isLandscapeResults && !hasActiveBatch) return undefined;
+    // Completed archives stay still; poll only while work is actually in progress.
+    if (!hasActiveRender && !hasActiveBatch) return undefined;
     const timer = window.setInterval(() => loadVideos(true), isLandscapeResults ? 10000 : 5000);
     return () => window.clearInterval(timer);
   }, [videos, userId, isLandscapeResults]);
