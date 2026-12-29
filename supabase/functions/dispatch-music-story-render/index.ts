@@ -19,9 +19,8 @@ Deno.serve(async (req: Request) => {
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
     const githubToken = Deno.env.get("GITHUB_ACTIONS_TOKEN");
     if (!supabaseUrl || !anonKey) return json({ error: "Konfigurasi Supabase belum lengkap." }, 500);
-    if (!githubToken) return json({ error: "GITHUB_ACTIONS_TOKEN belum tersedia pada Supabase Function Secrets." }, 500);
-
     const authorization = req.headers.get("Authorization") || "";
+
     if (!authorization.startsWith("Bearer ")) return json({ error: "Silakan login terlebih dahulu." }, 401);
     const client = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authorization } },
@@ -34,6 +33,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}));
     const projectId = String(body?.project_id || "");
     const testMode = body?.test_mode === true;
+    if (testMode && !githubToken) return json({ error: "GITHUB_ACTIONS_TOKEN belum tersedia pada Supabase Function Secrets." }, 500);
     if (!/^[0-9a-f-]{36}$/i.test(projectId)) return json({ error: "ID proyek tidak valid." }, 400);
 
     const { data: project, error: projectError } = await client
@@ -83,10 +83,11 @@ Deno.serve(async (req: Request) => {
     if (testMode && uploadedScenes.length === 0) return json({ error: "Belum ada klip Flow yang bisa diuji." }, 409);
 
     const { error: queueError } = await client.from("gv_music_story_projects")
-      .update({ render_status: "queued", render_progress: 0, render_error: null, render_started_at: null,
+      .update({ render_status: "queued", render_progress: 0, render_error: testMode ? null : "railway:final", render_started_at: null,
         render_completed_at: null, render_output_bucket: null, render_output_path: null, updated_at: new Date().toISOString() })
       .eq("id", project.id).eq("user_id", user.id);
     if (queueError) return json({ error: "Gagal menyiapkan antrean render: " + queueError.message }, 500);
+    if (!testMode) return json({ success: true, message: "Render seluruh adegan berhasil masuk antrean Railway.", project_id: project.id, test_mode: false });
 
     const dispatch = await fetch("https://api.github.com/repos/untungaqlagibejo/Getaran/actions/workflows/render.yml/dispatches", {
       method: "POST",
