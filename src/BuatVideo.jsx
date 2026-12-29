@@ -1462,7 +1462,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         id, user_id: userId, title: title.trim() || music?.name || "Proyek Video", audio_storage_path: audioPath,
         audio_file_name: music?.name || title || "audio", audio_mime_type: music?.type || "audio/mpeg", audio_size_bytes: music?.size || null,
         duration_seconds: duration, lyrics_text: lyricsText.trim(), story_concept: storyConcept.trim() || (renderAspectRatio === "9:16" ? "Video musik Short 9:16 dengan klip Flow maksimal 10 detik." : "Video musik 16:9 dengan klip Flow maksimal 10 detik."),
-        analysis_data: { ...analysisData, visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10, visual_aspect_ratio: renderAspectRatio },
+        analysis_data: { ...analysisData, ...(lyricsText.trim() ? { lyrics_source: "manual" } : {}), visual_style: visualStyle, environment_bible: environmentBible, clip_limit_seconds: 10, visual_aspect_ratio: renderAspectRatio },
         storyboard_data: scenes, status: scenes.length === Math.ceil(duration / 10) && scenes.length > 0 && scenes.every(scene => Boolean(scene.clip_storage_path || scene.videoPath)) ? "approved" : scenes.length ? "storyboard_ready" : "uploaded"
       };
       const { data: savedRow, error: dbError } = await supabase.from("gv_music_story_projects")
@@ -1503,7 +1503,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
     setLyricsSaving(true); setError(""); setNotice("Menyimpan dan mengonfirmasi lirik...");
     try {
       const currentStatus = analysisData?.audio_analysis?.status;
-      const useManualLyrics = lyricsEdited || currentStatus !== "completed" || !analysisData?.audio_analysis?.transcript_segments?.length;
+      const useManualLyrics = lyricsEdited || currentStatus !== "completed" || analysisData?.lyrics_source === "manual" || analysisData?.audio_analysis?.lyrics_source === "manual" || !analysisData?.audio_analysis?.transcript_segments?.length;
       const nextAnalysis = {
         ...analysisData,
         lyrics_source: useManualLyrics ? "manual" : (analysisData.lyrics_source || "automatic"),
