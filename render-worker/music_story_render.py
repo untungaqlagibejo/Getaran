@@ -162,9 +162,9 @@ def ensure_drive_folder(name, parent_id, token):
     return created["id"]
 
 
-def upload_to_drive(source, filename, token):
+def upload_to_drive(source, filename, token, output_folder="Video Hasil Render"):
     parent_id = None
-    for folder_name in ("GV", "Music Story", "Video Hasil Render"):
+    for folder_name in ("GV", "Music Story", output_folder):
         parent_id = ensure_drive_folder(folder_name, parent_id, token)
     metadata = {"name": filename, "mimeType": "video/mp4", "parents": [parent_id]}
     session = HTTP.post(
@@ -351,7 +351,8 @@ def render(project):
         safe_title = "".join(ch if ch.isalnum() or ch in " ._-" else "-" for ch in str(project.get("title") or "Getaran Virtual")).strip(" .-_")
         filename = f"{safe_title or 'Getaran Virtual'}-{label}-{stamp}.mp4"
         drive_token = get_drive_token()
-        drive_file = upload_to_drive(output, filename, drive_token)
+        drive_folder = "Short Jadi" if aspect == "9:16" else "Video Hasil Render"
+        drive_file = upload_to_drive(output, filename, drive_token, drive_folder)
         drive_url = drive_file.get("webViewLink") or f"https://drive.google.com/file/d/{drive_file['id']}/view"
         patch_project({
             "render_status": "completed", "render_progress": 100, "render_error": None,
