@@ -134,6 +134,16 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
     { test: /jalan|dalan|trotoar|pedestrian|kendaraan|motor|mobil|perjalanan|kilometer|tempuh|melangkah|menyusuri/, name: "jalan pedestrian kawasan kota Indonesia", time: "pagi", detail: "trotoar, pepohonan, dan bangunan kota" }
   ];
   const explicit = places.find(place => place.test.test(cue));
+  if (isRelationshipBreakupStory(cue)) {
+    const breakupLocations = [
+      { name: "warung kopi sederhana di kota kecil Jawa", time: "sore menjelang malam", detail: "meja kayu untuk dua orang, gelas minuman, pintu warung dan aktivitas warga yang alami" },
+      { name: "teras rumah sederhana di permukiman Jawa", time: "senja", detail: "teras rumah, dua kursi, pintu depan dan suasana lingkungan tempat tinggal" },
+      { name: "peron stasiun kereta lokal", time: "malam", detail: "bangku tunggu, jalur kereta, lampu peron dan penumpang yang bergerak wajar" },
+      { name: "interior rumah sederhana dengan jendela terbuka", time: "pagi", detail: "meja kecil, lemari, jendela dan cahaya pagi yang masuk ke ruangan" }
+    ];
+    const chosen = breakupLocations[Math.min(3, Math.floor(index / 7))];
+    return "LOKASI ADEGAN " + (index + 1) + ": " + chosen.name + ". WAKTU: " + chosen.time + ". CIRI VISUAL: " + chosen.detail + ". ARAH EMOSI: hubungan yang retak, perpisahan, lalu keikhlasan. Perpindahan lokasi hanya terjadi pada pergantian babak cerita.";
+  }
   const fallback = [
     { name: "area pedestrian pusat kota", time: "pagi", detail: "trotoar lebar, pertokoan, dan bangunan kota" },
     { name: "halaman luar bangunan publik", time: "siang teduh", detail: "teras terbuka, pilar, dan halaman gedung" },
@@ -1621,10 +1631,10 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
             "Arahan visual dari analisis audio: " + (analyzedScene.visual_direction || "")
           ].join(" ")
         : getConceptForScene(index, sceneCount, activeStory);
-      const storyBeat = buildStoryBeat(index, sceneCount, sceneConcept, fullLyrics);
-          const previousLocations = currentScenes.map(item => item.environmentBible).filter(Boolean);
-      const previousDirections = currentScenes.map(item => item.sceneDirection);
       const fullLyrics = String(lyricsText || audioAnalysis?.transcript_segments?.map(item => item?.text || "").join(" ") || "").trim();
+      const storyBeat = buildStoryBeat(index, sceneCount, sceneConcept, fullLyrics);
+      const previousLocations = currentScenes.map(item => item.environmentBible).filter(Boolean);
+      const previousDirections = currentScenes.map(item => item.sceneDirection);
       const relationshipBreakup = isRelationshipBreakupStory(fullLyrics + " " + sceneConcept);
       // Pindah lokasi mengikuti babak cerita, bukan setiap tiga klip secara acak.
       const locationTransitionFromPrevious = Boolean(previousScene && index > 0 && index % 7 === 0);
@@ -1643,7 +1653,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
         sceneDirection, environmentBible: sceneEnvironment, isContinuationFromClip: Boolean(continuation),
         storyCastRule: relationshipBreakup
-          ? "PEMERAN HUBUNGAN WAJIB: Pertahankan karakter utama persis sesuai referensi Flow. Tambahkan satu pasangan pria yang sama dan konsisten sebagai tokoh pendukung berulang di sepanjang cerita. Pasangan harus benar-benar berinteraksi dua arah dengan tokoh utama pada adegan hubungan: berbicara melalui gestur, saling merespons, duduk berhadapan, mencoba menggenggam atau menarik tangan, menyerahkan barang, meminta maaf, atau berpisah. Jangan jadikan pasangan sekadar orang buram di latar. Hanya adegan setelah perpisahan yang boleh berfokus pada tokoh utama seorang diri, dan adegan solo itu harus menunjukkan akibat atau keputusan baru. DILARANG mengganti cerita menjadi rangkaian perempuan berjalan, berdiri, tersenyum, atau melihat ponsel sendirian."
+          ? "PEMERAN HUBUNGAN WAJIB: Pertahankan karakter utama persis sesuai referensi Flow. Tambahkan satu pasangan yang sama dan konsisten sebagai tokoh pendukung berulang di sepanjang cerita (jika tokoh utama perempuan, pasangan pria; jika tokoh utama pria, pasangan wanita). Pertahankan wajah, rambut, usia, dan pakaian pasangan pada setiap kemunculan. Pasangan harus benar-benar berinteraksi dua arah dengan tokoh utama pada adegan hubungan: saling merespons, duduk berhadapan, menyampaikan keputusan melalui gestur, mencoba menggenggam atau menarik tangan, menyerahkan barang, meminta maaf, dan berpisah. Jangan jadikan pasangan sekadar orang buram di latar. Hanya adegan setelah perpisahan yang boleh berfokus pada tokoh utama seorang diri, dan adegan solo itu harus menunjukkan akibat atau keputusan baru. DILARANG mengganti cerita menjadi rangkaian perempuan berjalan, berdiri, tersenyum, atau melihat ponsel sendirian."
           : "",
         locationTransitionFromPrevious, prompt: "", videoPath: "", videoName: "",
         previousPrompt: "", previousSceneDirection: previousScene?.sceneDirection || "",
