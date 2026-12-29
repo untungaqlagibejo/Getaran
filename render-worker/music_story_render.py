@@ -316,10 +316,11 @@ def render(project):
         log_event("all_sources_ready", scene_count=len(clip_paths))
         patch_project({"render_progress": 25, "updated_at": datetime.now(timezone.utc).isoformat()})
         filters = []
-        command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(audio_path)]
+        command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                   "-filter_complex_threads", "1", "-threads", "1", "-i", str(audio_path)]
         scene_durations = [float(scene["seconds"]) for scene in scenes]
         for clip in clip_paths:
-            command += ["-i", str(clip)]
+            command += ["-threads", "1", "-i", str(clip)]
 
         # Blend adjacent Flow clips with a short dissolve. xfade overlaps clips,
         # so slightly slow the visuals by the exact overlap ratio to preserve
@@ -360,7 +361,7 @@ def render(project):
         video_bitrate = 2_500_000
         max_video_bitrate = int(video_bitrate * 1.12)
         command += ["-filter_complex", ";".join(filters), "-map", "[outv]", "-map", "0:a:0",
-                    "-t", f"{duration:.5f}", "-c:v", "libx264", "-preset", "medium",
+                    "-t", f"{duration:.5f}", "-c:v", "libx264", "-preset", "veryfast", "-threads:v", "2",
                     "-b:v", str(video_bitrate), "-maxrate", str(max_video_bitrate),
                     "-bufsize", str(video_bitrate * 2), "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output)]
