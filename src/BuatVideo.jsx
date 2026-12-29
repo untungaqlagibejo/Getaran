@@ -840,26 +840,39 @@ function validateStoryboardBatch(scenes) {
   return issues;
 }
 // Story beat dibentuk dari potongan Konsep Cerita Visual, bukan lirik mentah.
-function buildStoryBeat(index, count, conceptText = "") {
-  const last = Math.max(1, count - 1);
-  const progress = index / last;
-  const cue = String(conceptText || "").toLowerCase();
+function isRelationshipBreakupStory(text) {
+  const cue = String(text || "").toLowerCase();
+  return /seleramu|ra\s*maksane|ora\s*maksane|cerito\s*mustahil|cerita\s*mustahil|kelangan\s*awakmu|keputusanmu|mugo\s*lungo|nglegakne\s*atimu|merelakan|mengikhlaskan|berpisah|perpisahan|putus\s*cinta|hubungan\s*berakhir|ditinggalkan/.test(cue);
+}
+
+function buildStoryBeat(index, count, conceptText = "", fullLyrics = "") {
+  const progress = index / Math.max(1, count - 1);
+  const cue = (String(conceptText || "") + " " + String(fullLyrics || "")).toLowerCase();
+  if (isRelationshipBreakupStory(cue)) {
+    if (progress < 0.12) return "PEMBUKAAN: perkenalkan DUA TOKOH UTAMA yang memiliki hubungan dekat. Perlihatkan satu momen kebersamaan yang nyata, lalu sisipkan tanda awal bahwa salah satu mulai menjauh. Penonton harus memahami bahwa ini kisah hubungan dua orang, bukan potret seorang perempuan sendirian.";
+    if (progress < 0.28) return "KONFLIK AWAL: pasangan menyampaikan bahwa hubungan ini sulit dilanjutkan atau bahwa tokoh utama bukan lagi pilihan hatinya. Tampilkan percakapan dua arah, reaksi, dan perubahan sikap yang dapat dibaca tanpa dialog atau teks.";
+    if (progress < 0.48) return "PERKEMBANGAN KONFLIK: tokoh utama mencoba memahami dan mempertahankan hubungan, sementara pasangannya menjaga jarak. Tampilkan tindakan konkret dan respons pasangan, bukan montase berjalan atau ekspresi kosong.";
+    if (progress < 0.68) return "KEPUTUSAN: kedua tokoh bertemu untuk membicarakan perpisahan. Tokoh utama menyadari bahwa ia tidak bisa memaksakan hubungan. Tampilkan momen saling menatap, jeda emosional, dan tindakan menerima keputusan.";
+    if (progress < 0.82) return "PUNCAK EMOSI: lakukan perpisahan yang benar-benar terlihat. Pasangan mengambil keputusan untuk pergi; tokoh utama memberi ruang, tidak mengejar, dan membiarkan pasangan berangkat. Tampilkan sebab dan akibat yang jelas.";
+    if (progress < 0.94) return "AKIBAT PERPISAHAN: tokoh utama menghadapi tempat dan kebiasaan yang kini terasa kosong. Tampilkan dukungan satu orang terdekat atau tindakan nyata untuk menyimpan kenangan, tanpa kembali ke pola berjalan sendirian.";
+    return "PENUTUP: tokoh utama menerima bahwa hubungan itu tidak mungkin dipaksakan. Akhiri dengan tindakan yang menunjukkan keikhlasan dan awal baru, bukan sekadar tersenyum atau berjalan menjauh.";
+  }
   const beatCue = /rindu|kangen|menunggu|menanti|ngenteni/.test(cue)
-    ? "Adegan memperlihatkan penantian atau kerinduan melalui tindakan yang terlihat."
+    ? "Tampilkan kerinduan melalui tindakan yang punya tujuan dan respons dari orang yang dirindukan."
     : /pisah|berpisah|ditinggal|kehilangan|lungo/.test(cue)
-      ? "Adegan memperlihatkan jarak atau perpisahan melalui perubahan tindakan tokoh."
+      ? "Tampilkan jarak atau perpisahan melalui kejadian yang terlihat dan berdampak pada tokoh."
       : /hujan|udan|rekasa|susah|angel|pait|adhem|adem|lelah|capek/.test(cue)
-        ? "Adegan menghadirkan kesulitan nyata yang harus dihadapi tokoh."
+        ? "Hadirkan kesulitan nyata yang harus dihadapi tokoh, lalu tunjukkan akibat tindakannya."
         : /tekad|tetep|tetap|kuat|bertahan|ora nyerah|pantang|berjuang|perjuang/.test(cue)
-          ? "Adegan memperlihatkan keteguhan tokoh melalui keputusan dan tindakan nyata."
+          ? "Perlihatkan keteguhan tokoh melalui keputusan dan tindakan nyata."
           : /pulang|mulih|kembali|bali|tujuan|nyusul|menyusul|mencari|golek/.test(cue)
-            ? "Adegan menggerakkan tokoh lebih dekat pada tujuan atau pertemuan yang dicari."
-            : "Adegan harus membawa satu perubahan kecil yang dapat dilihat, bukan mengulang pengenalan tokoh.";
-  if (index === 0) return "PEMBUKAAN: perkenalkan keadaan awal tokoh dan tujuan yang mulai terlihat. " + beatCue;
-  if (progress < 0.2) return "KONFLIK AWAL: setelah pembukaan, munculkan hambatan atau kebutuhan yang mendorong tokoh bertindak. " + beatCue;
-  if (progress < 0.7) return "PERKEMBANGAN: lanjutkan akibat adegan sebelumnya dan tingkatkan tekanan atau perubahan emosi. " + beatCue;
-  if (progress < 0.9) return "PUNCAK EMOSI: tampilkan titik balik atau keputusan penting yang lahir dari perjalanan sebelumnya. " + beatCue;
-  return "PENUTUP: tunjukkan akibat keputusan tokoh dan selesaikan perjalanan dengan tindakan yang terasa tuntas. " + beatCue;
+            ? "Gerakkan tokoh lebih dekat pada tujuan atau pertemuan yang dicari."
+            : "Setiap adegan harus membawa satu kejadian baru yang mengubah keadaan cerita.";
+  if (index === 0) return "PEMBUKAAN: perkenalkan tokoh, tujuan, dan keadaan awal. " + beatCue;
+  if (progress < 0.2) return "KONFLIK AWAL: munculkan hambatan yang mendorong tokoh bertindak. " + beatCue;
+  if (progress < 0.7) return "PERKEMBANGAN: lanjutkan akibat adegan sebelumnya dan tingkatkan tekanan. " + beatCue;
+  if (progress < 0.9) return "PUNCAK EMOSI: tampilkan titik balik atau keputusan penting. " + beatCue;
+  return "PENUTUP: tunjukkan akibat keputusan tokoh dan selesaikan perjalanan. " + beatCue;
 }
 
 function inferSongCharacterGender(title, storyConcept) {
@@ -916,10 +929,34 @@ function getBodyPrompt(character) {
 }
 const UNIVERSAL_PROMPT_RULE = "ATURAN UNIVERSAL ORIENTASI OBJEK: Semua benda yang digunakan karakter harus berada pada posisi, arah, dan perspektif yang wajar terhadap karakter. Kamera hanya mengamati; jangan memutar benda agar menghadap penonton. Jaga anatomi, posisi tangan, dan interaksi fisik tetap realistis.";
 
-function buildSceneDirection(index, count, conceptText, storyConcept, variation = 0, previousDirections = [], sceneEnvironment = "") {
-  const cue = String(conceptText || storyConcept || "").toLowerCase();
+function buildSceneDirection(index, count, conceptText, storyConcept, variation = 0, previousDirections = [], sceneEnvironment = "", fullLyrics = "") {
+  const cue = (String(conceptText || "") + " " + String(storyConcept || "") + " " + String(fullLyrics || "")).toLowerCase();
   const previous = new Set((Array.isArray(previousDirections) ? previousDirections : [])
     .map(value => String(value || "").toLowerCase().replace(/\s+/g, " ").trim()));
+  if (isRelationshipBreakupStory(cue)) {
+    const progress = index / Math.max(1, count - 1);
+    const events = [
+      ["Dua tokoh utama duduk berhadapan di warung kopi sederhana, berbagi minuman dan tertawa kecil seperti pasangan yang sudah akrab; tunjukkan kedekatan melalui respons timbal balik.", "Pasangan pria memperhatikan tokoh utama dengan hangat, lalu tiba-tiba terdiam dan mengalihkan pandangan; tokoh utama menyadari perubahan itu."],
+      ["Pasangan pria menggeser kursinya sedikit menjauh dan menyampaikan keputusan serius melalui gestur tenang; tokoh utama berhenti mengaduk minuman dan mendengarkan.", "Tokoh utama bertanya dengan ekspresi tidak percaya; pasangannya menggeleng pelan dan tidak membalas genggaman tangannya."],
+      ["Tokoh utama mencoba menggenggam tangan pasangannya di atas meja, tetapi pasangannya menarik tangan perlahan; keduanya menahan emosi dalam satu adegan kontinu.", "Pasangan pria berdiri dan merapikan kursinya, sementara tokoh utama tetap duduk, menatapnya dan mencoba memahami keputusan itu."],
+      ["Kedua tokoh berjalan berdampingan hanya beberapa langkah menuju teras warung, tetapi jarak di antara mereka semakin jelas; pasangan berhenti lebih dulu.", "Tokoh utama dan pasangannya berdiri saling berhadapan di ambang pintu; pasangan menunduk meminta maaf melalui gestur, tokoh utama menahan air mata."],
+      ["Seorang sahabat datang menghampiri tokoh utama yang duduk sendiri di meja; sahabat duduk di sampingnya dan memberi dukungan dengan menyentuh bahunya.", "Tokoh utama menunjukkan sesuatu kepada sahabatnya di ponsel tanpa teks terbaca; sahabat mendengarkan dan menggenggam tangannya sebentar."],
+      ["Kedua tokoh bertemu kembali di bangku ruang tunggu stasiun; mereka duduk berhadapan dengan jarak, lalu memulai percakapan terakhir.", "Tokoh utama menyerahkan barang pribadi kecil milik pasangannya; pasangan menerimanya dengan berat hati dan keduanya saling menatap."],
+      ["Pasangan pria berdiri, mengambil tas, lalu berjalan menuju pintu keberangkatan; tokoh utama tetap di bangku dan tidak mengejarnya.", "Kereta mulai bergerak di latar belakang; tokoh utama berdiri di peron, melihat pasangannya pergi hingga tak terlihat."],
+      ["Tokoh utama duduk di bangku peron yang kini kosong, meremas tiket atau benda kecil di tangannya, lalu perlahan meletakkannya di samping.", "Sahabat kembali menghampiri dan mengajak tokoh utama meninggalkan peron; tokoh utama mengangguk setelah menarik napas panjang."],
+      ["Di rumah, tokoh utama meletakkan barang kenangan mereka di dalam laci, berhenti sejenak, lalu menutup laci dengan mantap.", "Tokoh utama duduk di meja makan bersama anggota keluarga atau sahabat; ia mulai ikut tersenyum saat diajak berbincang."],
+      ["Tokoh utama melihat panggilan masuk dari pasangannya, membiarkan ponsel berdering, lalu membalik ponsel dan melanjutkan aktivitasnya.", "Tokoh utama menerima pesan, membacanya tanpa memperlihatkan tulisan, lalu memilih tidak membalas dan meletakkan ponsel."],
+      ["Tokoh utama kembali ke tempat pertama mereka bertemu; ia melihat meja yang dulu mereka tempati, lalu memilih duduk bersama seorang sahabat.", "Tokoh utama berdiri di depan tempat itu, mengucapkan salam perpisahan tanpa kata melalui gestur kecil, lalu berbalik dengan tenang."],
+      ["Tokoh utama membuka jendela rumah dan membiarkan cahaya pagi masuk; ia merapikan meja dan memulai rutinitas baru.", "Tokoh utama membantu sahabat menyiapkan makanan di dapur; interaksi sederhana itu memperlihatkan bahwa hidupnya mulai bergerak lagi."],
+      ["Tokoh utama berjalan masuk ke halaman rumah untuk menemui keluarga, lalu menerima sambutan hangat dan duduk bersama mereka.", "Tokoh utama duduk tenang di teras saat matahari terbenam, memandang langit dengan ekspresi lega, bukan senyum dibuat-buat."],
+      ["Tokoh utama menyimpan barang terakhir yang mengingatkannya pada hubungan itu, menutup kotak, lalu mengembalikannya ke lemari.", "Tokoh utama mematikan lampu kamar dan meninggalkan ruangan dengan langkah mantap; kamera tetap pada ruangan yang kini terasa lapang."]
+    ];
+    const eventIndex = Math.min(events.length - 1, Math.floor(progress * events.length));
+    const action = events[eventIndex][index % 2];
+    const cameras = ["medium two-shot yang memperlihatkan reaksi kedua tokoh", "close-up bergantian pada ekspresi dan detail tangan", "wide shot statis dengan blocking kedua tokoh terbaca", "over-the-shoulder dari sudut pandang tokoh utama"];
+    const camera = cameras[Math.abs(index + variation) % cameras.length];
+    return "AKSI: " + action + " KAMERA: " + camera + ". Durasi 10 detik: satu kejadian utama dengan awal, perubahan, dan akhir yang jelas. Jangan mengganti kejadian dengan tokoh berjalan sendirian.";
+  }
   const categories = [
     { key: "relationship", test: /cinta|sayang|kekasih|bersama|berdua|pasangan/, actions: [
       "Dua tokoh duduk berhadapan di meja, berbagi cerita dan saling merespons dengan ekspresi yang hangat.",
@@ -1188,7 +1225,7 @@ function makePrompt(scene, character, visualStyle, storyConcept, environmentBibl
     "",
     "ARAHAN VISUAL: Buat satu adegan sinematik realistis dengan kualitas penyutradaraan video klip musik profesional. Setiap klip harus memiliki peristiwa visual yang jelas, blocking karakter, perubahan emosi, dan payoff kecil; jangan hanya memperlihatkan tokoh berjalan atau berpose. Gunakan komposisi berlapis, foreground/background, close-up ekspresi, detail tangan atau properti, medium shot interaksi, dan wide shot lokasi secara bervariasi. Satu adegan kontinu, bukan montage. Karakter utama adalah pemeran cerita, bukan penyanyi. Jangan tampilkan bernyanyi, lip-sync, mikrofon, panggung, konser, karaoke, atau studio rekaman.",
     "VARIASI AKTIVITAS KARAKTER: Karakter utama tidak harus selalu berjalan atau berpindah tempat. Pilih aktivitas yang paling sesuai dengan cerita dan lokasi pada klip ini. Variasikan secara alami antara duduk, berdiri, menunggu, mengamati pemandangan, bersandar, berbincang, berinteraksi dengan benda atau lingkungan, makan/minum, menggunakan transportasi, dan berjalan hanya ketika alur memang membutuhkannya. Jangan menjadikan berjalan sebagai aksi otomatis di setiap klip. Berikan jeda tenang dan momen diam yang tetap ekspresif; sesuaikan posisi tubuh dengan fasilitas yang benar-benar ada di lokasi. Hindari mengulang aktivitas dominan pada klip sebelumnya kecuali kesinambungan cerita memang mengharuskannya.",
-    "KARAKTER PENDUKUNG DAN KEHIDUPAN LATAR: Hadirkan karakter pendukung secara aktif ketika masuk akal bagi cerita, bukan hanya sebagai kerumunan dekoratif. Pada adegan yang membutuhkan hubungan sosial, tampilkan interaksi dua arah yang terbaca: menyapa, berbicara, menyerahkan atau menerima benda, membantu, bertransaksi, menari, menghibur, berselisih, atau berpisah. Beri karakter pendukung reaksi dan tujuan kecil yang berbeda; karakter utama tetap fokus emosional. Pada adegan yang lebih personal, karakter pendukung boleh hanya satu orang atau tidak ada jika memang lebih kuat secara cerita. Sesuaikan jumlah orang dengan lokasi; hindari duplikasi wajah, gerakan seragam, tatapan ke kamera, dan interaksi yang tidak relevan.",
+    scene.storyCastRule || "KARAKTER PENDUKUNG DAN KEHIDUPAN LATAR: Hadirkan karakter pendukung secara aktif ketika masuk akal bagi cerita, bukan hanya sebagai kerumunan dekoratif. Pada adegan yang membutuhkan hubungan sosial, tampilkan interaksi dua arah yang terbaca: menyapa, berbicara, menyerahkan atau menerima benda, membantu, bertransaksi, menari, menghibur, berselisih, atau berpisah. Beri karakter pendukung reaksi dan tujuan kecil yang berbeda; karakter utama tetap fokus emosional. Pada adegan yang lebih personal, karakter pendukung boleh hanya satu orang atau tidak ada jika memang lebih kuat secara cerita. Sesuaikan jumlah orang dengan lokasi; hindari duplikasi wajah, gerakan seragam, tatapan ke kamera, dan interaksi yang tidak relevan.",
     "ATURAN OBJEK: Benda hanya muncul jika diperlukan oleh adegan. Jaga anatomi, posisi tangan, perspektif, dan hubungan fisik tetap masuk akal.",
     "KONTINUITAS: Pertahankan identitas karakter utama dari referensi Flow dan gaya visual yang sama. Karakter pendukung boleh berbeda antaradegan sesuai kebutuhan cerita; jaga kesinambungan hanya untuk karakter pendukung yang memang kembali muncul. Jangan menambahkan subtitle atau watermark.",
     brandInstruction
@@ -1584,25 +1621,30 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
             "Arahan visual dari analisis audio: " + (analyzedScene.visual_direction || "")
           ].join(" ")
         : getConceptForScene(index, sceneCount, activeStory);
-      const storyBeat = buildStoryBeat(index, sceneCount, sceneConcept);
-      const previousLocations = currentScenes.map(item => item.environmentBible).filter(Boolean);
+      const storyBeat = buildStoryBeat(index, sceneCount, sceneConcept, fullLyrics);
+          const previousLocations = currentScenes.map(item => item.environmentBible).filter(Boolean);
       const previousDirections = currentScenes.map(item => item.sceneDirection);
-      // Setiap tiga klip, rencanakan perpindahan lokasi agar video tidak terkurung di satu lingkungan.
-      const locationTransitionFromPrevious = Boolean(previousScene && index > 0 && index % 3 === 0);
+      const fullLyrics = String(lyricsText || audioAnalysis?.transcript_segments?.map(item => item?.text || "").join(" ") || "").trim();
+      const relationshipBreakup = isRelationshipBreakupStory(fullLyrics + " " + sceneConcept);
+      // Pindah lokasi mengikuti babak cerita, bukan setiap tiga klip secara acak.
+      const locationTransitionFromPrevious = Boolean(previousScene && index > 0 && index % 7 === 0);
       const continuation = previousScene && !locationTransitionFromPrevious
         ? buildContinuationFromPreviousClip(previousScene.clipExplanation, index + 1)
         : null;
       const sceneEnvironment = continuation?.environment
         || buildSceneEnvironment(index, sceneCount, sceneConcept, activeStory, activeEnvironment, previousLocations);
-      const rawSceneDirection = continuation?.direction
-        || buildSceneDirection(index, sceneCount, sceneConcept, activeStory, storyboardRevision + index, previousDirections, sceneEnvironment);
-      const sceneDirection = continuation
+      // Fakta posisi akhir klip sebelumnya tetap dipakai, tetapi tidak boleh menggantikan aksi baru dalam alur cerita.
+      const rawSceneDirection = buildSceneDirection(index, sceneCount, sceneConcept, activeStory, storyboardRevision + index, previousDirections, sceneEnvironment, fullLyrics);
+      const sceneDirection = relationshipBreakup
         ? rawSceneDirection
         : alignSceneDirectionToEnvironment(rawSceneDirection, sceneEnvironment, index, previousDirections);
       const scene = {
         number: index + 1, totalScenes: sceneCount, conceptCue: sceneConcept, start_seconds: start,
         end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
         sceneDirection, environmentBible: sceneEnvironment, isContinuationFromClip: Boolean(continuation),
+        storyCastRule: relationshipBreakup
+          ? "PEMERAN HUBUNGAN WAJIB: Pertahankan karakter utama persis sesuai referensi Flow. Tambahkan satu pasangan pria yang sama dan konsisten sebagai tokoh pendukung berulang di sepanjang cerita. Pasangan harus benar-benar berinteraksi dua arah dengan tokoh utama pada adegan hubungan: berbicara melalui gestur, saling merespons, duduk berhadapan, mencoba menggenggam atau menarik tangan, menyerahkan barang, meminta maaf, atau berpisah. Jangan jadikan pasangan sekadar orang buram di latar. Hanya adegan setelah perpisahan yang boleh berfokus pada tokoh utama seorang diri, dan adegan solo itu harus menunjukkan akibat atau keputusan baru. DILARANG mengganti cerita menjadi rangkaian perempuan berjalan, berdiri, tersenyum, atau melihat ponsel sendirian."
+          : "",
         locationTransitionFromPrevious, prompt: "", videoPath: "", videoName: "",
         previousPrompt: "", previousSceneDirection: previousScene?.sceneDirection || "",
         previousClipName: previousScene?.videoName || "",
