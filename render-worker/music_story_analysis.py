@@ -345,7 +345,7 @@ def run_analysis():
                               "analysis_note": "Tempo, energi RMS, kecerahan spektral, dan aktivitas onset dihitung dari audio. Nama instrumen spesifik tidak ditebak."},
             "theme": theme, "theme_scores": theme_scores, "story_concept": synopsis, "transcript_segments": transcript,
             "lyrics_source": lyrics_source, "scene_analysis": scene_analysis,
-            "limitations": "Emosi dan tema lirik dipetakan memakai kamus kata lokal; ini petunjuk otomatis, bukan pemahaman semantik setara model bahasa besar. Periksa transkripsi jika pelafalan atau bahasa lagu tidak jelas."
+            "limitations": ("Lirik dimasukkan manual; pembagian waktu tiap baris merupakan perkiraan merata sepanjang durasi lagu. " if lyrics_source == "manual" else "") + "Emosi dan tema lirik dipetakan memakai kamus kata lokal; ini petunjuk otomatis, bukan pemahaman semantik setara model bahasa besar. Periksa transkripsi jika pelafalan atau bahasa lagu tidak jelas."
         }
         final_data = dict(project.get("analysis_data") or {})
         final_data["audio_analysis"] = result
