@@ -2151,12 +2151,12 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           if (userAccessToken) {
             const playbackResults = await Promise.all(projectsNeedingPlayback.map(async project => {
               try {
-                const response = await fetch("https://vqxepwpdfcunfdvrmtka.supabase.co/functions/v1/music-story-drive-worker-token", {
+                const response = await fetch(supabase.supabaseUrl.replace(/\/+$/, "") + "/functions/v1/music-story-drive-worker-token", {
                   method: "POST",
                   headers: {
                     "Authorization": "Bearer " + userAccessToken,
                     "Content-Type": "application/json",
-                    "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY || ""
+                    "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || ""
                   },
                   body: JSON.stringify({ action: "enable_playback", project_id: project.id })
                 });
