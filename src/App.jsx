@@ -2037,7 +2037,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
 
     // Video Jadi dan Short Jadi hanya membaca proyek dari alur produksi Music Story baru.
     // Keduanya tidak mengambil atau mencampur data dari arsip Studio Video lama.
-    if (isPortraitMusicResults) {
+    if (isLandscapeResults || isPortraitMusicResults) {
       const expectedRatio = isLandscapeResults ? "16:9" : "9:16";
       const { data: storyProjects, error: storyError } = await supabase.from("gv_music_story_projects")
         .select("id,title,duration_seconds,render_status,render_progress,render_output_bucket,render_output_path,render_error,youtube_kit,thumbnail_asset_id,analysis_data,created_at,updated_at")
