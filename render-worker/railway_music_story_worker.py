@@ -38,6 +38,19 @@ def next_job():
     return rows[0] if rows else None
 
 
+def mark_render_failed(project_id, error):
+    response = HTTP.patch(
+        f"{SUPABASE_URL}/rest/v1/gv_music_story_projects",
+        headers={**HEADERS, "Content-Type": "application/json", "Prefer": "return=minimal"},
+        params={"id": f"eq.{project_id}", "render_status": "eq.processing"},
+        json={"render_status": "failed", "render_error": str(error)[:4000],
+              "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+        timeout=30,
+    )
+    if not response.ok:
+        raise RuntimeError(f"Could not mark render {project_id} failed ({response.status_code}): {response.text[:500]}")
+
+
 def process(job):
     project_id = job["id"]
     test_mode = job.get("render_error") == "railway:test"
@@ -51,8 +64,16 @@ def process(job):
         result = subprocess.run([sys.executable, str(RENDER_SCRIPT)], cwd=str(RENDER_SCRIPT.parent), env=env)
         elapsed = round(time.monotonic() - started, 1)
         print(f"{{\"event\":\"render_subprocess_exited\",\"project_id\":\"{project_id}\",\"return_code\":{result.returncode},\"elapsed_seconds\":{elapsed}}}", flush=True)
-        if result.returncode < 0:
-            print(f"Render subprocess terminated by signal {-result.returncode} for {project_id}", flush=True)
+        if result.returncode != 0:
+            if result.returncode < 0:
+                signal_number = -result.returncode
+                detail = (f"Render process dihentikan oleh signal {signal_number} "
+                          f"(exit code {result.returncode}). Jika signal 9/SIGKILL, "
+                          "kemungkinan proses terkena batas memori Railway; perlu konfirmasi metrik.")
+            else:
+                detail = f"Render process keluar dengan kode {result.returncode}."
+            mark_render_failed(project_id, detail)
+            print(f"{{\"event\":\"render_failure_recorded\",\"project_id\":\"{project_id}\",\"detail\":\"{detail}\"}}", flush=True)
     except Exception as error:
         print(f"{{\"event\":\"render_subprocess_exception\",\"project_id\":\"{project_id}\",\"error_type\":\"{type(error).__name__}\",\"error\":\"{str(error)[:1000]}\"}}", flush=True)
         raise
