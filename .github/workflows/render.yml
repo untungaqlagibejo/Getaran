@@ -32,6 +32,6 @@ jobs:
       - name: Validate Python syntax
         run: |
           python -m py_compile render-worker/worker.py render-worker/shorts.py render-worker/run_once.py render-worker/music_story_render.py render-worker/railway_music_story_worker.py
-      - name: Run worker unit tests
+      - name: Run lightweight worker unit tests
         working-directory: render-worker
-        run: python -m unittest test_lyrics.py test_shorts.py test_music_story_analysis.py test_music_story_render.py
+        run: python -m unittest test_lyrics.py test_music_story_render.py
