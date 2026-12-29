@@ -117,7 +117,7 @@ function buildContinuationFromPreviousClip(explanation, sceneNumber) {
   return { environment, direction, position, location, action };
 }
 
-function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvironment, previousEnvironments = []) {
+function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvironment, previousEnvironments = [], fullLyrics = "") {
   const cue = String(conceptText || storyConcept || "").toLowerCase();
   const previous = (Array.isArray(previousEnvironments) ? previousEnvironments : []).map(value => String(value || "").toLowerCase());
   const places = [
@@ -134,7 +134,7 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
     { test: /jalan|dalan|trotoar|pedestrian|kendaraan|motor|mobil|perjalanan|kilometer|tempuh|melangkah|menyusuri/, name: "jalan pedestrian kawasan kota Indonesia", time: "pagi", detail: "trotoar, pepohonan, dan bangunan kota" }
   ];
   const explicit = places.find(place => place.test.test(cue));
-  if (isRelationshipBreakupStory(cue)) {
+  if (isRelationshipBreakupStory(fullLyrics || cue)) {
     const breakupLocations = [
       { name: "warung kopi sederhana di kota kecil Jawa", time: "sore menjelang malam", detail: "meja kayu untuk dua orang, gelas minuman, pintu warung dan aktivitas warga yang alami" },
       { name: "teras rumah sederhana di permukiman Jawa", time: "senja", detail: "teras rumah, dua kursi, pintu depan dan suasana lingkungan tempat tinggal" },
@@ -946,9 +946,9 @@ function buildSceneDirection(index, count, conceptText, storyConcept, variation 
   if (isRelationshipBreakupStory(cue)) {
     const progress = index / Math.max(1, count - 1);
     const events = [
-      ["Dua tokoh utama duduk berhadapan di warung kopi sederhana, berbagi minuman dan tertawa kecil seperti pasangan yang sudah akrab; tunjukkan kedekatan melalui respons timbal balik.", "Pasangan pria memperhatikan tokoh utama dengan hangat, lalu tiba-tiba terdiam dan mengalihkan pandangan; tokoh utama menyadari perubahan itu."],
-      ["Pasangan pria menggeser kursinya sedikit menjauh dan menyampaikan keputusan serius melalui gestur tenang; tokoh utama berhenti mengaduk minuman dan mendengarkan.", "Tokoh utama bertanya dengan ekspresi tidak percaya; pasangannya menggeleng pelan dan tidak membalas genggaman tangannya."],
-      ["Tokoh utama mencoba menggenggam tangan pasangannya di atas meja, tetapi pasangannya menarik tangan perlahan; keduanya menahan emosi dalam satu adegan kontinu.", "Pasangan pria berdiri dan merapikan kursinya, sementara tokoh utama tetap duduk, menatapnya dan mencoba memahami keputusan itu."],
+      ["Dua tokoh utama duduk berhadapan di warung kopi sederhana, berbagi minuman dan tertawa kecil seperti pasangan yang sudah akrab; tunjukkan kedekatan melalui respons timbal balik.", "Pasangan memperhatikan tokoh utama dengan hangat, lalu tiba-tiba terdiam dan mengalihkan pandangan; tokoh utama menyadari perubahan itu."],
+      ["Pasangan menggeser kursinya sedikit menjauh dan menyampaikan keputusan serius melalui gestur tenang; tokoh utama berhenti mengaduk minuman dan mendengarkan.", "Tokoh utama bertanya dengan ekspresi tidak percaya; pasangannya menggeleng pelan dan tidak membalas genggaman tangannya."],
+      ["Tokoh utama mencoba menggenggam tangan pasangannya di atas meja, tetapi pasangannya menarik tangan perlahan; keduanya menahan emosi dalam satu adegan kontinu.", "Pasangan berdiri dan merapikan kursinya, sementara tokoh utama tetap duduk, menatapnya dan mencoba memahami keputusan itu."],
       ["Kedua tokoh berjalan berdampingan hanya beberapa langkah menuju teras warung, tetapi jarak di antara mereka semakin jelas; pasangan berhenti lebih dulu.", "Tokoh utama dan pasangannya berdiri saling berhadapan di ambang pintu; pasangan menunduk meminta maaf melalui gestur, tokoh utama menahan air mata."],
       ["Seorang sahabat datang menghampiri tokoh utama yang duduk sendiri di meja; sahabat duduk di sampingnya dan memberi dukungan dengan menyentuh bahunya.", "Tokoh utama menunjukkan sesuatu kepada sahabatnya di ponsel tanpa teks terbaca; sahabat mendengarkan dan menggenggam tangannya sebentar."],
       ["Kedua tokoh bertemu kembali di bangku ruang tunggu stasiun; mereka duduk berhadapan dengan jarak, lalu memulai percakapan terakhir.", "Tokoh utama menyerahkan barang pribadi kecil milik pasangannya; pasangan menerimanya dengan berat hati dan keduanya saling menatap."],
@@ -1616,7 +1616,12 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       if (analysisData?.lyrics_confirmed !== true) throw new Error("Periksa dan konfirmasi lirik terlebih dahulu sebelum membuat drama.");
       const savedStory = storyConcept.trim();
       const isGenericAutoStory = !savedStory || /^video musik 16:9 dengan klip flow maksimal 10 detik\\.?$/i.test(savedStory) || /^bangun cerita visual yang selaras dengan tema lagu\\.?$/i.test(savedStory) || /mengangkat tema perjalanan emosional kehidupan\\./i.test(savedStory);
-      const activeStory = !savedStory || isGenericAutoStory ? (audioAnalysis.story_concept || buildAutomaticStory(title)) : savedStory;
+      const fullLyrics = String(lyricsText || audioAnalysis?.transcript_segments?.map(item => item?.text || "").join(" ") || "").trim();
+      const relationshipBreakup = isRelationshipBreakupStory(fullLyrics);
+      const storyBase = !savedStory || isGenericAutoStory ? (audioAnalysis.story_concept || buildAutomaticStory(title)) : savedStory;
+      const activeStory = relationshipBreakup && (!savedStory || isGenericAutoStory || /^Konsep visual GV mengangkat tema/i.test(savedStory))
+        ? 'Drama pendek tentang dua orang yang saling menyayangi, tetapi hubungan mereka tidak mungkin dipaksakan. Tokoh utama menghadapi keputusan pasangannya, mencoba memahami, menjalani percakapan terakhir, membiarkan pasangannya pergi, lalu belajar mengikhlaskan. Cerita harus memperlihatkan kejadian dan interaksi dua tokoh, bukan rangkaian gambar tokoh berjalan sendirian.'
+        : storyBase;
       const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
       const index = nextIndex;
       const start = index * 10;
@@ -1631,7 +1636,6 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
             "Arahan visual dari analisis audio: " + (analyzedScene.visual_direction || "")
           ].join(" ")
         : getConceptForScene(index, sceneCount, activeStory);
-      const fullLyrics = String(lyricsText || audioAnalysis?.transcript_segments?.map(item => item?.text || "").join(" ") || "").trim();
       const storyBeat = buildStoryBeat(index, sceneCount, sceneConcept, fullLyrics);
       const previousLocations = currentScenes.map(item => item.environmentBible).filter(Boolean);
       const previousDirections = currentScenes.map(item => item.sceneDirection);
@@ -1642,7 +1646,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         ? buildContinuationFromPreviousClip(previousScene.clipExplanation, index + 1)
         : null;
       const sceneEnvironment = continuation?.environment
-        || buildSceneEnvironment(index, sceneCount, sceneConcept, activeStory, activeEnvironment, previousLocations);
+        || buildSceneEnvironment(index, sceneCount, sceneConcept, activeStory, activeEnvironment, previousLocations, fullLyrics);
       // Fakta posisi akhir klip sebelumnya tetap dipakai, tetapi tidak boleh menggantikan aksi baru dalam alur cerita.
       const rawSceneDirection = buildSceneDirection(index, sceneCount, sceneConcept, activeStory, storyboardRevision + index, previousDirections, sceneEnvironment, fullLyrics);
       const sceneDirection = relationshipBreakup
