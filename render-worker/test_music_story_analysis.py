@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from music_story_analysis import analyze_audio_features, score_emotions, summarize_story, validate_transcript_quality
+from music_story_analysis import analyze_audio_features, manual_lyrics_segments, score_emotions, summarize_story, validate_transcript_quality
 
 class MusicStoryAnalysisTests(unittest.TestCase):
     def test_indonesian_heartbreak(self):
@@ -64,6 +64,18 @@ class MusicStoryAnalysisTests(unittest.TestCase):
         self.assertEqual(len(result["sections"]), 1)
         self.assertIn("tempo_bpm", result)
         self.assertIn(result["sections"][0]["energy"], {"lembut", "sedang", "kuat"})
+
+    def test_manual_lyrics_are_distributed_across_song_duration(self):
+        transcript = manual_lyrics_segments("Baris pertama\nBaris kedua\nBaris ketiga", 90.0)
+        self.assertEqual(len(transcript), 3)
+        self.assertEqual(transcript[0]["text"], "Baris pertama")
+        self.assertEqual(transcript[0]["start"], 0.0)
+        self.assertEqual(transcript[-1]["end"], 90.0)
+        self.assertAlmostEqual(transcript[1]["start"], 30.0, places=2)
+
+    def test_manual_lyrics_reject_empty_text(self):
+        with self.assertRaisesRegex(RuntimeError, "Lirik manual kosong"):
+            manual_lyrics_segments("  \n  ", 60.0)
 
     def test_timed_lyrics_and_audio_drive_scenes(self):
         transcript = [
