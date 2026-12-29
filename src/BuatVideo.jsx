@@ -96,12 +96,12 @@ function buildAutomaticStory(title, lyrics = "") {
     "ATURAN VISUAL: setiap klip harus memperlihatkan satu kejadian spesifik dengan tindakan, respons, dan perubahan keadaan. Utamakan percakapan tanpa dialog terdengar, interaksi dengan karakter pendukung, aktivitas bermakna, penggunaan properti, dan reaksi emosional. Jangan menjadikan berjalan, melangkah, berdiri, atau memandang kejauhan sebagai aksi utama berulang. Perjalanan fisik hanya digunakan jika benar-benar menjadi peristiwa penting dalam lirik.";
 }
 
-function buildCharacterRecommendations(title, lyrics, story) {
-  const source = (String(title || "") + " " + String(lyrics || "") + " " + String(story || "")).toLowerCase();
+function buildCharacterRecommendations(title, lyrics, story, analysis = {}) {
+  const source = (String(title || "") + " " + String(lyrics || "") + " " + String(story || "") + " " + String(analysis?.theme || "")).toLowerCase();
   const inferred = inferSongCharacterGender(title, story);
   const leadGender = inferred === "Wanita" ? "Wanita" : "Pria";
   const partnerGender = leadGender === "Pria" ? "Wanita" : "Pria";
-  const relationship = /cinta|kekasih|pasangan|rindu|kangen|perpisah|berpisah|mantan|sayang|hati|menikah|suami|istri/.test(source);
+  const relationship = /cinta|love|romance|romantis|kekasih|pasangan|rindu|kangen|perpisah|berpisah|mantan|sayang|hati|menikah|suami|istri/.test(source);
   const family = /ibu|bunda|ayah|bapak|anak|keluarga|putra|putri|orang tua/.test(source);
   const struggle = /sahabat|teman|tolong|bantuan|bersama|berjuang|usaha|pekerjaan|mimpi|harapan/.test(source);
   const cast = [{ id: "lead", gender: leadGender, role: "Tokoh utama — pusat sudut pandang dan perkembangan emosi cerita." }];
@@ -1746,7 +1746,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
       setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setStoryConcept(data.story_concept || ""); setAnalysisData(data.analysis_data || {}); setLyricsText(data.lyrics_text || ""); setLyricsEdited(false); 
-      setCharacterRecommendations(Array.isArray(data.analysis_data?.character_recommendations) ? data.analysis_data.character_recommendations : buildCharacterRecommendations(data.title, data.lyrics_text, data.story_concept)); setCharactersConfirmed(data.analysis_data?.characters_confirmed === true); setMusicPath(data.audio_storage_path || ""); setMusic(null); setTrimSourceFile(null); setTrimmedMusicFile(null); setTrimBuffer(null);
+      setCharacterRecommendations(Array.isArray(data.analysis_data?.character_recommendations) ? data.analysis_data.character_recommendations : (data.lyrics_text?.trim() ? buildCharacterRecommendations(data.title, data.lyrics_text, data.story_concept, data.analysis_data?.audio_analysis) : [])); setCharactersConfirmed(data.analysis_data?.characters_confirmed === true); setMusicPath(data.audio_storage_path || ""); setMusic(null); setTrimSourceFile(null); setTrimmedMusicFile(null); setTrimBuffer(null);
       setEnvironmentBible(data.analysis_data?.environment_bible || "");
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
@@ -1776,6 +1776,12 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       if (!lyricsEdited) setLyricsText(data.lyrics_text || "");
       if (data.story_concept) setStoryConcept(data.story_concept);
       if (nextAnalysis.audio_analysis?.status === "completed") {
+        const currentLyrics = data.lyrics_text || "";
+        if (currentLyrics.trim() && !Array.isArray(nextAnalysis.character_recommendations)) {
+          const recommendedCast = buildCharacterRecommendations(data.title || title, currentLyrics, data.story_concept || "", nextAnalysis.audio_analysis);
+          setCharacterRecommendations(recommendedCast);
+          setCharactersConfirmed(false);
+        }
         setVisualStyle(nextAnalysis.visual_style || "hybrid cinematic");
         setNotice("Analisis lagu selesai. Storyboard sekarang dapat dibuat berdasarkan lirik, musik, dan emosi.");
         setError("");
@@ -1941,7 +1947,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
     <div style={{ ...panelStyle, marginTop: 16 }}>
       <div className="card-kicker">04 / REKOMENDASI KARAKTER</div>
       <h3>Siapkan pemeran cerita</h3>
-      <p style={{ fontSize: 13, opacity: .75 }}>Setelah lirik dikonfirmasi, buat rekomendasi jumlah karakter, gender, dan peran. Mas dapat mengubahnya sebelum prompt adegan dibuat.</p>
+      <p style={{ fontSize: 13, opacity: .75 }}>Rekomendasi jumlah karakter, gender, dan peran akan muncul otomatis setelah analisis lagu selesai dan lirik tersedia. Mas dapat mengubahnya sebelum prompt adegan dibuat.</p>
       <button type="button" onClick={() => { setCharacterRecommendations(buildCharacterRecommendations(title, lyricsText, storyConcept || buildAutomaticStory(title, lyricsText))); setCharactersConfirmed(false); setNotice("Rekomendasi karakter diperbarui. Periksa lalu konfirmasi."); setError(""); }} disabled={!analysisData?.lyrics_confirmed || !lyricsText.trim()} style={{ ...buttonStyle, opacity: !analysisData?.lyrics_confirmed || !lyricsText.trim() ? .5 : 1 }}>Analisis & Rekomendasikan Karakter</button>
       {characterRecommendations.length > 0 && <div style={{ marginTop: 12 }}>
         <strong>Total karakter: {characterRecommendations.length}</strong>
