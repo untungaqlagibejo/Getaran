@@ -1777,7 +1777,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       if (data.story_concept) setStoryConcept(data.story_concept);
       if (nextAnalysis.audio_analysis?.status === "completed") {
         const currentLyrics = data.lyrics_text || "";
-        if (currentLyrics.trim() && !Array.isArray(nextAnalysis.character_recommendations)) {
+        if ((currentLyrics.trim() || nextAnalysis.audio_analysis?.theme) && !Array.isArray(nextAnalysis.character_recommendations)) {
           const recommendedCast = buildCharacterRecommendations(title, currentLyrics, data.story_concept || "", nextAnalysis.audio_analysis);
           const analysisWithCast = { ...nextAnalysis, character_recommendations: recommendedCast, characters_confirmed: false };
           const { error: castSaveError } = await supabase.from("gv_music_story_projects").update({ analysis_data: analysisWithCast, updated_at: new Date().toISOString() }).eq("id", projectId).eq("user_id", userId);
