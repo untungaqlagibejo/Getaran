@@ -114,7 +114,7 @@ function buildContinuationFromPreviousClip(explanation, sceneNumber) {
   const section = (labels, nextLabels) => {
     const labelPattern = labels.join("|");
     const nextPattern = nextLabels.join("|");
-    const match = source.match(new RegExp("(?:^|\s)(?:" + labelPattern + ")\s*:?\s*([\s\\S]*?)(?=\s*(?:" + nextPattern + ")\s*:|$)", "i"));
+    const match = source.match(new RegExp("(?:^|\\s)(?:" + labelPattern + ")\\s*:?\\s*([\\s\\S]*?)(?=\\s*(?:" + nextPattern + ")\\s*:|$)", "i"));
     return match ? match[1].replace(/^[-*•\s]+|[-*•\s]+$/g, "").trim() : "";
   };
   const action = section(["Aksi karakter", "Aksi"], ["Posisi serta arah gerak di akhir klip", "Posisi akhir karakter", "Kondisi lokasi", "Pergerakan kamera", "Gerakan kamera", "Perubahan penting"]);
