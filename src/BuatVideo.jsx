@@ -52,30 +52,49 @@ function readAudioDuration(file) {
   });
 }
 
-function buildAutomaticStory(title) {
-  const text = String(title || "").toLowerCase();
-  const themes = [
-    { test: /perpisah|berpisah|kehilangan|ditinggal|mantan|tak bersama|berakhir/, name: "perpisahan dan kehilangan", start: "Kisah dibuka dengan kenangan kebersamaan yang masih terasa dekat.", middle: "Tokoh utama menghadapi kenyataan bahwa hubungan telah berubah dan harus menjalani hari tanpa orang yang dicintai.", end: "Cerita bergerak menuju penerimaan, melepaskan masa lalu, dan melanjutkan hidup." },
-    { test: /rindu|merindu|menunggu|jarak|kembali|pulang/, name: "kerinduan dan penantian", start: "Kisah dimulai dengan tokoh utama yang teringat seseorang dari kejauhan.", middle: "Kerinduan tumbuh melalui tempat, benda, dan momen yang mengingatkan pada orang tersebut.", end: "Cerita ditutup dengan harapan untuk bertemu kembali atau ketegaran menerima jarak." },
-    { test: /cinta|sayang|kasih|kekasih|bersama|bahagia|janji/, name: "cinta dan kebersamaan", start: "Kisah dibuka dengan pertemuan atau momen sederhana yang mendekatkan dua tokoh.", middle: "Kebersamaan berkembang melalui perhatian kecil dan momen hangat dalam hubungan.", end: "Cerita mencapai puncak pada komitmen untuk menjaga cinta dan kenangan bersama." },
-    { test: /luka|kecewa|bohong|palsu|khianat|air mata|terluka/, name: "luka dan pengkhianatan", start: "Kisah dimulai dari hubungan yang tampak dekat, tetapi menyimpan kegelisahan.", middle: "Petunjuk kekecewaan terungkap dan tokoh utama bergulat dengan rasa sakit serta kepercayaan yang runtuh.", end: "Cerita berakhir dengan keputusan untuk menghargai diri sendiri dan bangkit dari luka." },
-    { test: /mimpi|harapan|berjuang|perjuang|jatuh|bangkit|usaha|masa depan/, name: "perjuangan dan harapan", start: "Kisah dibuka dengan tokoh utama yang memiliki tujuan dan harapan.", middle: "Rintangan datang, tokoh utama mengalami keraguan tetapi terus berusaha.", end: "Cerita ditutup dengan langkah maju, keberanian, dan harapan terhadap masa depan." }
-  ];
-  themes.unshift(
-    { test: /kilometer|tempuh|perjalanan|tekad|tekad-tekadke|ora nyerah|pantang|bertahan|rekasa|adhem|adem|mines|pait|nglakoni|ngelakoni/, name: "perjalanan dan keteguhan hati", start: "Kisah dibuka dengan tokoh utama yang menempuh perjalanan untuk mencapai seseorang atau tujuan yang berarti.", middle: "Perjalanan menghadirkan jarak, keadaan sulit, dan ujian yang menguji keteguhan tokoh; setiap peristiwa mengubah cara tokoh memandang tujuan dan perasaannya.", end: "Cerita ditutup dengan keputusan tokoh untuk tetap melangkah dan menerima makna dari perjalanan yang telah ditempuh." }
-  );
-  const theme = themes.find(item => item.test.test(text)) || {
-    name: "perjalanan emosional kehidupan",
-    start: "Kisah dibuka dengan suasana yang memperkenalkan tokoh utama dan keadaan hidupnya.",
-    middle: "Peristiwa dan kenangan berkembang mengikuti tema judul lagu, memperlihatkan perubahan perasaan tokoh utama.",
-    end: "Cerita ditutup dengan kesimpulan emosional yang selaras dengan tema lagu."
-  };
+function buildAutomaticStory(title, lyrics = "") {
   const song = String(title || "").trim();
-  return (song ? 'Video musik "' + song + '" mengangkat tema ' + theme.name + ". " : "Video musik mengangkat tema " + theme.name + ". ") +
-    theme.start + " " + theme.middle + " " + theme.end +
-    " Gunakan alur sinematik yang runtut: pembukaan, perkembangan konflik atau emosi, puncak perasaan, lalu penutup. Jaga kesinambungan lokasi, waktu, properti, dan karakter antar-klip.";
+  const source = String(lyrics || "").replace(/\\s+/g, " ").trim();
+  const text = (song + " " + source).toLowerCase();
+  const hasBreakup = /perpisah|berpisah|kehilangan|ditinggal|mantan|tak bersama|berakhir|ora\\s*maksane|merelakan|mengikhlaskan/.test(text);
+  const hasLonging = /rindu|kangen|menunggu|menanti|ngenteni|jarak|kembali|pulang/.test(text);
+  const hasBetrayal = /luka|kecewa|bohong|palsu|khianat|air mata|terluka/.test(text);
+  const hasHope = /mimpi|harapan|berjuang|perjuang|bangkit|usaha|masa depan/.test(text);
+  const theme = hasBreakup ? {
+    name: "hubungan yang berakhir dan proses mengikhlaskan",
+    start: "Dua tokoh diperkenalkan melalui kebersamaan yang nyata dan hubungan yang sudah terjalin.",
+    middle: "Perbedaan perasaan memunculkan percakapan sulit, usaha memahami, penolakan, dan keputusan untuk berpisah.",
+    end: "Tokoh utama menerima keputusan tersebut, mendapat dukungan, dan mulai membangun kehidupan baru."
+  } : hasBetrayal ? {
+    name: "kepercayaan yang retak dan keberanian mengambil keputusan",
+    start: "Tokoh utama menjalani hubungan atau keadaan yang awalnya tampak baik.",
+    middle: "Sebuah tindakan atau pengakuan mengubah keadaan; tokoh utama menghadapi bukti, meminta penjelasan, dan menentukan sikap.",
+    end: "Tokoh utama mengambil keputusan yang menunjukkan harga diri dan perubahan nyata."
+  } : hasLonging ? {
+    name: "kerinduan, penantian, dan pertemuan",
+    start: "Tokoh utama teringat seseorang melalui sebuah tempat atau benda yang punya arti bersama.",
+    middle: "Penantian berkembang melalui komunikasi, bantuan orang terdekat, dan usaha untuk memahami jarak.",
+    end: "Kerinduan mencapai titik temu, atau tokoh utama menerima keadaan melalui keputusan yang jelas."
+  } : hasHope ? {
+    name: "perjuangan dan harapan",
+    start: "Tokoh utama memiliki tujuan konkret yang penting bagi dirinya dan orang-orang terdekat.",
+    middle: "Hambatan nyata memaksanya meminta bantuan, mencoba cara lain, dan menghadapi konsekuensi pilihannya.",
+    end: "Sebuah keputusan atau hasil memperlihatkan perubahan dan harapan baru."
+  } : {
+    name: "perjalanan emosional kehidupan",
+    start: "Perkenalkan tokoh utama, hubungan pentingnya, dan keadaan yang sedang dihadapi melalui kejadian konkret.",
+    middle: "Satu masalah berkembang menjadi beberapa peristiwa yang memaksa tokoh berinteraksi, memilih, dan menghadapi akibatnya.",
+    end: "Tokoh utama mengambil keputusan yang menyelesaikan konflik dan memperlihatkan perubahan."
+  };
+  const lyricAnchor = source
+    ? " Makna lirik yang menjadi sumber cerita harus dipertahankan: " + source.slice(0, 1800) + "."
+    : " Gunakan lirik yang telah dikonfirmasi dan analisis lagu sebagai rujukan utama saat menyusun rincian adegan.";
+  return (song ? 'Drama pendek untuk lagu "' + song + '" mengangkat tema ' + theme.name + ". " : "Drama pendek mengangkat tema " + theme.name + ". ") +
+    "SINOPSIS: " + theme.start + " " + theme.middle + " " + theme.end +
+    lyricAnchor +
+    " STRUKTUR CERITA: pembukaan memperkenalkan tokoh dan hubungan; perkembangan menghadirkan konflik dan interaksi dua arah; klimaks memperlihatkan keputusan atau kejadian yang mengubah keadaan; penutup menunjukkan akibat dan penyelesaian. " +
+    "ATURAN VISUAL: setiap klip harus memperlihatkan satu kejadian spesifik dengan tindakan, respons, dan perubahan keadaan. Utamakan percakapan tanpa dialog terdengar, interaksi dengan karakter pendukung, aktivitas bermakna, penggunaan properti, dan reaksi emosional. Jangan menjadikan berjalan, melangkah, berdiri, atau memandang kejauhan sebagai aksi utama berulang. Perjalanan fisik hanya digunakan jika benar-benar menjadi peristiwa penting dalam lirik.";
 }
-
 
 function buildAutomaticEnvironment() { return ""; }
 
@@ -727,87 +746,10 @@ function buildSceneEnvironment(index, count, conceptText, storyConcept, baseEnvi
   return "LOKASI ADEGAN " + (index + 1) + ": " + chosen.name + ". WAKTU: " + chosen.time + ". CIRI VISUAL: " + chosen.detail + ". ARAH EMOSI: " + semantic + "." + continuity;
 }
 
-function alignSceneDirectionToEnvironment(direction, environment, index, previousDirections = []) {
-  const env = String(environment || "").toLowerCase();
-  const camera = (String(direction || "").match(/KAMERA:\s*[^.]+\.?/i) || ["KAMERA: follow shot stabil dari belakang."])[0];
-  const tail = String(direction || "").replace(/^AKSI:\s*.*?(?=\s+KAMERA:)/i, "").replace(/KAMERA:\s*[^.]+\.?/i, "").trim();
-  let options = null;
-  if (/halaman luar bangunan publik|teras terbuka|pilar/.test(env)) options = [
-    "Tokoh berjalan menyusuri teras, melewati pilar satu per satu, lalu menuju pintu keluar bangunan.",
-    "Tokoh berhenti di dekat pilar, mengamati halaman, lalu melanjutkan langkah menuju gerbang.",
-    "Tokoh melintasi halaman terbuka dari sisi teduh menuju jalur keluar bangunan."
-  ];
-  else if (/peron stasiun|stasiun kereta/.test(env)) options = [
-    "Tokoh berjalan sejajar dengan peron sambil memperhatikan papan informasi keberangkatan.",
-    "Tokoh melewati deretan bangku peron, lalu berhenti di area tunggu yang kosong.",
-    "Tokoh berjalan menjauhi gerbong yang berhenti dan menuju ujung peron."
-  ];
-  else if (/pantai|pesisir/.test(env)) options = [
-    "Tokoh berjalan menyusuri garis pantai, membiarkan ombak kecil menyentuh tepian pasir.",
-    "Tokoh berhenti menghadap cakrawala laut, lalu berjalan perlahan di atas pasir basah.",
-    "Tokoh melewati perahu yang tertambat dan melanjutkan langkah di sepanjang pesisir."
-  ];
-  else if (/kafe|cafe|warung/.test(env)) options = [
-    "Tokoh masuk ke kafe, melewati meja-meja, lalu memilih tempat duduk dekat jendela.",
-    "Tokoh berdiri di dekat meja kayu, mengamati suasana kafe, lalu duduk perlahan.",
-    "Tokoh berjalan keluar dari kafe sambil melewati area tempat duduk terbuka."
-  ];
-  else if (/interior rumah|rumah sederhana/.test(env)) options = [
-    "Tokoh berjalan melewati ruang keluarga, berhenti di dekat jendela, lalu memandang ke luar.",
-    "Tokoh membuka pintu rumah, melangkah masuk, lalu meletakkan barang yang dibawanya.",
-    "Tokoh duduk di tepi ranjang, menunduk sejenak, lalu berdiri menuju pintu."
-  ];
-  else if (/pedesaan jawa|jalan kecil pedesaan/.test(env)) options = [
-    "Tokoh menyusuri jalan desa di antara sawah dan rumah warga, lalu melewati pematang kecil.",
-    "Tokoh berjalan melewati halaman rumah desa dan melanjutkan langkah di jalan kampung.",
-    "Tokoh berhenti di tepi sawah, mengamati hamparan padi, lalu berjalan kembali."
-  ];
-  else if (/taman kota/.test(env)) options = [
-    "Tokoh menyusuri jalur taman di antara pepohonan, lalu melewati bangku taman.",
-    "Tokoh berhenti di dekat bangku taman, mengamati dedaunan, lalu melanjutkan langkah.",
-    "Tokoh berjalan melewati kolam taman dan menuju area pepohonan yang lebih rindang."
-  ];
-  else if (/jalan pedestrian|area pedestrian|trotoar|kawasan kota/.test(env)) options = [
-    "Tokoh berhenti di depan etalase toko, memperhatikan pantulan dirinya sesaat, lalu berjalan menjauh.",
-    "Tokoh menunggu kendaraan berhenti di zebra cross, kemudian menyeberang dengan tenang.",
-    "Tokoh duduk sebentar di bangku halte, memperhatikan lalu lintas, lalu berdiri kembali.",
-    "Tokoh menaiki tangga penyeberangan, melintasi jembatan, lalu turun ke sisi seberang.",
-    "Tokoh memperlambat langkah untuk memberi jalan kepada pejalan kaki lain, kemudian mengambil jalur yang lebih lengang.",
-    "Tokoh berhenti di bawah pohon peneduh, merapikan pakaiannya, lalu kembali bergerak.",
-    "Tokoh melewati kios pinggir jalan dan membeli minuman, kemudian melanjutkan perjalanan.",
-    "Tokoh memeriksa arah pada papan penunjuk jalan, memilih belokan, lalu berbelok ke jalan samping.",
-    "Tokoh menghindari genangan di tepi trotoar dengan melangkah ke bagian yang kering.",
-    "Tokoh berjalan melewati deretan ruko yang mulai tutup, lalu berhenti di dekat persimpangan.",
-    "Tokoh berdiri di dekat pagar pembatas, mengamati kendaraan yang melintas, lalu berbalik menuju jalur pejalan kaki.",
-    "Tokoh melintasi plaza kecil di antara bangunan, kemudian berhenti di area terbuka.",
-    "Tokoh menuruni ramp pedestrian secara perlahan dan melewati area parkir menuju pintu keluar.",
-    "Tokoh berjalan di bawah kanopi pertokoan, berhenti untuk melihat ke dalam salah satu toko, lalu meneruskan langkah.",
-    "Tokoh melewati sekelompok orang yang sedang berbincang tanpa ikut berhenti, lalu memasuki jalur yang lebih sepi.",
-    "Tokoh mengikat kembali tali sepatunya di tepi trotoar, berdiri, lalu melanjutkan perjalanan.",
-    "Tokoh berhenti di dekat lampu penyeberangan, menunggu isyarat aman, kemudian berjalan melintasi jalan.",
-    "Tokoh melewati halte saat bus datang, memperhatikan penumpang turun, lalu mengambil jalur di belakang halte.",
-    "Tokoh berjalan menyusuri lorong pedestrian beratap dan keluar menuju area yang lebih terang.",
-    "Tokoh mengangkat tangan untuk melindungi mata dari cahaya matahari, lalu berpindah ke sisi trotoar yang teduh.",
-    "Tokoh melewati deretan pot tanaman di depan gedung, berhenti sejenak, lalu berjalan menuju pintu masuk.",
-    "Tokoh melihat jam tangannya, mempercepat langkah, lalu berbelok memasuki gang di antara bangunan.",
-    "Tokoh berdiri di tepi jalan untuk membiarkan rombongan pejalan kaki lewat, kemudian melanjutkan langkah ke arah berlawanan.",
-    "Tokoh melewati area bangku publik, meletakkan tas sebentar, mengambilnya kembali, lalu berjalan menuju persimpangan.",
-    "Tokoh berhenti di depan peta kawasan, menelusuri arah dengan jari, lalu berjalan menuju lokasi yang dipilih.",
-    "Tokoh melewati pintu putar gedung perkantoran dan keluar ke pelataran sisi lainnya.",
-    "Tokoh berjalan menuruni jalur landai menuju terowongan pedestrian, lalu muncul di sisi jalan yang berbeda.",
-    "Tokoh menepi untuk menerima panggilan telepon, mendengarkan sejenak, lalu menyimpan ponsel dan bergerak lagi.",
-    "Tokoh melewati pedagang kaki lima, berhenti untuk membeli makanan ringan, lalu berjalan sambil membawanya.",
-    "Tokoh melangkah melewati deretan tiang pembatas, kemudian memasuki halaman depan sebuah gedung.",
-    "Tokoh menunggu pintu gedung terbuka, masuk ke lobi, lalu berjalan menuju pintu keluar di sisi lain.",
-    "Tokoh berhenti untuk membantu mengambil barang yang terjatuh di trotoar, lalu melanjutkan perjalanannya."
-  ];
-  if (!options) return direction;
-  const previous = new Set((Array.isArray(previousDirections) ? previousDirections : [])
-    .map(value => (String(value || "").match(/^AKSI:\s*(.*?)(?=\s+KAMERA:)/i) || [,""])[1].toLowerCase().replace(/\s+/g, " ").trim()));
-  const offset = Math.abs(Number(index) || 0) % options.length;
-  const ordered = options.slice(offset).concat(options.slice(0, offset));
-  const action = ordered.find(item => !previous.has(item.toLowerCase().replace(/\s+/g, " ").trim())) || ordered[0];
-  return "AKSI: " + action + " " + camera + (tail ? " " + tail : "");
+function alignSceneDirectionToEnvironment(direction) {
+  // Aksi ditentukan oleh alur cerita. Lokasi hanya memberi konteks visual dan tidak boleh
+  // mengganti kejadian menjadi aktivitas berjalan.
+  return String(direction || "");
 }
 
 function validateStoryboardBatch(scenes) {
@@ -981,22 +923,22 @@ function buildSceneDirection(index, count, conceptText, storyConcept, variation 
       "Tokoh utama membuka pesan di ponsel, membacanya, lalu merespons dengan ekspresi rindu."
     ] },
     { key: "determination", test: /tekad|tekad-tekadke|ora nyerah|pantang|tetep|tetap|bertahan|kuat|rekasa|angel|susah|adhem|adem|mines|pait|sabar|ngadepi|nglakoni|ngelakoni/, actions: [
-      "Tokoh berhenti, menarik napas dalam, menegakkan bahu, lalu kembali melangkah dengan mantap.",
-      "Tokoh melewati tanjakan dengan langkah berat namun konsisten hingga mencapai bagian yang lebih datar.",
-      "Tokoh mengepalkan tangan sejenak, melepaskannya, lalu melanjutkan perjalanan.",
-      "Tokoh berjalan melawan angin; pakaian bergerak alami sementara langkahnya tetap stabil.",
-      "Tokoh hampir berhenti karena lelah, bertumpu sejenak, lalu memutuskan untuk terus berjalan.",
-      "Tokoh mengusap keringat di dahi, mengatur napas, lalu mempercepat langkah."
+      "Tokoh utama menyusun kembali dokumen atau perlengkapan yang berantakan, lalu menyelesaikan tugas yang tertunda.",
+      "Tokoh utama meminta bantuan seorang teman, menerima dukungan, lalu bersama-sama mengatasi masalah.",
+      "Tokoh utama mencoba memperbaiki benda yang rusak; percobaan pertama gagal, kemudian ia mencoba cara lain.",
+      "Tokoh utama menghadapi seseorang dalam percakapan tegas dan menyampaikan keputusan dengan tenang.",
+      "Tokoh utama menyelesaikan pekerjaan sulit hingga tuntas, lalu memperlihatkan kelegaan yang tertahan.",
+      "Tokoh utama membantu anggota keluarga atau tetangga meski sedang menghadapi kesulitannya sendiri."
     ] },
     { key: "journey", test: /kilometer|tempuh|perjalanan|melangkah|berjalan|menyusuri|pergi|jauh|dalan/, actions: [
-      "Tokoh melintasi persimpangan, memperhatikan papan arah tanpa berhenti, lalu memilih satu jalur.",
-      "Tokoh melewati deretan pertokoan dan menyeberangi akses pedestrian menuju sisi jalan berikutnya.",
-      "Tokoh menuruni beberapa anak tangga trotoar, menyeberang dengan aman, lalu mencapai jalur seberang.",
-      "Tokoh melewati jembatan pedestrian dan terus bergerak menuju ujung jalur.",
-      "Tokoh memperlambat langkah untuk menghindari kerumunan, lalu kembali berjalan setelah jalur terbuka.",
-      "Tokoh berhenti sejenak untuk mengamati tujuan di kejauhan, kemudian berjalan ke arah tersebut.",
-      "Tokoh berjalan dari area teduh menuju bagian jalan yang tersinari matahari pagi.",
-      "Tokoh melewati halte saat kendaraan umum berhenti, lalu meneruskan perjalanan."
+      "Tokoh utama meminta petunjuk kepada warga setempat dan memperhatikan arahan yang diberikan.",
+      "Tokoh utama berhenti di tempat tujuan, memeriksa barang atau pesan penting, lalu mengambil keputusan.",
+      "Tokoh utama bertemu orang yang dicari dan memulai percakapan yang mengubah arah cerita.",
+      "Tokoh utama meminta bantuan karakter pendukung untuk menyelesaikan hambatan yang dihadapi.",
+      "Tokoh utama duduk beristirahat bersama teman seperjalanan dan membicarakan tujuan mereka.",
+      "Tokoh utama menerima kabar melalui telepon, menunjukkan reaksi, lalu mengubah rencana.",
+      "Tokoh utama menyerahkan barang penting kepada seseorang dan menunggu responsnya.",
+      "Tokoh utama menghadapi hambatan konkret di lokasi dan menyelesaikannya melalui tindakan."
     ] },
     { key: "search", test: /nyusul|menyusul|mengejar|nguber|mencari|nggoleki|golek/, actions: [
       "Tokoh mempercepat langkah sambil memeriksa arah di persimpangan, lalu memilih jalan yang benar.",
@@ -1577,9 +1519,9 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   }
 
   function generateStoryConcept() {
-    const generated = buildAutomaticStory(title);
+    const generated = buildAutomaticStory(title, lyricsText);
     setStoryConcept(generated);
-    setNotice("Konsep cerita otomatis dibuat dari judul. Adegan mengikuti konsep visual dan mempertahankan lokasi sampai konsep menyebut perpindahan tempat.");
+    setNotice("Sinopsis drama dibuat dengan mengacu pada lirik lagu. Periksa konsep cerita sebelum membuat prompt adegan.");
     setError("");
   }
 
@@ -1617,7 +1559,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       const isGenericAutoStory = !savedStory || /^video musik 16:9 dengan klip flow maksimal 10 detik\\.?$/i.test(savedStory) || /^bangun cerita visual yang selaras dengan tema lagu\\.?$/i.test(savedStory) || /mengangkat tema perjalanan emosional kehidupan\\./i.test(savedStory);
       const fullLyrics = String(lyricsText || audioAnalysis?.transcript_segments?.map(item => item?.text || "").join(" ") || "").trim();
       const relationshipBreakup = isRelationshipBreakupStory(fullLyrics);
-      const storyBase = !savedStory || isGenericAutoStory ? (audioAnalysis.story_concept || buildAutomaticStory(title)) : savedStory;
+      const storyBase = !savedStory || isGenericAutoStory ? (audioAnalysis.story_concept || buildAutomaticStory(title, fullLyrics)) : savedStory;
       const activeStory = relationshipBreakup && (!savedStory || isGenericAutoStory || /^Konsep visual GV mengangkat tema/i.test(savedStory))
         ? 'Drama pendek tentang dua orang yang saling menyayangi, tetapi hubungan mereka tidak mungkin dipaksakan. Tokoh utama menghadapi keputusan pasangannya, mencoba memahami, menjalani percakapan terakhir, membiarkan pasangannya pergi, lalu belajar mengikhlaskan. Cerita harus memperlihatkan kejadian dan interaksi dua tokoh, bukan rangkaian gambar tokoh berjalan sendirian.'
         : storyBase;
@@ -1647,9 +1589,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         || buildSceneEnvironment(index, sceneCount, sceneConcept, activeStory, activeEnvironment, previousLocations, fullLyrics);
       // Fakta posisi akhir klip sebelumnya tetap dipakai, tetapi tidak boleh menggantikan aksi baru dalam alur cerita.
       const rawSceneDirection = buildSceneDirection(index, sceneCount, sceneConcept, activeStory, storyboardRevision + index, previousDirections, sceneEnvironment, fullLyrics);
-      const sceneDirection = relationshipBreakup
-        ? rawSceneDirection
-        : alignSceneDirectionToEnvironment(rawSceneDirection, sceneEnvironment, index, previousDirections);
+      const sceneDirection = rawSceneDirection;
       const scene = {
         number: index + 1, totalScenes: sceneCount, conceptCue: sceneConcept, start_seconds: start,
         end_seconds: Math.min(duration, start + 10), seconds, storyBeat,
