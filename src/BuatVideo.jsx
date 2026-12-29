@@ -1778,9 +1778,14 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       if (nextAnalysis.audio_analysis?.status === "completed") {
         const currentLyrics = data.lyrics_text || "";
         if (currentLyrics.trim() && !Array.isArray(nextAnalysis.character_recommendations)) {
-          const recommendedCast = buildCharacterRecommendations(data.title || title, currentLyrics, data.story_concept || "", nextAnalysis.audio_analysis);
-          setCharacterRecommendations(recommendedCast);
-          setCharactersConfirmed(false);
+          const recommendedCast = buildCharacterRecommendations(title, currentLyrics, data.story_concept || "", nextAnalysis.audio_analysis);
+          const analysisWithCast = { ...nextAnalysis, character_recommendations: recommendedCast, characters_confirmed: false };
+          const { error: castSaveError } = await supabase.from("gv_music_story_projects").update({ analysis_data: analysisWithCast, updated_at: new Date().toISOString() }).eq("id", projectId).eq("user_id", userId);
+          if (!castSaveError) {
+            setAnalysisData(analysisWithCast);
+            setCharacterRecommendations(recommendedCast);
+            setCharactersConfirmed(false);
+          }
         }
         setVisualStyle(nextAnalysis.visual_style || "hybrid cinematic");
         setNotice("Analisis lagu selesai. Storyboard sekarang dapat dibuat berdasarkan lirik, musik, dan emosi.");
