@@ -1308,7 +1308,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   async function chooseMusic(file) {
     setMusic(file || null); setTrimSourceFile(file || null); setTrimmedMusicFile(null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible(""); setStoryConcept("");
     setTrimBuffer(null); setTrimStart(0); setTrimEnd(0); setTrimStartText("00:00"); setTrimEndText("00:00");
-    setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null); setAnalysisData({});
+    setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null); setAnalysisData({}); setLyricsText(""); setLyricsEdited(false);
     setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
     if (!file) return;
     try {
@@ -1340,6 +1340,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
     setScenes([]);
     setProjectId("");
     setMusicPath("");
+    setLyricsText(""); setLyricsEdited(false); setAnalysisData({});
     setPromptAudit(null);
     setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
     setNotice("");
@@ -1371,6 +1372,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       setScenes([]);
       setProjectId("");
       setMusicPath("");
+      setLyricsText(""); setLyricsEdited(false); setAnalysisData({});
       setPromptAudit(null);
       setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
       setNotice("Potongan lagu berhasil diterapkan. Hanya bagian terpilih yang akan disimpan ke proyek.");
@@ -1713,7 +1715,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       if (deleteError) throw deleteError;
       setSavedProjects(current => current.filter(projectItem => projectItem.id !== item.id));
       if (projectId === item.id) {
-        setProjectId(""); setMusicPath(""); setMusic(null); setScenes([]);
+        setProjectId(""); setMusicPath(""); setMusic(null); setScenes([]); setLyricsText(""); setLyricsEdited(false); setAnalysisData({});
         setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" });
       }
       setNotice("Metadata proyek dihapus. File sumber di Google Drive tetap tersimpan.");
