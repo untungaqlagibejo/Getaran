@@ -24,9 +24,9 @@ def next_job():
         f"{SUPABASE_URL}/rest/v1/gv_music_story_projects",
         headers=HEADERS,
         params={
-            "select": "id",
+            "select": "id,render_error",
             "render_status": "eq.queued",
-            "render_error": "eq.railway:final",
+            "render_error": "in.(railway:final,railway:test)",
             "order": "updated_at.asc",
             "limit": "1",
         },
@@ -35,14 +35,17 @@ def next_job():
     if not response.ok:
         raise RuntimeError(f"Supabase queue read failed ({response.status_code}): {response.text[:500]}")
     rows = response.json()
-    return rows[0]["id"] if rows else None
+    return rows[0] if rows else None
 
 
-def process(project_id):
+def process(job):
+    project_id = job["id"]
+    test_mode = job.get("render_error") == "railway:test"
     env = os.environ.copy()
     env["MUSIC_STORY_PROJECT_ID"] = project_id
-    env["MUSIC_STORY_TEST_MODE"] = "false"
-    print(f"Starting final render for project {project_id}", flush=True)
+    env["MUSIC_STORY_TEST_MODE"] = "true" if test_mode else "false"
+    mode = "test" if test_mode else "final"
+    print(f"Starting {mode} render for project {project_id}", flush=True)
     result = subprocess.run([sys.executable, str(RENDER_SCRIPT)], cwd=str(RENDER_SCRIPT.parent), env=env)
     if result.returncode:
         print(f"Render process exited with code {result.returncode} for {project_id}", flush=True)
@@ -54,9 +57,9 @@ def main():
     print(f"Getaran Virtual Railway render worker online; polling every {POLL_SECONDS}s", flush=True)
     while True:
         try:
-            project_id = next_job()
-            if project_id:
-                process(project_id)
+            job = next_job()
+            if job:
+                process(job)
             else:
                 time.sleep(POLL_SECONDS)
         except KeyboardInterrupt:
