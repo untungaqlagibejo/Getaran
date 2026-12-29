@@ -10,4 +10,5 @@ RUN apt-get update \
 WORKDIR /app
 RUN pip install --no-cache-dir requests==2.32.5
 COPY . .
+RUN python -m py_compile music_story_render.py railway_music_story_worker.py
 CMD ["python", "railway_music_story_worker.py"]
