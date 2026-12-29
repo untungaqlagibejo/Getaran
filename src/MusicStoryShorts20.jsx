@@ -37,12 +37,14 @@ export default function MusicStoryShorts20({ userId, parentProjectId, onClose })
   const [error, setError] = useState("");
   const [batch, setBatch] = useState(null);
   const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [sourceAudioFile, setSourceAudioFile] = useState(null);
+  const [sourceAudioBusy, setSourceAudioBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
     (async () => {
       const { data, error: loadError } = await supabase.from("gv_music_story_projects")
-        .select("id,user_id,title,audio_storage_path,audio_file_name,duration_seconds,lyrics_text,story_concept,storyboard_data,analysis_data")
+        .select("id,user_id,title,audio_storage_path,audio_file_name,audio_mime_type,audio_size_bytes,duration_seconds,lyrics_text,story_concept,storyboard_data,analysis_data")
         .eq("id", parentProjectId).eq("user_id", userId).single();
       if (!active) return;
       if (loadError) { setError("Gagal membaca proyek video utama: " + loadError.message); return; }
@@ -118,6 +120,146 @@ export default function MusicStoryShorts20({ userId, parentProjectId, onClose })
     return folder.id;
   }
 
+  async function verifyAudioPath(path) {
+    if (!String(path || "").startsWith("drive:")) throw new Error("Alamat musik bukan file Google Drive yang valid. Pilih file musik pengganti.");
+    const token = await driveToken();
+    const fileId = String(path).slice(6);
+    const response = await driveRequest("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?fields=id,name,mimeType,size,trashed", token);
+    const metadata = await response.json();
+    if (!metadata.id || metadata.trashed || !String(metadata.mimeType || "").startsWith("audio/")) {
+      throw new Error("File musik tidak ditemukan, sudah dihapus, atau tidak dapat diakses akun Google Drive GV. Pilih file musik pengganti.");
+    }
+    return metadata;
+  }
+
+  function readAudioDuration(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const audio = new Audio();
+      audio.preload = "metadata";
+      audio.onloadedmetadata = () => {
+        const duration = Number(audio.duration);
+        URL.revokeObjectURL(url);
+        if (!Number.isFinite(duration) || duration <= 0) reject(new Error("Durasi file musik tidak dapat dibaca."));
+        else resolve(duration);
+      };
+      audio.onerror = () => { URL.revokeObjectURL(url); reject(new Error("File musik tidak dapat dibuka.")); };
+      audio.src = url;
+    });
+  }
+
+  async function uploadSourceAudio(file) {
+    const token = await driveToken();
+    const root = await ensureFolder("GETARAN VIRTUAL", null, token);
+    const videoFolder = await ensureFolder("Buat Video", root, token);
+    const projectFolder = await ensureFolder(parentProjectId, videoFolder, token);
+    const musicFolder = await ensureFolder("Musik", projectFolder, token);
+    const metadata = {
+      name: Date.now() + "-" + safeName(file.name),
+      mimeType: file.type || "audio/mpeg",
+      parents: [musicFolder]
+    };
+    const session = await driveRequest("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name", token, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": file.type || "audio/mpeg",
+        "X-Upload-Content-Length": String(file.size)
+      },
+      body: JSON.stringify(metadata)
+    });
+    const uploadUrl = session.headers.get("Location");
+    if (!uploadUrl) throw new Error("Google Drive tidak memberikan alamat upload musik.");
+    const uploaded = await driveRequest(uploadUrl, token, {
+      method: "PUT",
+      headers: { "Content-Type": file.type || "audio/mpeg" },
+      body: file
+    });
+    const saved = await uploaded.json();
+    if (!saved.id) throw new Error("Google Drive belum mengonfirmasi musik tersimpan.");
+    const path = "drive:" + saved.id;
+    await verifyAudioPath(path);
+    return path;
+  }
+
+  async function replaceAudioAndRetry() {
+    if (sourceAudioBusy || !sourceAudioFile || !parent || !batch?.child_ids?.length) return;
+    if (batch.child_ids.length !== TOTAL_SHORTS || children.length !== TOTAL_SHORTS) {
+      setError("Data 20 proyek Short belum lengkap. Muat ulang jendela ini sebelum memperbaiki musik.");
+      return;
+    }
+    if (children.some(child => ["queued", "processing"].includes(child.render_status))) {
+      setError("Masih ada Short dalam antrean atau sedang dirender. Tunggu hingga statusnya selesai sebelum mengulang.");
+      return;
+    }
+    const failed = children.filter(child => child.render_status === "failed");
+    if (!failed.length) {
+      setError("Tidak ada Short berstatus gagal yang perlu diulang.");
+      return;
+    }
+    setSourceAudioBusy(true); setError(""); setMessage("Memeriksa durasi dan mengunggah musik pengganti ke Google Drive...");
+    try {
+      const duration = await readAudioDuration(sourceAudioFile);
+      const requiredDuration = Math.max(...plans.map(plan => plan.start + CLIP_SECONDS));
+      if (duration + 0.25 < requiredDuration) {
+        throw new Error("Durasi musik " + duration.toFixed(1) + " detik, tetapi potongan terakhir membutuhkan " + requiredDuration.toFixed(1) + " detik. Pilih audio lengkap yang sesuai.");
+      }
+      const audioPath = await uploadSourceAudio(sourceAudioFile);
+      const audioMime = sourceAudioFile.type || "audio/mpeg";
+      const now = new Date().toISOString();
+      const { data: parentSaved, error: parentError } = await supabase.from("gv_music_story_projects")
+        .update({
+          audio_storage_path: audioPath,
+          audio_file_name: sourceAudioFile.name,
+          audio_mime_type: audioMime,
+          audio_size_bytes: sourceAudioFile.size,
+          updated_at: now
+        })
+        .eq("id", parentProjectId).eq("user_id", userId).select("id").single();
+      if (parentError || !parentSaved?.id) throw new Error("Musik baru sudah di Drive, tetapi metadata proyek utama gagal diperbarui: " + (parentError?.message || "proyek tidak ditemukan."));
+      const failedIds = failed.map(child => child.id);
+      const { data: resetRows, error: childUpdateError } = await supabase.from("gv_music_story_projects")
+        .update({
+          audio_storage_path: audioPath,
+          audio_file_name: sourceAudioFile.name,
+          audio_mime_type: audioMime,
+          audio_size_bytes: sourceAudioFile.size,
+          render_status: "not_started",
+          render_progress: 0,
+          render_error: null,
+          updated_at: now
+        })
+        .eq("user_id", userId).in("id", failedIds).eq("render_status", "failed")
+        .select("id");
+      if (childUpdateError) throw new Error("Musik proyek utama sudah diperbarui, tetapi pembaruan proyek Short gagal: " + childUpdateError.message);
+      if ((resetRows || []).length !== failedIds.length) throw new Error("Jumlah proyek Short yang diperbarui tidak cocok. Render belum dikirim ulang.");
+      setParent(current => ({ ...current, audio_storage_path: audioPath, audio_file_name: sourceAudioFile.name, audio_mime_type: audioMime, audio_size_bytes: sourceAudioFile.size }));
+      setMessage("Musik baru terverifikasi. Mengirim ulang " + failedIds.length + " Short yang gagal ke Railway...");
+      const dispatchFailures = [];
+      for (let i = 0; i < failedIds.length; i++) {
+        const child = failed.find(row => row.id === failedIds[i]);
+        const shortNumber = Number(child.analysis_data?.shorts_index || i + 1);
+        const { data, error: dispatchError } = await supabase.functions.invoke("dispatch-music-story-render", { body: { project_id: failedIds[i] } });
+        if (dispatchError || !data?.success) {
+          const reason = data?.error || dispatchError?.message || "Gagal mengirim ke Railway.";
+          dispatchFailures.push("Short " + shortNumber + ": " + reason);
+          await supabase.from("gv_music_story_projects").update({ render_status: "failed", render_error: reason, updated_at: new Date().toISOString() }).eq("id", failedIds[i]).eq("user_id", userId);
+        }
+      }
+      await refreshChildren(batch.child_ids);
+      if (dispatchFailures.length) {
+        setError("Sebagian tugas belum terkirim: " + dispatchFailures.join(" · ") + ". Tekan ulang setelah status gagal tampil.");
+        setMessage("");
+      } else {
+        setMessage(failedIds.length + " Short yang gagal berhasil dikirim ulang ke Railway. Video Flow lama tetap digunakan; tidak perlu upload ulang.");
+        setSourceAudioFile(null);
+      }
+    } catch (retryError) {
+      setError(retryError.message || "Gagal memperbarui musik dan mengulang render.");
+      setMessage("");
+    } finally { setSourceAudioBusy(false); }
+  }
+
   async function uploadFlowClip(file, index) {
     await validateVideo(file);
     const token = await driveToken();
@@ -154,11 +296,12 @@ export default function MusicStoryShorts20({ userId, parentProjectId, onClose })
     if (!parent || busy) return;
     const missing = plans.filter(plan => !clips[plan.index]?.path);
     if (missing.length) { setError("Masih ada " + missing.length + " video Flow yang belum diunggah."); return; }
-    if (!parent.audio_storage_path) { setError("File musik sumber pada proyek utama tidak ditemukan."); return; }
+    if (!parent.audio_storage_path) { setError("File musik sumber pada proyek utama tidak ditemukan. Pilih file musik pengganti."); return; }
     setBusy(true); setError(""); setMessage("Menyimpan 20 proyek Short dan mengirim render ke Railway...");
     const batchId = batch?.batch_id || crypto.randomUUID();
     const childIds = [];
     try {
+      await verifyAudioPath(parent.audio_storage_path);
       for (const plan of plans) {
         const childId = batch?.child_ids?.[plan.index - 1] || crypto.randomUUID();
         const childAnalysis = {
@@ -266,6 +409,17 @@ export default function MusicStoryShorts20({ userId, parentProjectId, onClose })
       </div>
       {!parent ? <p>Memuat proyek utama...</p> : <>
         <p><strong>{parent.title}</strong> · {Number(parent.duration_seconds || 0).toFixed(0)} detik · {storyboard.length} adegan sumber.</p>
+        {batch && <section style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, margin: "12px 0" }}>
+          <strong>Perbaiki musik sumber 20 Shorts</strong>
+          <p style={{ margin: "6px 0", fontSize: 13 }}>Jika musik lama tidak bisa diakses Google Drive, pilih ulang file musik lengkap. Sistem akan memeriksa file, memperbarui proyek utama dan proyek Short yang gagal, lalu mengirim ulang render ke Railway. Video Flow tidak perlu diunggah ulang.</p>
+          <label style={{ display: "block", fontSize: 13 }}>Pilih file musik pengganti (MP3, WAV, atau audio lain)
+            <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg" disabled={busy || sourceAudioBusy}
+              onChange={event => setSourceAudioFile(event.target.files?.[0] || null)} />
+          </label>
+          {sourceAudioFile && <small style={{ display: "block", marginTop: 6 }}>Dipilih: {sourceAudioFile.name} · {(sourceAudioFile.size / (1024 * 1024)).toFixed(1)} MB</small>}
+          <button type="button" className="shorts-create-button" style={{ marginTop: 8 }} disabled={!sourceAudioFile || sourceAudioBusy || busy || children.length !== TOTAL_SHORTS || !children.some(child => child.render_status === "failed")}
+            onClick={replaceAudioAndRetry}>{sourceAudioBusy ? "Memperbaiki musik dan mengirim render..." : "Simpan Musik Pengganti & Ulangi Render Gagal"}</button>
+        </section>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(250px,1fr))", gap: 10 }}>
           {plans.map(plan => <article key={plan.index} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12 }}>
             <strong>Short {String(plan.index).padStart(2, "0")}</strong>
