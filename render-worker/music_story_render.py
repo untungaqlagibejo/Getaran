@@ -24,6 +24,12 @@ if not SERVICE_KEY.startswith("sb_secret_"):
     HEADERS["Authorization"] = f"Bearer {SERVICE_KEY}"
 HTTP = requests.Session()
 TIMEOUT = 180
+CURRENT_STAGE = "startup"
+
+
+def log_event(event, **fields):
+    print(json.dumps({"event": event, "project_id": PROJECT_ID,
+                      "stage": CURRENT_STAGE, **fields}), flush=True)
 
 
 def api(method, path, **kwargs):
@@ -241,7 +247,10 @@ def validate_project(project):
 
 
 def render(project):
+    global CURRENT_STAGE
+    CURRENT_STAGE = "validate_project"
     duration, scenes, audio_storage_path = validate_project(project)
+    log_event("project_validated", duration_seconds=duration, scene_count=len(scenes))
     aspect = str((project.get("analysis_data") or {}).get("visual_aspect_ratio") or "").strip()
     if aspect not in ("9:16", "16:9"):
         raise RuntimeError("Rasio video proyek tidak tercatat dengan benar. Render dihentikan agar format tidak berubah otomatis menjadi 16:9.")
@@ -250,9 +259,15 @@ def render(project):
     user_id = str(project["user_id"])
     with tempfile.TemporaryDirectory(prefix="gv-music-story-") as temp:
         folder = Path(temp)
+        CURRENT_STAGE = "get_drive_token_for_sources"
+        log_event("drive_token_request_started")
         drive_token = get_drive_token()
+        log_event("drive_token_ready")
         audio_path = folder / "music-source"
+        CURRENT_STAGE = "download_audio"
+        log_event("audio_download_started", source_kind="google_drive" if str(audio_storage_path).startswith("drive:") else "legacy_storage")
         download_object(audio_storage_path, audio_path, drive_token)
+        log_event("audio_download_completed", bytes=os.path.getsize(audio_path))
         analysis = project.get("analysis_data") or {}
         segment_start = analysis.get("audio_segment_start_seconds")
         if segment_start is not None:
@@ -270,16 +285,22 @@ def render(project):
                 "-t", f"{duration:.3f}", "-vn", "-c:a", "aac", "-b:a", "160k",
                 str(audio_path),
             ], check=True, timeout=300, capture_output=True, text=True)
+        CURRENT_STAGE = "probe_audio"
         audio_duration = probe_duration(audio_path)
+        log_event("audio_probe_completed", audio_duration_seconds=round(audio_duration, 3))
         duration_mismatch = (audio_duration + 0.1 < duration) if TEST_MODE else (abs(audio_duration - duration) > 1.5)
         if duration_mismatch:
             raise RuntimeError(f"Durasi audio aktual ({audio_duration:.2f}s) tidak mencukupi atau berbeda jauh dari durasi render ({duration:.2f}s).")
         clip_paths = []
         for index, scene in enumerate(scenes):
             clip = folder / f"scene-{index + 1:03d}.mp4"
+            CURRENT_STAGE = f"download_and_probe_scene_{index + 1}"
+            log_event("scene_download_started", scene=index + 1, total_scenes=len(scenes))
             download_object(scene["clip_storage_path"], clip, drive_token)
+            log_event("scene_download_completed", scene=index + 1, bytes=os.path.getsize(clip))
             clip_duration = probe_duration(clip)
             clip_width, clip_height = probe_video_dimensions(clip)
+            log_event("scene_probe_completed", scene=index + 1, duration_seconds=round(clip_duration, 3), width=clip_width, height=clip_height)
             actual_ratio = clip_width / clip_height
             if abs(actual_ratio - expected_ratio) > 0.01:
                 raise RuntimeError(
@@ -291,6 +312,8 @@ def render(project):
             if clip_duration + 0.15 < required:
                 raise RuntimeError(f"Video adegan {index + 1} hanya {clip_duration:.2f} detik; perlu minimal {required:.2f} detik.")
             clip_paths.append(clip)
+        CURRENT_STAGE = "prepare_ffmpeg_command"
+        log_event("all_sources_ready", scene_count=len(clip_paths))
         patch_project({"render_progress": 25, "updated_at": datetime.now(timezone.utc).isoformat()})
         filters = []
         command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(audio_path)]
@@ -341,13 +364,14 @@ def render(project):
                     "-b:v", str(video_bitrate), "-maxrate", str(max_video_bitrate),
                     "-bufsize", str(video_bitrate * 2), "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output)]
+        CURRENT_STAGE = "launch_ffmpeg"
         patch_project({"render_progress": 40, "updated_at": datetime.now(timezone.utc).isoformat()})
+        log_event("ffmpeg_command_prepared", command_arg_count=len(command), output_path=str(output))
         # FFmpeg's -progress stream reports encoded media time. Keep rendering on
         # Railway and translate that stream into real project progress updates.
         progress_command = command[:-1] + ["-progress", "pipe:1", "-nostats", command[-1]]
         ffmpeg_log = folder / "ffmpeg-render.log"
-        print(json.dumps({"event": "ffmpeg_started", "project_id": PROJECT_ID,
-                          "duration_seconds": duration, "scene_count": len(clip_paths)}), flush=True)
+        log_event("ffmpeg_launching", duration_seconds=duration, scene_count=len(clip_paths))
         started_at = time.monotonic()
         last_db_update = 0.0
         last_log = started_at
@@ -358,6 +382,8 @@ def render(project):
             process = subprocess.Popen(
                 progress_command, stdout=subprocess.PIPE, stderr=error_log, bufsize=0
             )
+            log_event("ffmpeg_started", pid=process.pid, duration_seconds=duration,
+                      scene_count=len(clip_paths))
             try:
                 while True:
                     ready, _, _ = select.select([process.stdout], [], [], 5)
@@ -409,20 +435,23 @@ def render(project):
         if return_code != 0:
             error_text = ffmpeg_log.read_text(encoding="utf-8", errors="replace")[-4000:]
             raise RuntimeError(f"FFmpeg gagal (exit {return_code}): {error_text or 'tidak ada detail error'}")
+        CURRENT_STAGE = "verify_rendered_output"
         patch_project({"render_progress": 85, "updated_at": datetime.now(timezone.utc).isoformat()})
-        print(json.dumps({"event": "ffmpeg_completed",
-                          "elapsed_seconds": round(time.monotonic() - started_at, 1)}), flush=True)
+        log_event("ffmpeg_completed", elapsed_seconds=round(time.monotonic() - started_at, 1), return_code=return_code)
         rendered_duration = probe_duration(output)
         if abs(rendered_duration - duration) > 0.35:
             raise RuntimeError(f"Durasi hasil render {rendered_duration:.2f}s tidak sesuai musik {duration:.2f}s.")
+        CURRENT_STAGE = "prepare_drive_upload"
         patch_project({"render_progress": 90, "updated_at": datetime.now(timezone.utc).isoformat()})
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         label = "tes" if TEST_MODE else "final"
         safe_title = "".join(ch if ch.isalnum() or ch in " ._-" else "-" for ch in str(project.get("title") or "Getaran Virtual")).strip(" .-_")
         filename = f"{safe_title or 'Getaran Virtual'}-{label}-{stamp}.mp4"
+        CURRENT_STAGE = "upload_to_google_drive"
+        log_event("drive_upload_started", filename=filename, folder=drive_folder)
         drive_token = get_drive_token()
-        drive_folder = "Short Jadi" if aspect == "9:16" else "Video Hasil Render"
         drive_file = upload_to_drive(output, filename, drive_token, drive_folder)
+        log_event("drive_upload_completed", drive_file_id=drive_file.get("id"), bytes=os.path.getsize(output))
         drive_url = drive_file.get("webViewLink") or f"https://drive.google.com/file/d/{drive_file['id']}/view"
         patch_project({
             "render_status": "completed", "render_progress": 100, "render_error": None,
@@ -436,13 +465,17 @@ def render(project):
 
 
 def main():
+    global CURRENT_STAGE
+    CURRENT_STAGE = "load_project"
     rows = api("GET", "/rest/v1/gv_music_story_projects",
                params={"id": f"eq.{PROJECT_ID}", "select": "*", "limit": "1"})
     if not rows:
         raise RuntimeError("Proyek musik tidak ditemukan.")
     project = rows[0]
+    log_event("project_loaded", render_status=project.get("render_status"))
     if project.get("render_status") not in ("queued", "processing"):
         raise RuntimeError(f"Status render tidak siap: {project.get('render_status')}")
+    CURRENT_STAGE = "claim_project"
     claimed = patch_project({
         "render_status": "processing", "render_progress": 5, "render_error": None,
         "render_started_at": datetime.now(timezone.utc).isoformat(),
@@ -450,9 +483,11 @@ def main():
     }, expected_status="queued")
     if not claimed:
         raise RuntimeError("Proyek render sudah diambil worker lain atau status antrean berubah.")
+    log_event("project_claimed")
     try:
         render(project)
     except Exception as error:
+        log_event("render_failed", error_type=type(error).__name__, error=str(error)[:1500])
         patch_project({
             "render_status": "failed", "render_error": str(error)[:4000],
             "updated_at": datetime.now(timezone.utc).isoformat()

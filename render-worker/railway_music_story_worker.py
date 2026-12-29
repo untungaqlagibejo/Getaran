@@ -45,12 +45,17 @@ def process(job):
     env["MUSIC_STORY_PROJECT_ID"] = project_id
     env["MUSIC_STORY_TEST_MODE"] = "true" if test_mode else "false"
     mode = "test" if test_mode else "final"
-    print(f"Starting {mode} render for project {project_id}", flush=True)
-    result = subprocess.run([sys.executable, str(RENDER_SCRIPT)], cwd=str(RENDER_SCRIPT.parent), env=env)
-    if result.returncode:
-        print(f"Render process exited with code {result.returncode} for {project_id}", flush=True)
-    else:
-        print(f"Render process completed for {project_id}", flush=True)
+    started = time.monotonic()
+    print(f"{{\"event\":\"render_subprocess_starting\",\"project_id\":\"{project_id}\",\"mode\":\"{mode}\"}}", flush=True)
+    try:
+        result = subprocess.run([sys.executable, str(RENDER_SCRIPT)], cwd=str(RENDER_SCRIPT.parent), env=env)
+        elapsed = round(time.monotonic() - started, 1)
+        print(f"{{\"event\":\"render_subprocess_exited\",\"project_id\":\"{project_id}\",\"return_code\":{result.returncode},\"elapsed_seconds\":{elapsed}}}", flush=True)
+        if result.returncode < 0:
+            print(f"Render subprocess terminated by signal {-result.returncode} for {project_id}", flush=True)
+    except Exception as error:
+        print(f"{{\"event\":\"render_subprocess_exception\",\"project_id\":\"{project_id}\",\"error_type\":\"{type(error).__name__}\",\"error\":\"{str(error)[:1000]}\"}}", flush=True)
+        raise
 
 
 def main():
