@@ -137,6 +137,28 @@ def transcribe_lyrics(audio_path):
 
 
 
+
+def manual_lyrics_segments(lyrics, duration):
+    """Create approximate time ranges for user-supplied lyrics when ASR is unavailable."""
+    lines = [re.sub(r"\\s+", " ", line).strip() for line in str(lyrics or "").splitlines()]
+    lines = [line for line in lines if line]
+    if not lines:
+        lines = [part.strip() for part in re.split(r"(?<=[.!?])\\s+", str(lyrics or "")) if part.strip()]
+    if not lines:
+        raise RuntimeError("Lirik manual kosong. Tempelkan lirik sebelum analisis ulang.")
+    segment_length = float(duration) / len(lines)
+    return [
+        {
+            "start": round(index * segment_length, 3),
+            "end": round(min(float(duration), (index + 1) * segment_length), 3),
+            "text": line,
+            "avg_logprob": 0.0,
+            "compression_ratio": 0.0,
+            "no_speech_prob": 0.0,
+        }
+        for index, line in enumerate(lines)
+    ]
+
 def validate_transcript_quality(transcript, language, language_probability):
     """Reject malformed or low-confidence ASR before it drives story generation."""
     text = " ".join(item.get("text", "") for item in transcript).strip()
@@ -301,8 +323,15 @@ def run_analysis():
             actual_duration = float(librosa.get_duration(path=str(source)))
             if actual_duration <= 0 or abs(actual_duration - duration) > 2.0:
                 raise RuntimeError("Durasi audio aktual tidak sesuai durasi proyek.")
-            transcript, language, probability = transcribe_lyrics(source)
-            transcription_quality = validate_transcript_quality(transcript, language, probability)
+            lyrics_source = str(analysis.get("lyrics_source") or "automatic")
+            if lyrics_source == "manual":
+                manual_lyrics = str(project.get("lyrics_text") or "").strip()
+                transcript = manual_lyrics_segments(manual_lyrics, actual_duration)
+                language, probability = "manual", 1.0
+                transcription_quality = {"check": "manual", "segment_count": len(transcript)}
+            else:
+                transcript, language, probability = transcribe_lyrics(source)
+                transcription_quality = validate_transcript_quality(transcript, language, probability)
             audio = analyze_audio_features(source, actual_duration)
             synopsis, scene_analysis, lyrics, theme, theme_scores = summarize_story(transcript, audio["sections"], actual_duration)
         result = {
@@ -315,11 +344,14 @@ def run_analysis():
                               "description": "Tempo dan dinamika per bagian dihitung langsung dari audio.",
                               "analysis_note": "Tempo, energi RMS, kecerahan spektral, dan aktivitas onset dihitung dari audio. Nama instrumen spesifik tidak ditebak."},
             "theme": theme, "theme_scores": theme_scores, "story_concept": synopsis, "transcript_segments": transcript,
-            "scene_analysis": scene_analysis,
+            "lyrics_source": lyrics_source, "scene_analysis": scene_analysis,
             "limitations": "Emosi dan tema lirik dipetakan memakai kamus kata lokal; ini petunjuk otomatis, bukan pemahaman semantik setara model bahasa besar. Periksa transkripsi jika pelafalan atau bahasa lagu tidak jelas."
         }
         final_data = dict(project.get("analysis_data") or {})
         final_data["audio_analysis"] = result
+        final_data["lyrics_source"] = lyrics_source
+        if lyrics_source != "manual":
+            final_data["lyrics_confirmed"] = False
         final_data["visual_style"] = "hybrid cinematic"
         final_data["analysis_basis"] = "lyrics+audio+emotion"
         patch_project({"analysis_data": final_data, "story_concept": synopsis, "lyrics_text": lyrics})
