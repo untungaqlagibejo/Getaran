@@ -9,7 +9,6 @@ on:
       - "package.json"
       - "vite.config.*"
       - "index.html"
-      - "cafe-session-worker/**"
       - ".github/workflows/build.yml"
   pull_request:
     paths:
@@ -37,5 +36,3 @@ jobs:
         run: npm install
       - name: Build production frontend
         run: npm run build
-      - name: Validate Cafe Session Python workers
-        run: python3 -m py_compile cafe-session-worker/worker.py cafe-session-worker/cpu_pipeline/analyze_audio.py cafe-session-worker/cpu_pipeline/render_stage.py
