@@ -3097,7 +3097,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
           onClick={() => openSubtitleEditor(video)}>✎ Edit Subtitle</button>}
           {!video.externalUrl && video.videoUrl && <button className="video-result-download" type="button"
             onClick={() => downloadMp4Direct(video.videoUrl, video.output_path?.split("/").pop() || (video.title || "video-getaran").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".mp4").catch(error => window.alert(error.message))}>↓ Download MP4</button>}
-            {!video.externalUrl && <button className="shorts-create-button" type="button"
+            {!video.externalUrl && video.project_settings?.workflow_type !== "music_story" && <button className="shorts-create-button" type="button"
               disabled={shortsBusyId === video.id || ["queued", "processing"].includes(video.project_settings?.shorts_batch_status) || (video.project_settings?.shorts_batch_status === "completed" && (video.shorts?.length || 0) === 7) || Number(video.output_duration_seconds || 0) < 110}              onClick={() => openShortsCropModal(video)}>
               {shortsBusyId === video.id ? "Menyiapkan..." :
                 video.project_settings?.shorts_batch_status === "queued" || video.project_settings?.shorts_batch_status === "processing"
@@ -3115,7 +3115,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
               disabled={uploadingThumbnailId === video.id}
               onChange={event => uploadVideoThumbnail(video, event)} />
             <button type="button" className="video-result-management-item" onClick={() => onEdit(video)}>✎ Edit video</button>
-            {video.shorts?.length > 0 && <button className="shorts-folder-toggle video-result-management-item" type="button"
+            {video.project_settings?.workflow_type !== "music_story" && video.shorts?.length > 0 && <button className="shorts-folder-toggle video-result-management-item" type="button"
               onClick={() => setExpandedShortsId(current => current === video.id ? "" : video.id)}>
               ▣ Folder 7 Shorts ({video.shorts.length}/7) {expandedShortsId === video.id ? "−" : "+"}
             </button>}
@@ -3148,7 +3148,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             {youtubeUploadError && youtubeUploadBusyId === video.id && <div className="music-message error" role="alert">{youtubeUploadError}</div>}
           </section>}
 
-          {isLandscapeResults && video.aspect_ratio === "16:9" && !video.externalUrl && <div className="shorts-folder-panel">
+          {isLandscapeResults && video.aspect_ratio === "16:9" && !video.externalUrl && video.project_settings?.workflow_type !== "music_story" && <div className="shorts-folder-panel">
             {Number(video.output_duration_seconds || 0) < 110
               ? <small>Minimal durasi video induk 1 menit 45 detik agar tujuh Shorts tidak mengulang bagian waktu.</small>
               : <small>Audio dari video induk · satu video latar dipotong manual untuk semua Shorts · subtitle dibuat ulang.</small>}
