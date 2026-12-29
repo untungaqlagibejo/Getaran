@@ -328,10 +328,11 @@ def render(project):
         transition = min(0.5, min(scene_durations) / 4) if len(clip_paths) > 1 else 0.0
         total_overlap = transition * max(0, len(clip_paths) - 1)
         video_time_scale = duration / (duration - total_overlap) if total_overlap else 1.0
-        # Keep the entire transition graph at the Flow source resolution
-        # (normally 640x360 or 360x640). Upscale only the final merged stream;
-        # this avoids holding 22 simultaneous 1080p streams in the xfade graph.
-        filter_width, filter_height = width // 3, height // 3
+        # Long 16:9 renders keep transitions at the Flow source resolution and
+        # upscale only the merged stream. Leave the 9:16 Short render path intact.
+        is_long_render = aspect == "16:9"
+        filter_width, filter_height = (width // 3, height // 3) if is_long_render else (width, height)
+        final_upscale = f",scale={width}:{height}:flags=lanczos" if is_long_render else ""
         labels = []
         for index, seconds in enumerate(scene_durations):
             label = f"v{index}"
@@ -345,10 +346,13 @@ def render(project):
             labels.append(label)
 
         if len(labels) == 1:
-            filters.append(
-                f"[{labels[0]}]setpts=PTS-STARTPTS,"
-                f"scale={width}:{height}:flags=lanczos,setsar=1,format=yuv420p[outv]"
-            )
+            if is_long_render:
+                filters.append(
+                    f"[{labels[0]}]setpts=PTS-STARTPTS{final_upscale},"
+                    f"setsar=1,format=yuv420p[outv]"
+                )
+            else:
+                filters.append(f"[{labels[0]}]setpts=PTS-STARTPTS[outv]")
         else:
             previous = labels[0]
             elapsed = scene_durations[0] * video_time_scale
@@ -361,10 +365,15 @@ def render(project):
                 )
                 previous = output_label
                 elapsed += scene_durations[index] * video_time_scale
-            filters.append(
-                f"[{previous}]trim=duration={duration:.5f},setpts=PTS-STARTPTS,"
-                f"scale={width}:{height}:flags=lanczos,setsar=1,format=yuv420p[outv]"
-            )
+            if is_long_render:
+                filters.append(
+                    f"[{previous}]trim=duration={duration:.5f},setpts=PTS-STARTPTS{final_upscale},"
+                    f"setsar=1,format=yuv420p[outv]"
+                )
+            else:
+                filters.append(
+                    f"[{previous}]trim=duration={duration:.5f},setpts=PTS-STARTPTS[outv]"
+                )
         output = folder / "getaran-virtual-final.mp4"
         # Final MP4 is stored in Google Drive, so it no longer needs the old
         # Supabase Storage 100 MiB size cap.
