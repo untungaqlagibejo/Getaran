@@ -73,6 +73,15 @@ class MusicStoryAnalysisTests(unittest.TestCase):
         self.assertEqual(transcript[-1]["end"], 90.0)
         self.assertAlmostEqual(transcript[1]["start"], 30.0, places=2)
 
+    def test_manual_single_paragraph_is_split_into_timed_phrases(self):
+        lyrics = "Aku wis tau ngrasakne jerune kedanan ngrasakne bundase kelaran nangisi ning ra ketaran aku ngiyani omongmu seng kesel jalani"
+        transcript = manual_lyrics_segments(lyrics, 60.0)
+        self.assertGreater(len(transcript), 1)
+        self.assertLessEqual(max(len(item["text"].split()) for item in transcript), 6)
+        self.assertEqual(transcript[0]["start"], 0.0)
+        self.assertEqual(transcript[-1]["end"], 60.0)
+        self.assertNotEqual(transcript[0]["text"], transcript[-1]["text"])
+
     def test_manual_lyrics_reject_empty_text(self):
         with self.assertRaisesRegex(RuntimeError, "Lirik manual kosong"):
             manual_lyrics_segments("  \n  ", 60.0)
