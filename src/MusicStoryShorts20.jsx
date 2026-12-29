@@ -42,7 +42,7 @@ export default function MusicStoryShorts20({ userId, parentProjectId, onClose })
     let active = true;
     (async () => {
       const { data, error: loadError } = await supabase.from("gv_music_story_projects")
-        .select("id,user_id,title,audio_storage_path,duration_seconds,lyrics_text,story_concept,storyboard_data,analysis_data")
+        .select("id,user_id,title,audio_storage_path,audio_file_name,duration_seconds,lyrics_text,story_concept,storyboard_data,analysis_data")
         .eq("id", parentProjectId).eq("user_id", userId).single();
       if (!active) return;
       if (loadError) { setError("Gagal membaca proyek video utama: " + loadError.message); return; }
@@ -225,7 +225,7 @@ export default function MusicStoryShorts20({ userId, parentProjectId, onClose })
     try {
       const { data: parentPublication, error: parentPubError } = await supabase.from("gv_video_publications")
         .select("id,scheduled_at,status").eq("user_id", userId).eq("music_story_project_id", parentProjectId)
-        .eq("source_type", "music_story").not("scheduled_at", "is", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
+        .eq("source_type", "music_story").eq("status", "scheduled").not("scheduled_at", "is", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (parentPubError) throw parentPubError;
       if (!parentPublication?.scheduled_at) throw new Error("Jadwalkan video utama terlebih dahulu di Publikasi YouTube. Jadwal 20 Shorts dihitung dari waktu tayang video utama.");
       const { data: existing, error: existingError } = await supabase.from("gv_video_publications")
@@ -286,7 +286,7 @@ export default function MusicStoryShorts20({ userId, parentProjectId, onClose })
         {batch && <div style={{ marginTop: 16 }}>
           <strong>Progres render: {completedCount}/20 selesai · {queuedCount} dalam antrean/proses</strong>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 8, marginTop: 8 }}>
-            {children.sort((a,b) => Number(a.analysis_data?.shorts_index || 0) - Number(b.analysis_data?.shorts_index || 0)).map(child => <div key={child.id} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 8 }}>
+            {[...children].sort((a,b) => Number(a.analysis_data?.shorts_index || 0) - Number(b.analysis_data?.shorts_index || 0)).map(child => <div key={child.id} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 8 }}>
               <strong>Short {child.analysis_data?.shorts_index || "?"}</strong>
               <div>{child.render_status || "draft"} · {Number(child.render_progress || 0)}%</div>
               {child.render_error && <small style={{ color: "var(--danger)" }}>{child.render_error}</small>}
