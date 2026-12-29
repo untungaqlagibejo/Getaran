@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from music_story_analysis import analyze_audio_features, manual_lyrics_segments, score_emotions, summarize_story, validate_transcript_quality
+from music_story_analysis import analyze_audio_features, manual_lyrics_segments, split_long_transcript_segments, score_emotions, summarize_story, validate_transcript_quality
 
 class MusicStoryAnalysisTests(unittest.TestCase):
     def test_indonesian_heartbreak(self):
@@ -81,6 +81,19 @@ class MusicStoryAnalysisTests(unittest.TestCase):
         self.assertEqual(transcript[0]["start"], 0.0)
         self.assertEqual(transcript[-1]["end"], 60.0)
         self.assertNotEqual(transcript[0]["text"], transcript[-1]["text"])
+
+    def test_long_automatic_transcript_is_split_for_scene_timing(self):
+        transcript = [{
+            "start": 0.0, "end": 60.0,
+            "text": "Aku wis tau ngrasakne jerune kedanan ngrasakne bundase kelaran nangisi ning ra ketaran aku ngiyani omongmu",
+            "avg_logprob": -0.3, "compression_ratio": 1.1, "no_speech_prob": 0.05,
+        }]
+        parts = split_long_transcript_segments(transcript)
+        self.assertGreater(len(parts), 1)
+        self.assertLessEqual(max(len(item["text"].split()) for item in parts), 6)
+        self.assertEqual(parts[0]["start"], 0.0)
+        self.assertEqual(parts[-1]["end"], 60.0)
+        self.assertNotEqual(parts[0]["text"], parts[-1]["text"])
 
     def test_manual_lyrics_reject_empty_text(self):
         with self.assertRaisesRegex(RuntimeError, "Lirik manual kosong"):
