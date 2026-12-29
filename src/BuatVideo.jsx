@@ -1639,7 +1639,6 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       const storyBeat = buildStoryBeat(index, sceneCount, sceneConcept, fullLyrics);
       const previousLocations = currentScenes.map(item => item.environmentBible).filter(Boolean);
       const previousDirections = currentScenes.map(item => item.sceneDirection);
-      const relationshipBreakup = isRelationshipBreakupStory(fullLyrics + " " + sceneConcept);
       // Pindah lokasi mengikuti babak cerita, bukan setiap tiga klip secara acak.
       const locationTransitionFromPrevious = Boolean(previousScene && index > 0 && index % 7 === 0);
       const continuation = previousScene && !locationTransitionFromPrevious
