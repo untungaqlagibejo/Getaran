@@ -54,9 +54,9 @@ function readAudioDuration(file) {
 
 function buildAutomaticStory(title, lyrics = "") {
   const song = String(title || "").trim();
-  const source = String(lyrics || "").replace(/\\s+/g, " ").trim();
+  const source = String(lyrics || "").replace(/\s+/g, " ").trim();
   const text = (song + " " + source).toLowerCase();
-  const hasBreakup = /perpisah|berpisah|kehilangan|ditinggal|mantan|tak bersama|berakhir|ora\\s*maksane|merelakan|mengikhlaskan/.test(text);
+  const hasBreakup = /perpisah|berpisah|kehilangan|ditinggal|mantan|tak bersama|berakhir|ora\s*maksane|merelakan|mengikhlaskan/.test(text);
   const hasLonging = /rindu|kangen|menunggu|menanti|ngenteni|jarak|kembali|pulang/.test(text);
   const hasBetrayal = /luka|kecewa|bohong|palsu|khianat|air mata|terluka/.test(text);
   const hasHope = /mimpi|harapan|berjuang|perjuang|bangkit|usaha|masa depan/.test(text);
@@ -114,7 +114,7 @@ function buildContinuationFromPreviousClip(explanation, sceneNumber) {
   const section = (labels, nextLabels) => {
     const labelPattern = labels.join("|");
     const nextPattern = nextLabels.join("|");
-    const match = source.match(new RegExp("(?:^|\\s)(?:" + labelPattern + ")\\s*:?\\s*([\\s\\S]*?)(?=\\s*(?:" + nextPattern + ")\\s*:|$)", "i"));
+    const match = source.match(new RegExp("(?:^|\s)(?:" + labelPattern + ")\s*:?\s*([\s\\S]*?)(?=\s*(?:" + nextPattern + ")\s*:|$)", "i"));
     return match ? match[1].replace(/^[-*•\s]+|[-*•\s]+$/g, "").trim() : "";
   };
   const action = section(["Aksi karakter", "Aksi"], ["Posisi serta arah gerak di akhir klip", "Posisi akhir karakter", "Kondisi lokasi", "Pergerakan kamera", "Gerakan kamera", "Perubahan penting"]);
