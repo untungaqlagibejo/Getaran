@@ -139,24 +139,35 @@ def transcribe_lyrics(audio_path):
 
 
 def manual_lyrics_segments(lyrics, duration):
-    """Create approximate time ranges for user-supplied lyrics when ASR is unavailable."""
-    lines = [re.sub(r"\s+", " ", line).strip() for line in str(lyrics or "").splitlines()]
-    lines = [line for line in lines if line]
-    if not lines:
-        lines = [part.strip() for part in re.split(r"(?<=[.!?])\s+", str(lyrics or "")) if part.strip()]
-    if not lines:
+    """Split pasted lyrics into short, time-aligned phrases instead of one full-song segment."""
+    source_lines = [re.sub(r"\s+", " ", line).strip() for line in str(lyrics or "").splitlines()]
+    source_lines = [line for line in source_lines if line]
+    if not source_lines:
+        source_lines = [part.strip() for part in re.split(r"(?<=[.!?;])\s+", str(lyrics or "")) if part.strip()]
+    if not source_lines:
         raise RuntimeError("Lirik manual kosong. Tempelkan lirik sebelum analisis ulang.")
-    segment_length = float(duration) / len(lines)
+
+    phrases = []
+    for line in source_lines:
+        # Preserve meaningful user-entered lyric lines, but break a pasted paragraph
+        # into short phrases so every 10-second scene does not receive the whole song.
+        words = line.split()
+        if len(words) <= 8:
+            phrases.append(line)
+            continue
+        phrases.extend(" ".join(words[offset:offset + 6]) for offset in range(0, len(words), 6))
+
+    segment_length = float(duration) / len(phrases)
     return [
         {
             "start": round(index * segment_length, 3),
             "end": round(min(float(duration), (index + 1) * segment_length), 3),
-            "text": line,
+            "text": phrase,
             "avg_logprob": 0.0,
             "compression_ratio": 0.0,
             "no_speech_prob": 0.0,
         }
-        for index, line in enumerate(lines)
+        for index, phrase in enumerate(phrases)
     ]
 
 def validate_transcript_quality(transcript, language, language_probability):
