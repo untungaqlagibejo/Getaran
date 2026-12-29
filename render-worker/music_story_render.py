@@ -253,9 +253,16 @@ def render(project):
         audio_path = folder / "music-source"
         download_object(audio_storage_path, audio_path, drive_token)
         audio_duration = probe_duration(audio_path)
-        duration_mismatch = (audio_duration + 0.1 < duration) if TEST_MODE else (abs(audio_duration - duration) > 1.5)
-        if duration_mismatch:
-            raise RuntimeError(f"Durasi audio aktual ({audio_duration:.2f}s) tidak mencukupi atau berbeda jauh dari durasi render ({duration:.2f}s).")
+        analysis_data = project.get("analysis_data") or {}
+        is_music_story_short = analysis_data.get("workflow_type") == "music_story_short"
+        audio_start_seconds = float(analysis_data.get("short_audio_start_seconds") or 0)
+        if is_music_story_short:
+            if not math.isfinite(audio_start_seconds) or audio_start_seconds < 0 or audio_start_seconds + duration > audio_duration + 0.1:
+                raise RuntimeError("Rentang potongan musik Shorts berada di luar durasi audio sumber.")
+        else:
+            duration_mismatch = (audio_duration + 0.1 < duration) if TEST_MODE else (abs(audio_duration - duration) > 1.5)
+            if duration_mismatch:
+                raise RuntimeError(f"Durasi audio aktual ({audio_duration:.2f}s) tidak mencukupi atau berbeda jauh dari durasi render ({duration:.2f}s).")
         clip_paths = []
         for index, scene in enumerate(scenes):
             clip = folder / f"scene-{index + 1:03d}.mp4"
@@ -275,7 +282,10 @@ def render(project):
             clip_paths.append(clip)
         patch_project({"render_progress": 25, "updated_at": datetime.now(timezone.utc).isoformat()})
         filters = []
-        command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(audio_path)]
+        command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+        if is_music_story_short and audio_start_seconds > 0:
+            command += ["-ss", f"{audio_start_seconds:.5f}"]
+        command += ["-i", str(audio_path)]
         scene_durations = [float(scene["seconds"]) for scene in scenes]
         for clip in clip_paths:
             command += ["-i", str(clip)]
