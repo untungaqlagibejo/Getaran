@@ -162,9 +162,9 @@ def ensure_drive_folder(name, parent_id, token):
     return created["id"]
 
 
-def upload_to_drive(source, filename, token):
+def upload_to_drive(source, filename, token, output_folder="Video Hasil Render"):
     parent_id = None
-    for folder_name in ("GV", "Music Story", "Video Hasil Render"):
+    for folder_name in ("GV", "Music Story", output_folder):
         parent_id = ensure_drive_folder(folder_name, parent_id, token)
     metadata = {"name": filename, "mimeType": "video/mp4", "parents": [parent_id]}
     session = HTTP.post(
@@ -252,6 +252,23 @@ def render(project):
         drive_token = get_drive_token()
         audio_path = folder / "music-source"
         download_object(audio_storage_path, audio_path, drive_token)
+        analysis = project.get("analysis_data") or {}
+        segment_start = analysis.get("audio_segment_start_seconds")
+        if segment_start is not None:
+            try:
+                segment_start = float(segment_start)
+            except (TypeError, ValueError):
+                raise RuntimeError("Penanda waktu musik untuk Short tidak valid.")
+            if not math.isfinite(segment_start) or segment_start < 0:
+                raise RuntimeError("Penanda waktu musik untuk Short tidak valid.")
+            source_audio = audio_path
+            audio_path = folder / "music-segment.m4a"
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-ss", f"{segment_start:.3f}", "-i", str(source_audio),
+                "-t", f"{duration:.3f}", "-vn", "-c:a", "aac", "-b:a", "160k",
+                str(audio_path),
+            ], check=True, timeout=300, capture_output=True, text=True)
         audio_duration = probe_duration(audio_path)
         duration_mismatch = (audio_duration + 0.1 < duration) if TEST_MODE else (abs(audio_duration - duration) > 1.5)
         if duration_mismatch:
@@ -334,7 +351,8 @@ def render(project):
         safe_title = "".join(ch if ch.isalnum() or ch in " ._-" else "-" for ch in str(project.get("title") or "Getaran Virtual")).strip(" .-_")
         filename = f"{safe_title or 'Getaran Virtual'}-{label}-{stamp}.mp4"
         drive_token = get_drive_token()
-        drive_file = upload_to_drive(output, filename, drive_token)
+        drive_folder = "Short Jadi" if aspect == "9:16" else "Video Hasil Render"
+        drive_file = upload_to_drive(output, filename, drive_token, drive_folder)
         drive_url = drive_file.get("webViewLink") or f"https://drive.google.com/file/d/{drive_file['id']}/view"
         patch_project({
             "render_status": "completed", "render_progress": 100, "render_error": None,

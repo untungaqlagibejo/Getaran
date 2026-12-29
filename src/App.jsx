@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import BuatVideo from "./BuatVideo";
 import BuatShort from "./BuatShort";
+import MusicStoryShorts20 from "./MusicStoryShorts20";
 
 
 function cleanYoutubeTitle(value) {
@@ -1737,6 +1738,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const [shortsCropUrl, setShortsCropUrl] = useState("");
   const [shortsCropCenter, setShortsCropCenter] = useState(50);
   const [shortsCropLoading, setShortsCropLoading] = useState(false);
+  const [shorts20ParentId, setShorts20ParentId] = useState("");
   const [subtitleEditorVideo, setSubtitleEditorVideo] = useState(null);
   const [subtitleDraft, setSubtitleDraft] = useState([]);
   const [subtitleSaving, setSubtitleSaving] = useState(false);
@@ -3086,6 +3088,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
               onChange={event => uploadVideoThumbnail(video, event)} />
           </>}
           {isFinishedVideoResults && video.render_status !== "failed" && <button type="button" className="video-result-download action-upload" disabled={youtubeUploadBusyId === video.id} onClick={() => uploadVideoDirectlyToYoutube(video)}>{youtubeUploadBusyId === video.id ? "Mengunggah ke YouTube..." : "↑ Upload ke YouTube"}</button>}
+          {isLandscapeResults && video.project_settings?.workflow_type === "music_story" && video.source_project_id && video.render_status === "completed" && <button type="button" className="video-result-download" onClick={() => setShorts20ParentId(video.source_project_id)}>✦ Buat 20 Shorts dari Flow</button>}
           {video.project_settings?.workflow_type === "music_story" && <button className="video-result-download action-delete" type="button"
             disabled={deletingId === video.id}
             onClick={() => deleteMusicStoryResult(video)}>{deletingId === video.id ? "Menghapus..." : "Hapus dari daftar"}</button>}
@@ -3226,6 +3229,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         </div>
       </div>
     </div>}
+    {shorts20ParentId && <MusicStoryShorts20 userId={userId} parentProjectId={shorts20ParentId} onClose={() => setShorts20ParentId("")} />}
   </section>;
 }
 
