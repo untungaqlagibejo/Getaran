@@ -96,6 +96,22 @@ function buildAutomaticStory(title, lyrics = "") {
     "ATURAN VISUAL: setiap klip harus memperlihatkan satu kejadian spesifik dengan tindakan, respons, dan perubahan keadaan. Utamakan percakapan tanpa dialog terdengar, interaksi dengan karakter pendukung, aktivitas bermakna, penggunaan properti, dan reaksi emosional. Jangan menjadikan berjalan, melangkah, berdiri, atau memandang kejauhan sebagai aksi utama berulang. Perjalanan fisik hanya digunakan jika benar-benar menjadi peristiwa penting dalam lirik.";
 }
 
+function buildCharacterRecommendations(title, lyrics, story) {
+  const source = (String(title || "") + " " + String(lyrics || "") + " " + String(story || "")).toLowerCase();
+  const inferred = inferSongCharacterGender(title, story);
+  const leadGender = inferred === "Wanita" ? "Wanita" : "Pria";
+  const partnerGender = leadGender === "Pria" ? "Wanita" : "Pria";
+  const relationship = /cinta|kekasih|pasangan|rindu|kangen|perpisah|berpisah|mantan|sayang|hati|menikah|suami|istri/.test(source);
+  const family = /ibu|bunda|ayah|bapak|anak|keluarga|putra|putri|orang tua/.test(source);
+  const struggle = /sahabat|teman|tolong|bantuan|bersama|berjuang|usaha|pekerjaan|mimpi|harapan/.test(source);
+  const cast = [{ id: "lead", gender: leadGender, role: "Tokoh utama — pusat sudut pandang dan perkembangan emosi cerita." }];
+  if (relationship) cast.push({ id: "partner", gender: partnerGender, role: "Pasangan / orang yang memiliki hubungan emosional dengan tokoh utama." });
+  if (struggle || relationship) cast.push({ id: "support", gender: leadGender === "Pria" ? "Wanita" : "Pria", role: "Sahabat atau orang terdekat yang memberi respons dan dukungan nyata." });
+  if (family) cast.push({ id: "family", gender: leadGender === "Pria" ? "Wanita" : "Pria", role: "Anggota keluarga yang terlibat langsung dalam konflik atau keputusan." });
+  if (cast.length < 2) cast.push({ id: "support", gender: partnerGender, role: "Karakter pendukung yang membantu perkembangan cerita melalui interaksi nyata." });
+  return cast;
+}
+
 function buildAutomaticEnvironment() { return ""; }
 
 function getConceptForScene(index, count, storyConcept) {
@@ -1213,6 +1229,8 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   const [trimSourceFile, setTrimSourceFile] = useState(null);
 
   const [storyConcept, setStoryConcept] = useState("");
+  const [characterRecommendations, setCharacterRecommendations] = useState([]);
+  const [charactersConfirmed, setCharactersConfirmed] = useState(false);
   const [analysisData, setAnalysisData] = useState({});
   const [analysisBusy, setAnalysisBusy] = useState(false);
   const [lyricsText, setLyricsText] = useState("");
@@ -1296,7 +1314,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   async function chooseMusic(file) {
     setMusic(file || null); setTrimSourceFile(file || null); setTrimmedMusicFile(null); setDuration(0); setScenes([]); setProjectId(""); setMusicPath(""); setEnvironmentBible(""); setStoryConcept("");
     setTrimBuffer(null); setTrimStart(0); setTrimEnd(0); setTrimStartText("00:00"); setTrimEndText("00:00");
-    setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null); setAnalysisData({}); setLyricsText(""); setLyricsEdited(false);
+    setStoryboardRevision(0); setStoryboardOrigin(""); setPromptAudit(null); setAnalysisData({}); setLyricsText(""); setLyricsEdited(false); setCharacterRecommendations([]); setCharactersConfirmed(false);
     setRenderInfo({ status: "not_started", progress: 0, outputUrl: "", error: "" }); setError(""); setNotice("");
     if (!file) return;
     try {
@@ -1521,7 +1539,9 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
   function generateStoryConcept() {
     const generated = buildAutomaticStory(title, lyricsText);
     setStoryConcept(generated);
-    setNotice("Sinopsis drama dibuat dengan mengacu pada lirik lagu. Periksa konsep cerita sebelum membuat prompt adegan.");
+    setCharacterRecommendations(buildCharacterRecommendations(title, lyricsText, generated));
+    setCharactersConfirmed(false);
+    setNotice("Sinopsis drama dan rekomendasi karakter dibuat berdasarkan lirik. Periksa serta konfirmasi karakter sebelum membuat prompt adegan.");
     setError("");
   }
 
@@ -1555,6 +1575,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       const audioAnalysis = analysisData?.audio_analysis;
       if (audioAnalysis?.status !== "completed") throw new Error("Analisis lagu belum selesai. Jalankan Analisis Lagu terlebih dahulu agar storyboard mengikuti lirik dan musik.");
       if (analysisData?.lyrics_confirmed !== true) throw new Error("Periksa dan konfirmasi lirik terlebih dahulu sebelum membuat drama.");
+      if (!charactersConfirmed || !characterRecommendations.length) throw new Error("Periksa dan konfirmasi rekomendasi karakter terlebih dahulu sebelum membuat prompt adegan.");
       const savedStory = storyConcept.trim();
       const isGenericAutoStory = !savedStory || /^video musik 16:9 dengan klip flow maksimal 10 detik\\.?$/i.test(savedStory) || /^bangun cerita visual yang selaras dengan tema lagu\\.?$/i.test(savedStory) || /mengangkat tema perjalanan emosional kehidupan\\./i.test(savedStory);
       const fullLyrics = String(lyricsText || audioAnalysis?.transcript_segments?.map(item => item?.text || "").join(" ") || "").trim();
@@ -1563,7 +1584,9 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       const activeStory = relationshipBreakup && (!savedStory || isGenericAutoStory || /^Konsep visual GV mengangkat tema/i.test(savedStory))
         ? 'Drama pendek tentang dua orang yang saling menyayangi, tetapi hubungan mereka tidak mungkin dipaksakan. Tokoh utama menghadapi keputusan pasangannya, mencoba memahami, menjalani percakapan terakhir, membiarkan pasangannya pergi, lalu belajar mengikhlaskan. Cerita harus memperlihatkan kejadian dan interaksi dua tokoh, bukan rangkaian gambar tokoh berjalan sendirian.'
         : storyBase;
-      const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStory);
+      const castInstruction = "DAFTAR PEMERAN YANG SUDAH DIKONFIRMASI: " + characterRecommendations.map((item, i) => (i + 1) + ". " + item.gender + " — " + item.role).join(" ") + " Gunakan jumlah dan gender pemeran ini secara konsisten. Jangan menambah atau mengganti pemeran utama tanpa alasan cerita. Setiap karakter pendukung harus melakukan interaksi yang relevan, bukan hanya menjadi latar.";
+      const activeStoryWithCast = activeStory + "\n\n" + castInstruction;
+      const activeEnvironment = environmentBible.trim() || buildAutomaticEnvironment(title, activeStoryWithCast);
       const index = nextIndex;
       const start = index * 10;
       const seconds = Math.min(10, Math.max(0.001, duration - start));
@@ -1576,7 +1599,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
             "Karakter musik: tempo " + (analyzedScene.tempo || "tidak diketahui") + ", energi " + (analyzedScene.energy || "sedang") + ", tekstur " + (analyzedScene.texture || "netral") + ".",
             "Arahan visual dari analisis audio: " + (analyzedScene.visual_direction || "")
           ].join(" ")
-        : getConceptForScene(index, sceneCount, activeStory);
+        : getConceptForScene(index, sceneCount, activeStoryWithCast);
       const storyBeat = buildStoryBeat(index, sceneCount, sceneConcept, fullLyrics);
       const previousLocations = currentScenes.map(item => item.environmentBible).filter(Boolean);
       const previousDirections = currentScenes.map(item => item.sceneDirection);
@@ -1586,9 +1609,9 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         ? buildContinuationFromPreviousClip(previousScene.clipExplanation, index + 1)
         : null;
       const sceneEnvironment = continuation?.environment
-        || buildSceneEnvironment(index, sceneCount, sceneConcept, activeStory, activeEnvironment, previousLocations, fullLyrics);
+        || buildSceneEnvironment(index, sceneCount, sceneConcept, activeStoryWithCast, activeEnvironment, previousLocations, fullLyrics);
       // Fakta posisi akhir klip sebelumnya tetap dipakai, tetapi tidak boleh menggantikan aksi baru dalam alur cerita.
-      const rawSceneDirection = buildSceneDirection(index, sceneCount, sceneConcept, activeStory, storyboardRevision + index, previousDirections, sceneEnvironment, fullLyrics);
+      const rawSceneDirection = buildSceneDirection(index, sceneCount, sceneConcept, activeStoryWithCast, storyboardRevision + index, previousDirections, sceneEnvironment, fullLyrics);
       const sceneDirection = rawSceneDirection;
       const scene = {
         number: index + 1, totalScenes: sceneCount, conceptCue: sceneConcept, start_seconds: start,
@@ -1603,8 +1626,8 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
         previousClipPath: previousScene?.clip_storage_path || previousScene?.videoPath || "",
         previousClipExplanation: previousScene?.clipExplanation || ""
       };
-      const inferredCharacter = buildAutomaticCharacter(title, activeStory, inferSongCharacterGender(title, activeStory));
-      scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, activeStory, activeEnvironment, renderAspectRatio, currentScenes.length);
+      const inferredCharacter = buildAutomaticCharacter(title, activeStoryWithCast, characterRecommendations[0]?.gender || inferSongCharacterGender(title, activeStory));
+      scene.prompt = makePrompt(scene, inferredCharacter, visualStyle, activeStoryWithCast, activeEnvironment, renderAspectRatio, currentScenes.length);
       if (!scene.prompt || !scene.prompt.trim()) throw new Error("Prompt adegan " + (index + 1) + " kosong.");
       const next = currentScenes.map((item, itemIndex) => itemIndex === index ? scene : item);
       const batchIssues = validateStoryboardBatch([scene]);
@@ -1612,7 +1635,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       if (!projectId) throw new Error("Simpan Proyek & Musik terlebih dahulu sebelum membuat prompt.");
       const { data: savedPromptRows, error: saveError } = await supabase.from("gv_music_story_projects").update({
         story_concept: activeStory,
-        analysis_data: { ...analysisData, visual_style: visualStyle, environment_bible: activeEnvironment, clip_limit_seconds: 10, visual_aspect_ratio: renderAspectRatio },
+        analysis_data: { ...analysisData, visual_style: visualStyle, environment_bible: activeEnvironment, character_recommendations: characterRecommendations, characters_confirmed: true, clip_limit_seconds: 10, visual_aspect_ratio: renderAspectRatio },
         storyboard_data: next, status: "storyboard_ready"
       }).eq("id", projectId).eq("user_id", userId).select("id");
       if (saveError) throw saveError;
@@ -1723,7 +1746,7 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
       const { data, error: dbError } = await supabase.from("gv_music_story_projects").select("*").eq("id", id).eq("user_id", userId).single();
       if (dbError) throw dbError;
       setProjectId(data.id); setTitle(data.title || ""); setDuration(Number(data.duration_seconds || 0)); setStoryConcept(data.story_concept || ""); setAnalysisData(data.analysis_data || {}); setLyricsText(data.lyrics_text || ""); setLyricsEdited(false); 
-      setMusicPath(data.audio_storage_path || ""); setMusic(null); setTrimSourceFile(null); setTrimmedMusicFile(null); setTrimBuffer(null);
+      setCharacterRecommendations(Array.isArray(data.analysis_data?.character_recommendations) ? data.analysis_data.character_recommendations : buildCharacterRecommendations(data.title, data.lyrics_text, data.story_concept)); setCharactersConfirmed(data.analysis_data?.characters_confirmed === true); setMusicPath(data.audio_storage_path || ""); setMusic(null); setTrimSourceFile(null); setTrimmedMusicFile(null); setTrimBuffer(null);
       setEnvironmentBible(data.analysis_data?.environment_bible || "");
       const profile = data.analysis_data?.character || {};
       setCharacter({ name: profile.name || "", age: profile.age || "", gender: profile.gender || "Pria", face: profile.face || "", hair: profile.hair || "", skin: profile.skin || "", body: profile.body || "", outfit: profile.outfit || "", notes: profile.notes || "", portraitPrompt: profile.portraitPrompt || "", bodyPrompt: profile.bodyPrompt || "" });
@@ -1916,11 +1939,33 @@ export default function BuatVideo({ userId, initialMusicFile = null, initialProj
     </div>
 
     <div style={{ ...panelStyle, marginTop: 16 }}>
+      <div className="card-kicker">04 / REKOMENDASI KARAKTER</div>
+      <h3>Siapkan pemeran cerita</h3>
+      <p style={{ fontSize: 13, opacity: .75 }}>Setelah lirik dikonfirmasi, buat rekomendasi jumlah karakter, gender, dan peran. Mas dapat mengubahnya sebelum prompt adegan dibuat.</p>
+      <button type="button" onClick={() => { setCharacterRecommendations(buildCharacterRecommendations(title, lyricsText, storyConcept || buildAutomaticStory(title, lyricsText))); setCharactersConfirmed(false); setNotice("Rekomendasi karakter diperbarui. Periksa lalu konfirmasi."); setError(""); }} disabled={!analysisData?.lyrics_confirmed || !lyricsText.trim()} style={{ ...buttonStyle, opacity: !analysisData?.lyrics_confirmed || !lyricsText.trim() ? .5 : 1 }}>Analisis & Rekomendasikan Karakter</button>
+      {characterRecommendations.length > 0 && <div style={{ marginTop: 12 }}>
+        <strong>Total karakter: {characterRecommendations.length}</strong>
+        {characterRecommendations.map((item, index) => <div key={item.id || index} style={{ borderTop: "1px solid var(--border)", paddingTop: 10, marginTop: 10 }}>
+          <strong>Karakter {index + 1}</strong>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(110px, 150px) 1fr", gap: 8, marginTop: 7 }}>
+            <select aria-label={"Gender karakter " + (index + 1)} value={item.gender} onChange={e => { setCharacterRecommendations(current => current.map((row, i) => i === index ? { ...row, gender: e.target.value } : row)); setCharactersConfirmed(false); }} style={inputStyle}><option>Pria</option><option>Wanita</option></select>
+            <input aria-label={"Peran karakter " + (index + 1)} value={item.role} onChange={e => { setCharacterRecommendations(current => current.map((row, i) => i === index ? { ...row, role: e.target.value } : row)); setCharactersConfirmed(false); }} style={inputStyle}/>
+          </div>
+          <button type="button" style={{ ...buttonStyle, marginTop: 7, background: "#667085" }} onClick={() => { setCharacterRecommendations(current => current.filter((_, i) => i !== index)); setCharactersConfirmed(false); }}>Hapus karakter</button>
+        </div>)}
+        <button type="button" style={{ ...buttonStyle, marginTop: 10, background: "#475467" }} onClick={() => { setCharacterRecommendations(current => [...current, { id: "extra-" + Date.now(), gender: "Wanita", role: "Karakter pendukung — tuliskan keterlibatan dalam cerita." }]); setCharactersConfirmed(false); }}>+ Tambah karakter</button>
+        <button type="button" style={{ ...buttonStyle, marginTop: 10, marginLeft: 8, background: charactersConfirmed ? "#16803d" : "#7f56d9" }} disabled={!characterRecommendations.length || characterRecommendations.some(item => !item.role.trim())} onClick={async () => { const nextAnalysis = { ...analysisData, character_recommendations: characterRecommendations, characters_confirmed: true }; const { error: saveError } = await supabase.from("gv_music_story_projects").update({ analysis_data: nextAnalysis, updated_at: new Date().toISOString() }).eq("id", projectId).eq("user_id", userId); if (saveError) { setError("Gagal menyimpan rekomendasi karakter: " + saveError.message); return; } setAnalysisData(nextAnalysis); setCharactersConfirmed(true); setNotice("Rekomendasi " + characterRecommendations.length + " karakter berhasil dikonfirmasi dan disimpan."); setError(""); }}>Konfirmasi & Simpan Karakter</button>
+        {charactersConfirmed && <p style={{ color: "#16803d", fontSize: 12 }}>✓ Pemeran sudah dikonfirmasi dan akan menjadi acuan prompt adegan.</p>}
+      </div>}
+    </div>
+
+    <div style={{ ...panelStyle, marginTop: 16 }}>
       <div className="card-kicker">04 / PROMPT ADEGAN GOOGLE FLOW</div>
       <h3>Siapkan video latar</h3>
       <p style={{ fontSize: 13, opacity: .75, margin: "0 0 10px" }}>Setelah analisis lagu selesai, GV menyusun cerita visual dan prompt berdasarkan potongan lirik, emosi, tempo, dan dinamika musik. Identitas karakter mengikuti gambar referensi yang Mas gunakan langsung di Google Flow.</p>
-      <p style={{ fontSize: 12, opacity: .72, margin: "0 0 12px" }}>Setelah proyek disimpan dan analisis lagu selesai, buat Prompt Adegan 1. Buat klip 10 detik di Google Flow (Omni 1.2 Flash, {renderAspectRatio === "9:16" ? "9:16" : "16:9"}, 360p), lalu unggah hasilnya. Prompt adegan berikutnya terbuka bertahap setelah klip sebelumnya diunggah dan penjelasan hasilnya diisi.</p>
-      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || !projectId || analysisData?.audio_analysis?.status !== "completed" || analysisData?.lyrics_confirmed !== true || busy || scenes.length > 0 && scenes.every(scene => String(scene.prompt || "").trim()) || (scenes.findIndex(scene => !String(scene.prompt || "").trim()) > 0 && (!(scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].clip_storage_path || scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].videoPath) || !String(scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].clipExplanation || "").trim()))} style={{ ...buttonStyle, marginTop: 2, opacity: !readyToPlan || !projectId || analysisData?.lyrics_confirmed !== true || busy ? .55 : 1 }}>{busy ? "Membuat Prompt..." : scenes.length > 0 && scenes.every(scene => String(scene.prompt || "").trim()) ? "Semua Prompt Selesai" : scenes.findIndex(scene => !String(scene.prompt || "").trim()) === 0 ? "Buat Prompt Adegan 1" : "Buat Prompt Adegan " + (scenes.findIndex(scene => !String(scene.prompt || "").trim()) + 1)}</button>
+      <p style={{ fontSize: 12, opacity: .72, margin: "0 0 12px" }}>Setelah analisis lagu dan rekomendasi karakter dikonfirmasi, buat Prompt Adegan 1. Buat klip 10 detik di Google Flow (Omni 1.2 Flash, {renderAspectRatio === "9:16" ? "9:16" : "16:9"}, 360p), lalu unggah hasilnya. Prompt adegan berikutnya terbuka bertahap setelah klip sebelumnya diunggah dan penjelasan hasilnya diisi.</p>
+      <button type="button" onClick={generateStoryboard} disabled={!readyToPlan || !projectId || analysisData?.audio_analysis?.status !== "completed" || analysisData?.lyrics_confirmed !== true || !charactersConfirmed || busy || scenes.length > 0 && scenes.every(scene => String(scene.prompt || "").trim()) || (scenes.findIndex(scene => !String(scene.prompt || "").trim()) > 0 && (!(scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].clip_storage_path || scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].videoPath) || !String(scenes[scenes.findIndex(scene => !String(scene.prompt || "").trim()) - 1].clipExplanation || "").trim()))} style={{ ...buttonStyle, marginTop: 2, opacity: !readyToPlan || !projectId || analysisData?.lyrics_confirmed !== true || busy ? .55 : 1 }}>{busy ? "Membuat Prompt..." : scenes.length > 0 && scenes.every(scene => String(scene.prompt || "").trim()) ? "Semua Prompt Selesai" : scenes.findIndex(scene => !String(scene.prompt || "").trim()) === 0 ? "Buat Prompt Adegan 1" : "Buat Prompt Adegan " + (scenes.findIndex(scene => !String(scene.prompt || "").trim()) + 1)}</button>
+      {!charactersConfirmed && <p style={{ fontSize: 12, color: "#b54708", margin: "8px 0 0" }}>Konfirmasi rekomendasi karakter terlebih dahulu untuk membuka pembuatan prompt.</p>}
       {!projectId && <p style={{ fontSize: 12, opacity: .7, margin: "8px 0 0" }}>Simpan Proyek & Musik terlebih dahulu untuk membuka pembuatan prompt.</p>}
     </div>
 
