@@ -366,8 +366,8 @@ def render(project):
                         if not chunk:
                             break
                         buffer += chunk
-                        while b"\\n" in buffer:
-                            raw_line, buffer = buffer.split(b"\\n", 1)
+                        while b"\n" in buffer:
+                            raw_line, buffer = buffer.split(b"\n", 1)
                             line = raw_line.decode("utf-8", errors="replace").strip()
                             if "=" not in line:
                                 continue
