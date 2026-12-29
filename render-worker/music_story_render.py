@@ -448,6 +448,7 @@ def render(project):
         safe_title = "".join(ch if ch.isalnum() or ch in " ._-" else "-" for ch in str(project.get("title") or "Getaran Virtual")).strip(" .-_")
         filename = f"{safe_title or 'Getaran Virtual'}-{label}-{stamp}.mp4"
         CURRENT_STAGE = "upload_to_google_drive"
+        drive_folder = "Short Jadi" if aspect == "9:16" else "Video Hasil Render"
         log_event("drive_upload_started", filename=filename, folder=drive_folder)
         drive_token = get_drive_token()
         drive_file = upload_to_drive(output, filename, drive_token, drive_folder)
