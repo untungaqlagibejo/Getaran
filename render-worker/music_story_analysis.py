@@ -140,10 +140,10 @@ def transcribe_lyrics(audio_path):
 
 def manual_lyrics_segments(lyrics, duration):
     """Create approximate time ranges for user-supplied lyrics when ASR is unavailable."""
-    lines = [re.sub(r"\\s+", " ", line).strip() for line in str(lyrics or "").splitlines()]
+    lines = [re.sub(r"\s+", " ", line).strip() for line in str(lyrics or "").splitlines()]
     lines = [line for line in lines if line]
     if not lines:
-        lines = [part.strip() for part in re.split(r"(?<=[.!?])\\s+", str(lyrics or "")) if part.strip()]
+        lines = [part.strip() for part in re.split(r"(?<=[.!?])\s+", str(lyrics or "")) if part.strip()]
     if not lines:
         raise RuntimeError("Lirik manual kosong. Tempelkan lirik sebelum analisis ulang.")
     segment_length = float(duration) / len(lines)
