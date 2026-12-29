@@ -170,6 +170,28 @@ def manual_lyrics_segments(lyrics, duration):
         for index, phrase in enumerate(phrases)
     ]
 
+def split_long_transcript_segments(transcript, max_words=6):
+    """Break unusually long ASR segments into approximate phrases for scene-level lyric cues."""
+    result = []
+    for segment in transcript or []:
+        words = str(segment.get("text") or "").split()
+        start = float(segment.get("start") or 0.0)
+        end = max(start, float(segment.get("end") or start))
+        if len(words) <= 8 or end - start <= 15:
+            result.append(segment)
+            continue
+        chunks = [" ".join(words[offset:offset + max_words]) for offset in range(0, len(words), max_words)]
+        span = end - start
+        for index, phrase in enumerate(chunks):
+            result.append({
+                **segment,
+                "start": round(start + span * index / len(chunks), 3),
+                "end": round(start + span * (index + 1) / len(chunks), 3),
+                "text": phrase,
+            })
+    return result
+
+
 def validate_transcript_quality(transcript, language, language_probability):
     """Reject malformed or low-confidence ASR before it drives story generation."""
     text = " ".join(item.get("text", "") for item in transcript).strip()
@@ -342,6 +364,7 @@ def run_analysis():
                 transcription_quality = {"check": "manual", "segment_count": len(transcript)}
             else:
                 transcript, language, probability = transcribe_lyrics(source)
+                transcript = split_long_transcript_segments(transcript)
                 transcription_quality = validate_transcript_quality(transcript, language, probability)
             audio = analyze_audio_features(source, actual_duration)
             synopsis, scene_analysis, lyrics, theme, theme_scores = summarize_story(transcript, audio["sections"], actual_duration)
