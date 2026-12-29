@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import select
 import subprocess
 import tempfile
 import time
@@ -341,7 +342,76 @@ def render(project):
                     "-bufsize", str(video_bitrate * 2), "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output)]
         patch_project({"render_progress": 40, "updated_at": datetime.now(timezone.utc).isoformat()})
-        subprocess.run(command, check=True, timeout=5 * 60 * 60)
+        # FFmpeg's -progress stream reports encoded media time. Keep rendering on
+        # Railway and translate that stream into real project progress updates.
+        progress_command = command[:-1] + ["-progress", "pipe:1", "-nostats", command[-1]]
+        ffmpeg_log = folder / "ffmpeg-render.log"
+        print(json.dumps({"event": "ffmpeg_started", "project_id": PROJECT_ID,
+                          "duration_seconds": duration, "scene_count": len(clip_paths)}), flush=True)
+        started_at = time.monotonic()
+        last_db_update = 0.0
+        last_log = started_at
+        last_percent = 40
+        buffer = b""
+        progress_values = {}
+        with open(ffmpeg_log, "w", encoding="utf-8") as error_log:
+            process = subprocess.Popen(
+                progress_command, stdout=subprocess.PIPE, stderr=error_log, bufsize=0
+            )
+            try:
+                while True:
+                    ready, _, _ = select.select([process.stdout], [], [], 5)
+                    if ready:
+                        chunk = os.read(process.stdout.fileno(), 4096)
+                        if not chunk:
+                            break
+                        buffer += chunk
+                        while b"\\n" in buffer:
+                            raw_line, buffer = buffer.split(b"\\n", 1)
+                            line = raw_line.decode("utf-8", errors="replace").strip()
+                            if "=" not in line:
+                                continue
+                            key, value = line.split("=", 1)
+                            progress_values[key] = value
+                            if key == "progress":
+                                raw_time = progress_values.get("out_time_us") or progress_values.get("out_time_ms")
+                                if raw_time and raw_time not in ("N/A", "0"):
+                                    try:
+                                        encoded_seconds = max(0.0, int(raw_time) / 1_000_000)
+                                        percent = min(85, max(40, 40 + int(encoded_seconds / duration * 45)))
+                                        now = time.monotonic()
+                                        if percent > last_percent or now - last_db_update >= 5:
+                                            patch_project({"render_progress": percent,
+                                                           "updated_at": datetime.now(timezone.utc).isoformat()})
+                                            last_percent = max(last_percent, percent)
+                                            last_db_update = now
+                                        if now - last_log >= 30:
+                                            print(json.dumps({"event": "ffmpeg_progress",
+                                                              "progress": percent,
+                                                              "encoded_seconds": round(encoded_seconds, 2),
+                                                              "duration_seconds": duration}), flush=True)
+                                            last_log = now
+                                    except (TypeError, ValueError):
+                                        pass
+                                progress_values = {}
+                    return_code = process.poll()
+                    if return_code is not None and not ready:
+                        break
+                    if time.monotonic() - started_at > 5 * 60 * 60:
+                        process.kill()
+                        raise TimeoutError("FFmpeg melewati batas waktu render 5 jam.")
+                return_code = process.wait(timeout=30)
+            except Exception:
+                if process.poll() is None:
+                    process.kill()
+                process.wait()
+                raise
+        if return_code != 0:
+            error_text = ffmpeg_log.read_text(encoding="utf-8", errors="replace")[-4000:]
+            raise RuntimeError(f"FFmpeg gagal (exit {return_code}): {error_text or 'tidak ada detail error'}")
+        patch_project({"render_progress": 85, "updated_at": datetime.now(timezone.utc).isoformat()})
+        print(json.dumps({"event": "ffmpeg_completed",
+                          "elapsed_seconds": round(time.monotonic() - started_at, 1)}), flush=True)
         rendered_duration = probe_duration(output)
         if abs(rendered_duration - duration) > 0.35:
             raise RuntimeError(f"Durasi hasil render {rendered_duration:.2f}s tidak sesuai musik {duration:.2f}s.")
