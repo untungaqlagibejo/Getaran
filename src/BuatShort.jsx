@@ -40,9 +40,9 @@ function validateFlowClip(file) {
       const duration = Number(video.duration);
       const ratio = video.videoWidth / Math.max(1, video.videoHeight);
       URL.revokeObjectURL(url);
-      if (!Number.isFinite(duration) || Math.abs(duration - 10) > 0.55) {
-        reject(new Error("Klip Flow harus berdurasi 10 detik."));
-      } else if (!video.videoWidth || !video.videoHeight || Math.abs(ratio - 9 / 16) > 0.025) {
+      if (!Number.isFinite(duration) || Math.abs(duration - 10) > 0.15) {
+        reject(new Error("Klip Flow harus berdurasi 10 detik (toleransi 0,15 detik)."));
+      } else if (!video.videoWidth || !video.videoHeight || Math.abs(ratio - 9 / 16) > 0.01) {
         reject(new Error("Klip Flow harus vertikal 9:16."));
       } else resolve({ duration, width: video.videoWidth, height: video.videoHeight });
     };
