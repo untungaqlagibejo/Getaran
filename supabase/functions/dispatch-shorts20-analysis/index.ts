@@ -44,6 +44,9 @@ Deno.serve(async (req: Request) => {
 
     const analysisData = project.project_settings && typeof project.project_settings === "object" ? project.project_settings : {};
     const duration = Number(analysisData.source_duration_seconds || 0);
+    if (analysisData.project_type !== "shorts20_source" || project.aspect_ratio !== "9:16") {
+      return json({ error: "Proyek ini bukan proyek sumber Shorts 20." }, 409);
+    }
     const source = analysisData.short_video_source && typeof analysisData.short_video_source === "object"
       ? analysisData.short_video_source : {};
     const storagePath = String(source.storage_path || "");
