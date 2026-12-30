@@ -257,7 +257,7 @@ def run():
             headers={**HEADERS, "Content-Type": "application/json", "Prefer": "return=minimal"})
         print(json.dumps({"success": True, "project_id": PROJECT_ID, "package_count": len(packages)}, ensure_ascii=False))
     except Exception as error:
-        failed = dict(project.get("analysis_data") or {})
+        failed = dict(project.get("project_settings") or {})
         failed["short_video_analysis"] = {"status": "failed", "engine": "local-whisper+blip-base-v1",
             "error": str(error)[:1500], "failed_at": now()}
         patch_analysis(failed)
