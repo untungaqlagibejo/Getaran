@@ -397,7 +397,7 @@ export default function BuatShort({ userId }) {
             return <article key={item.index} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, minWidth: 0 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                 <strong>Short {String(item.index).padStart(2, "0")}</strong>
-                <small>{Number(item.duration_seconds).toFixed(1)} detik</small>
+                <small>{clock(item.start_seconds)}–{clock(item.end_seconds)} sumber · {Number(item.duration_seconds).toFixed(1)} detik</small>
               </div>
               <h4 style={{ margin: "8px 0" }}>{item.title}</h4>
               <p style={{ fontSize: 12, opacity: .8 }}>{item.lyric_excerpt}</p>
