@@ -36,14 +36,14 @@ Deno.serve(async (req: Request) => {
     if (!/^[0-9a-f-]{36}$/i.test(projectId)) return json({ error: "ID proyek tidak valid." }, 400);
 
     const { data: project, error: projectError } = await client
-      .from("gv_music_story_projects")
-      .select("id,user_id,duration_seconds,analysis_data")
+      .from("gv_video_projects")
+      .select("id,user_id,aspect_ratio,status,project_settings")
       .eq("id", projectId).eq("user_id", user.id).maybeSingle();
     if (projectError) return json({ error: projectError.message }, 500);
     if (!project) return json({ error: "Proyek tidak ditemukan atau bukan milik akun ini." }, 404);
 
-    const duration = Number(project.duration_seconds || 0);
-    const analysisData = project.analysis_data && typeof project.analysis_data === "object" ? project.analysis_data : {};
+    const analysisData = project.project_settings && typeof project.project_settings === "object" ? project.project_settings : {};
+    const duration = Number(analysisData.source_duration_seconds || 0);
     const source = analysisData.short_video_source && typeof analysisData.short_video_source === "object"
       ? analysisData.short_video_source : {};
     const storagePath = String(source.storage_path || "");
@@ -62,8 +62,8 @@ Deno.serve(async (req: Request) => {
         status: "queued", engine: "local-whisper+blip-base-v1", queued_at: new Date().toISOString(),
       },
     };
-    const { error: queueError } = await client.from("gv_music_story_projects")
-      .update({ analysis_data: queuedData, updated_at: new Date().toISOString() })
+    const { error: queueError } = await client.from("gv_video_projects")
+      .update({ project_settings: queuedData, updated_at: new Date().toISOString() })
       .eq("id", project.id).eq("user_id", user.id);
     if (queueError) return json({ error: "Gagal menyiapkan analisis: " + queueError.message }, 500);
 
