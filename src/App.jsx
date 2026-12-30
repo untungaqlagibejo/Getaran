@@ -2634,9 +2634,20 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
     ? videos
     : activeRatio === "Semua"
       ? videos : videos.filter(video => String(video.aspect_ratio || "").includes(activeRatio));
-  const visibleVideos = activeCategory === "Semua"
+  const visibleVideos = (activeCategory === "Semua"
     ? ratioVideos
-    : ratioVideos.filter(video => displayCategory(video.category) === activeCategory);
+    : ratioVideos.filter(video => displayCategory(video.category) === activeCategory))
+    .map((video, index) => ({ video, index }))
+    .sort((a, b) => {
+      const getPublication = video => youtubePublicationStatus[video.source_project_id || video.id];
+      const isUploaded = video => {
+        const publication = getPublication(video);
+        return Boolean(publication?.youtube_video_id)
+          && ["published", "scheduled"].includes(publication.status);
+      };
+      return Number(isUploaded(a.video)) - Number(isUploaded(b.video)) || a.index - b.index;
+    })
+    .map(item => item.video);
 
   async function uploadVideoThumbnail(video, event) {
     const file = event.target.files?.[0];
