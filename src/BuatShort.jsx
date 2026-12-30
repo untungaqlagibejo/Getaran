@@ -184,6 +184,8 @@ export default function BuatShort({ userId }) {
             rows.forEach(row => { map[row.id] = row; });
             setChildren(map);
           }
+        } else if (active) {
+          setChildren({});
         }
       } finally { inFlight = false; }
     };
@@ -372,7 +374,7 @@ export default function BuatShort({ userId }) {
       {loadingProjects ? <p>Memuat proyek...</p> : projects.length ? <div style={{ display: "grid", gap: 8 }}>
         {projects.map(row => <button key={row.id} type="button" className="video-result-download"
           style={{ display: "flex", justifyContent: "space-between", textAlign: "left", gap: 12, padding: 12, border: project?.id === row.id ? "2px solid var(--accent)" : undefined }}
-          onClick={() => { setProject(row); setError(""); setMessage(""); }}>
+          onClick={() => { setChildren({}); setProject(row); setError(""); setMessage(""); }}>
           <span><strong>{row.title}</strong><small style={{ display: "block", opacity: .7 }}>{clock(row.project_settings?.source_duration_seconds)} · {row.project_settings?.short_video_analysis?.status || "belum dianalisis"}</small></span>
           <span>{row.project_settings?.shorts20?.packages?.length || 0}/20 paket</span>
         </button>)}
