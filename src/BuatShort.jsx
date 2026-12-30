@@ -1,195 +1,451 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabaseClient";
-import BuatVideo from "./BuatVideo";
+
+const TOTAL_SHORTS = 20;
+
+function safeName(value) {
+  return String(value || "short-video.mp4").replace(/[^a-zA-Z0-9._-]+/g, "-").slice(-120);
+}
 
 function clock(value) {
-  const n = Math.max(0, Math.floor(Number(value) || 0));
-  return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+  const seconds = Math.max(0, Math.floor(Number(value) || 0));
+  return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
 }
 
-function parseClock(value) {
-  const match = String(value).trim().match(/^(\d{1,3}):(\d{1,2})$/);
-  if (!match || Number(match[2]) > 59) return null;
-  return Number(match[1]) * 60 + Number(match[2]);
+function readVideo(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      const result = { duration: Number(video.duration), width: video.videoWidth, height: video.videoHeight };
+      URL.revokeObjectURL(url);
+      if (!Number.isFinite(result.duration) || result.duration < 200 || result.duration > 3600) {
+        reject(new Error("Video sumber harus berdurasi minimal 3 menit 20 detik dan maksimal 60 menit."));
+      } else if (!result.width || !result.height) {
+        reject(new Error("Dimensi video sumber tidak dapat dibaca."));
+      } else resolve(result);
+    };
+    video.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Video tidak dapat dibuka browser.")); };
+    video.src = url;
+  });
 }
 
-function wavBlob(buffer, start, end) {
-  const rate = buffer.sampleRate;
-  const first = Math.max(0, Math.floor(start * rate));
-  const last = Math.min(buffer.length, Math.floor(end * rate));
-  const length = last - first;
-  const channels = buffer.numberOfChannels;
-  if (length < rate) throw new Error("Potongan musik minimal 1 detik.");
-  const bytes = 2;
-  const ab = new ArrayBuffer(44 + length * channels * bytes);
-  const view = new DataView(ab);
-  const write = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
-  write(0, "RIFF");
-  view.setUint32(4, 36 + length * channels * bytes, true);
-  write(8, "WAVE"); write(12, "fmt ");
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true);
-  view.setUint16(22, channels, true); view.setUint32(24, rate, true);
-  view.setUint32(28, rate * channels * bytes, true);
-  view.setUint16(32, channels * bytes, true); view.setUint16(34, 16, true);
-  write(36, "data"); view.setUint32(40, length * channels * bytes, true);
-  let offset = 44;
-  for (let i = first; i < last; i++) {
-    for (let channel = 0; channel < channels; channel++) {
-      const sample = Math.max(-1, Math.min(1, buffer.getChannelData(channel)[i]));
-      view.setInt16(offset, sample < 0 ? sample * 32768 : sample * 32767, true);
-      offset += 2;
-    }
-  }
-  return new Blob([ab], { type: "audio/wav" });
+function validateFlowClip(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      const duration = Number(video.duration);
+      const ratio = video.videoWidth / Math.max(1, video.videoHeight);
+      URL.revokeObjectURL(url);
+      if (!Number.isFinite(duration) || Math.abs(duration - 10) > 0.55) {
+        reject(new Error("Klip Flow harus berdurasi 10 detik."));
+      } else if (!video.videoWidth || !video.videoHeight || Math.abs(ratio - 9 / 16) > 0.025) {
+        reject(new Error("Klip Flow harus vertikal 9:16."));
+      } else resolve({ duration, width: video.videoWidth, height: video.videoHeight });
+    };
+    video.onerror = () => { URL.revokeObjectURL(url); reject(new Error("File video Flow tidak dapat dibaca.")); };
+    video.src = url;
+  });
 }
 
 export default function BuatShort({ userId }) {
   const [sourceFile, setSourceFile] = useState(null);
-  const [buffer, setBuffer] = useState(null);
-  const [start, setStart] = useState(0);
-  const [end, setEnd] = useState(0);
-  const [startText, setStartText] = useState("00:00");
-  const [endText, setEndText] = useState("00:00");
-  const [musicFile, setMusicFile] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [trimPreviewUrl, setTrimPreviewUrl] = useState("");
-  const [continueToCreate, setContinueToCreate] = useState(false);
-  const [savedProjects, setSavedProjects] = useState([]);
+  const [sourceDuration, setSourceDuration] = useState(0);
+  const [project, setProject] = useState(null);
+  const [projects, setProjects] = useState([]);
+  const [children, setChildren] = useState({});
   const [loadingProjects, setLoadingProjects] = useState(true);
-  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [uploadingIndex, setUploadingIndex] = useState(0);
+  const [renderingIndex, setRenderingIndex] = useState(0);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const packages = useMemo(() => {
+    const rows = project?.analysis_data?.shorts20?.packages;
+    return Array.isArray(rows) ? rows : [];
+  }, [project?.analysis_data]);
+
+  async function getDriveToken() {
+    const { data, error: tokenError } = await supabase.functions.invoke("music-story-drive-worker-token", {
+      body: { action: "access_token" }
+    });
+    if (tokenError) throw tokenError;
+    if (!data?.access_token) throw new Error(data?.error || "Akses Google Drive gagal.");
+    return data.access_token;
+  }
+
+  async function driveRequest(url, token, options = {}) {
+    const response = await fetch(url, {
+      ...options,
+      headers: { Authorization: "Bearer " + token, ...(options.headers || {}) }
+    });
+    if (!response.ok) throw new Error("Google Drive " + response.status + ": " + (await response.text()).slice(0, 500));
+    return response;
+  }
+
+  async function ensureFolder(name, parentId, token) {
+    let query = "name = '" + name.replace(/\\/g, "\\\\").replace(/'/g, "\\'") +
+      "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+    if (parentId) query += " and '" + parentId + "' in parents";
+    const response = await driveRequest("https://www.googleapis.com/drive/v3/files?" +
+      new URLSearchParams({ q: query, fields: "files(id,name)", pageSize: "20" }), token);
+    const found = await response.json();
+    if (found.files?.length) return found.files[0].id;
+    const created = await driveRequest("https://www.googleapis.com/drive/v3/files?fields=id,name", token, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder", ...(parentId ? { parents: [parentId] } : {}) })
+    });
+    const folder = await created.json();
+    if (!folder.id) throw new Error("Folder Google Drive gagal dibuat.");
+    return folder.id;
+  }
+
+  async function uploadDriveFile(file, folderNames, projectId) {
+    const token = await getDriveToken();
+    let parentId = null;
+    for (const name of ["GETARAN VIRTUAL", ...folderNames]) {
+      parentId = await ensureFolder(name, parentId, token);
+    }
+    const mimeType = file.type || "application/octet-stream";
+    const metadata = { name: Date.now() + "-" + safeName(file.name), mimeType, parents: [parentId] };
+    const session = await driveRequest(
+      "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink",
+      token,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json; charset=UTF-8",
+          "X-Upload-Content-Type": mimeType,
+          "X-Upload-Content-Length": String(file.size)
+        },
+        body: JSON.stringify(metadata)
+      }
+    );
+    const uploadUrl = session.headers.get("Location");
+    if (!uploadUrl) throw new Error("Google Drive tidak memberikan alamat upload.");
+    const uploaded = await driveRequest(uploadUrl, token, {
+      method: "PUT", headers: { "Content-Type": mimeType }, body: file
+    });
+    const saved = await uploaded.json();
+    if (!saved.id) throw new Error("Google Drive belum mengonfirmasi file tersimpan.");
+    return { storage_path: "drive:" + saved.id, file_id: saved.id, name: saved.name || file.name, mime_type: mimeType };
+  }
+
+  async function refreshProject(projectId) {
+    const { data, error: loadError } = await supabase.from("gv_music_story_projects")
+      .select("id,user_id,title,duration_seconds,status,analysis_data,created_at,updated_at")
+      .eq("id", projectId).eq("user_id", userId).maybeSingle();
+    if (loadError) throw loadError;
+    if (data) setProject(data);
+    return data;
+  }
+
+  async function loadProjects() {
+    setLoadingProjects(true);
+    const { data, error: loadError } = await supabase.from("gv_music_story_projects")
+      .select("id,title,duration_seconds,status,analysis_data,created_at,updated_at")
+      .eq("user_id", userId).order("updated_at", { ascending: false }).limit(30);
+    if (loadError) {
+      setError("Gagal memuat proyek Short: " + loadError.message);
+    } else {
+      const filtered = (data || []).filter(row => row.analysis_data?.short_video_source?.storage_path);
+      setProjects(filtered);
+    }
+    setLoadingProjects(false);
+  }
+
+  useEffect(() => { loadProjects(); }, [userId]);
 
   useEffect(() => {
+    if (!project?.id) return;
     let active = true;
-    async function loadSavedProjects() {
-      setLoadingProjects(true);
-      const { data, error: listError } = await supabase.from("gv_music_story_projects")
-        .select("id,title,duration_seconds,status,render_status,created_at,updated_at")
-        .eq("user_id", userId).order("updated_at", { ascending: false }).limit(20);
-      if (active && !listError) setSavedProjects(data || []);
-      if (active) setLoadingProjects(false);
-    }
-    loadSavedProjects();
-    return () => { active = false; };
-  }, [userId]);
-
-  useEffect(() => {
-    if (!sourceFile) { setPreviewUrl(""); return; }
-    const url = URL.createObjectURL(sourceFile);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [sourceFile]);
-
-  useEffect(() => () => {
-    if (buffer?.close) buffer.close();
-  }, [buffer]);
-
-  useEffect(() => {
-    if (!musicFile) { setTrimPreviewUrl(""); return; }
-    const url = URL.createObjectURL(musicFile);
-    setTrimPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [musicFile]);
-
-  async function loadMusic(file) {
-    if (!file) return;
-    setBusy(true); setError(""); setNotice(""); setMusicFile(null); setContinueToCreate(false); setBuffer(null);
-    try {
-      if (!file.type.startsWith("audio/") && !/\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(file.name)) {
-        throw new Error("Pilih file musik/audio, bukan file video.");
-      }
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error("Browser tidak mendukung pembacaan file audio.");
-      const context = new AudioContextClass();
+    let inFlight = false;
+    const refresh = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
-        const decoded = await context.decodeAudioData(await file.arrayBuffer());
-        setSourceFile(file); setBuffer(decoded); setStart(0); setEnd(decoded.duration); setStartText("00:00"); setEndText(clock(decoded.duration));
-        setNotice("File musik berhasil dimuat. Atur bagian lagu yang ingin digunakan.");
-      } finally {
-        await context.close();
-      }
-    } catch (e) {
-      setSourceFile(null); setBuffer(null);
-      setError(e.message || "File musik tidak dapat dibaca.");
-    } finally {
-      setBusy(false);
-    }
+        const { data } = await supabase.from("gv_music_story_projects")
+          .select("id,user_id,title,duration_seconds,status,analysis_data,created_at,updated_at")
+          .eq("id", project.id).eq("user_id", userId).maybeSingle();
+        if (active && data) setProject(data);
+        const ids = (data?.analysis_data?.shorts20?.packages || [])
+          .map(item => item.child_project_id).filter(Boolean);
+        if (ids.length) {
+          const { data: rows } = await supabase.from("gv_music_story_projects")
+            .select("id,render_status,render_progress,render_output_path,render_error")
+            .eq("user_id", userId).in("id", ids);
+          if (active && rows) {
+            const map = {};
+            rows.forEach(row => { map[row.id] = row; });
+            setChildren(map);
+          }
+        }
+      } finally { inFlight = false; }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [project?.id, userId]);
+
+  async function savePackages(nextPackages) {
+    const { data: latest, error: readError } = await supabase.from("gv_music_story_projects")
+      .select("analysis_data").eq("id", project.id).eq("user_id", userId).single();
+    if (readError) throw readError;
+    const nextAnalysis = {
+      ...(latest.analysis_data || {}),
+      shorts20: { ...(latest.analysis_data?.shorts20 || {}), packages: nextPackages }
+    };
+    const { error: updateError } = await supabase.from("gv_music_story_projects")
+      .update({ analysis_data: nextAnalysis, updated_at: new Date().toISOString() })
+      .eq("id", project.id).eq("user_id", userId);
+    if (updateError) throw updateError;
+    setProject(current => ({ ...current, analysis_data: nextAnalysis }));
   }
 
-  function applyTrim() {
+  async function startAnalysis() {
+    if (!sourceFile || busy) return;
+    setBusy(true); setError(""); setMessage("Memeriksa video dan menyimpan sumber ke Google Drive...");
     try {
-      if (!buffer || !sourceFile) throw new Error("Upload file musik terlebih dahulu.");
-      const blob = wavBlob(buffer, start, end);
-      const base = sourceFile.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]+/g, "-");
-      setMusicFile(new File([blob], (base || "musik") + "-short.wav", { type: "audio/wav" }));
-      setContinueToCreate(false);
-      setError(""); setNotice("Potongan musik berhasil dibuat. Dengarkan hasilnya, lalu lanjutkan ke pembuatan Short.");
+      const media = await readVideo(sourceFile);
+      setSourceDuration(media.duration);
+      const projectId = crypto.randomUUID();
+      const uploaded = await uploadDriveFile(sourceFile, ["Shorts 20", projectId, "Sumber"], projectId);
+      const analysisData = {
+        visual_aspect_ratio: "9:16",
+        short_video_source: {
+          storage_path: uploaded.storage_path,
+          file_name: sourceFile.name,
+          mime_type: uploaded.mime_type,
+          size_bytes: sourceFile.size,
+          video_width: media.width,
+          video_height: media.height
+        },
+        short_video_analysis: { status: "not_started", engine: "local-whisper+blip-base-v1" },
+        shorts20: { status: "uploaded", packages: [] }
+      };
+      const payload = {
+        id: projectId, user_id: userId,
+        title: sourceFile.name.replace(/\.[^.]+$/, "").slice(0, 180) || "Sumber 20 Shorts",
+        audio_storage_path: uploaded.storage_path,
+        audio_file_name: sourceFile.name,
+        audio_mime_type: uploaded.mime_type,
+        audio_size_bytes: sourceFile.size,
+        duration_seconds: media.duration,
+        lyrics_text: "",
+        story_concept: "Analisis audio dan visual untuk menyiapkan 20 paket YouTube Shorts.",
+        analysis_data: analysisData,
+        storyboard_data: [],
+        status: "uploaded",
+        render_status: "not_started"
+      };
+      const { data: saved, error: saveError } = await supabase.from("gv_music_story_projects")
+        .insert(payload).select("id").single();
+      if (saveError || !saved?.id) throw new Error("Metadata proyek gagal disimpan: " + (saveError?.message || "tidak ada konfirmasi database."));
+      const { data: dispatchData, error: dispatchError } = await supabase.functions.invoke(
+        "dispatch-shorts20-analysis", { body: { project_id: projectId } }
+      );
+      if (dispatchError || !dispatchData?.success) throw new Error(dispatchData?.error || dispatchError?.message || "GitHub belum menerima analisis.");
+      await refreshProject(projectId);
+      await loadProjects();
+      setMessage("Video sumber tersimpan. Analisis audio dan visual 20 Short sudah masuk antrean GitHub Actions.");
+      setSourceFile(null);
     } catch (e) {
-      setError(e.message);
-    }
+      setError(e?.message || "Gagal memulai analisis video.");
+      setMessage("");
+    } finally { setBusy(false); }
   }
 
-  const panel = { border: "1px solid var(--border)", borderRadius: 12, padding: 14, marginTop: 10 };
-  const button = { border: 0, borderRadius: 9, padding: "10px 14px", background: "#176b52", color: "#fff", fontWeight: 700, cursor: "pointer" };
+  async function uploadFlowClip(index, file) {
+    if (!project || !file || uploadingIndex) return;
+    setUploadingIndex(index); setError(""); setMessage("");
+    try {
+      await validateFlowClip(file);
+      const uploaded = await uploadDriveFile(file, ["Shorts 20", project.id, "Flow"], project.id);
+      const next = packages.map(item => item.index === index
+        ? { ...item, flow_clip_storage_path: uploaded.storage_path, flow_clip_name: file.name }
+        : item);
+      await savePackages(next);
+      setMessage("Klip Flow untuk Short " + index + " tersimpan di Google Drive.");
+    } catch (e) {
+      setError("Upload Flow Short " + index + " gagal: " + (e?.message || String(e)));
+    } finally { setUploadingIndex(0); }
+  }
+
+  async function renderOne(item) {
+    if (!project || !item?.flow_clip_storage_path || renderingIndex) return;
+    setRenderingIndex(item.index); setError(""); setMessage("Menyiapkan Short " + item.index + " untuk dirender di Railway...");
+    try {
+      const childId = item.child_project_id || crypto.randomUUID();
+      const duration = Number(item.duration_seconds);
+      const sceneRows = [];
+      let remaining = duration;
+      let cursor = 0;
+      let sceneNumber = 1;
+      while (remaining > 0.001) {
+        const seconds = Math.min(10, remaining);
+        sceneRows.push({
+          number: sceneNumber++, start_seconds: Number(cursor.toFixed(3)),
+          seconds: Number(seconds.toFixed(3)), end_seconds: Number((cursor + seconds).toFixed(3)),
+          prompt: item.flow_prompt, clip_storage_path: item.flow_clip_storage_path
+        });
+        cursor += seconds;
+        remaining -= seconds;
+      }
+      const source = project.analysis_data?.short_video_source || {};
+      const youtubeKit = {
+        title: item.title, description: item.description, tags: item.tags || [],
+        hashtags: item.hashtags || [], pinned_comment: item.pinned_comment || "",
+        thumbnail_suggestion: item.thumbnail_suggestion || ""
+      };
+      const childPayload = {
+        id: childId, user_id: userId,
+        title: item.title || (project.title + " · Short " + item.index),
+        audio_storage_path: source.storage_path,
+        audio_file_name: source.file_name || project.title,
+        audio_mime_type: source.mime_type || "video/mp4",
+        audio_size_bytes: source.size_bytes || null,
+        duration_seconds: duration,
+        lyrics_text: item.lyric_excerpt || "",
+        story_concept: item.visual_summary || "Short vertikal hasil analisis audio-visual.",
+        analysis_data: {
+          visual_aspect_ratio: "9:16",
+          shorts_parent_project_id: project.id,
+          shorts_index: item.index,
+          audio_segment_start_seconds: Number(item.start_seconds),
+          audio_segment_duration_seconds: duration,
+          short_video_source_id: source.storage_path,
+          youtube_kit: youtubeKit
+        },
+        storyboard_data: sceneRows,
+        youtube_kit: youtubeKit,
+        status: "approved",
+        render_status: "not_started",
+        render_progress: 0,
+        render_error: null
+      };
+      const { error: saveError } = await supabase.from("gv_music_story_projects")
+        .upsert(childPayload, { onConflict: "id" });
+      if (saveError) throw new Error("Gagal menyimpan proyek Short: " + saveError.message);
+      const next = packages.map(row => row.index === item.index ? { ...row, child_project_id: childId } : row);
+      await savePackages(next);
+      const { data, error: dispatchError } = await supabase.functions.invoke(
+        "dispatch-music-story-render", { body: { project_id: childId } }
+      );
+      if (dispatchError || !data?.success) throw new Error(data?.error || dispatchError?.message || "Railway belum menerima render.");
+      setMessage("Short " + item.index + " masuk antrean Railway. Short lain tidak ikut dirender.");
+      await refreshProject(project.id);
+    } catch (e) {
+      setError("Render Short " + item.index + " gagal disiapkan: " + (e?.message || String(e)));
+      setMessage("");
+    } finally { setRenderingIndex(0); }
+  }
+
+  const analysisStatus = project?.analysis_data?.short_video_analysis?.status || "not_started";
+  const doneCount = packages.filter(item => {
+    const row = children[item.child_project_id];
+    return row?.render_status === "completed" && row?.render_output_path;
+  }).length;
 
   return <section className="content" style={{ maxWidth: 1180, paddingTop: 8 }}>
-    <div className="eyebrow" style={{ marginBottom: 4 }}>UPLOAD MUSIK • POTONG AUDIO • SHORT 9:16</div>
+    <div className="eyebrow" style={{ marginBottom: 4 }}>VIDEO SUMBER • ANALISIS AUDIO-VISUAL • 20 SHORTS</div>
     <h1 style={{ margin: "2px 0 6px" }}>Buat Short</h1>
-    <p className="login-intro" style={{ margin: "0 0 6px", lineHeight: 1.45 }}>Upload file musik dari perangkat, potong bagian lagu yang diperlukan, lalu lanjutkan proses pembuatan Short.</p>
-    <div style={panel}>
-      <h3 style={{ margin: "0 0 6px" }}>Proyek Tersimpan</h3>
-      {loadingProjects ? <p>Memuat proyek tersimpan...</p> : savedProjects.length ? <div style={{ display: "grid", gap: 9, marginTop: 12 }}>
-        {savedProjects.map(project => <div key={project.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: 10, border: "1px solid var(--border)", borderRadius: 10 }}>
-          <div style={{ minWidth: 180, flex: "1 1 220px" }}><strong>{project.title || "Proyek tanpa judul"}</strong><div style={{ fontSize: 12, opacity: .7, marginTop: 3 }}>{clock(project.duration_seconds)} · {project.render_status === "completed" ? "Render selesai" : project.status || "Tersimpan"}</div></div>
-          <button type="button" style={button} onClick={() => setSelectedProjectId(project.id)}>Lanjutkan Proyek</button>
-        </div>)}
-      </div> : <p style={{ opacity: .7, marginTop: 8 }}>Belum ada proyek tersimpan.</p>}
+    <p className="login-intro" style={{ margin: "0 0 14px", lineHeight: 1.5 }}>
+      Upload satu video sumber. GV menganalisis isi visual dan audio, lalu menyiapkan 20 paket Short. Buat video Flow dan render setiap Short satu per satu.
+    </p>
+
+    <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16, marginBottom: 16 }}>
+      <h3 style={{ margin: "0 0 8px" }}>01 / Upload video sumber</h3>
+      <input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.mkv"
+        disabled={busy} onChange={event => setSourceFile(event.target.files?.[0] || null)} />
+      {sourceFile && <p style={{ margin: "8px 0" }}>{sourceFile.name} · {(sourceFile.size / (1024 * 1024)).toFixed(1)} MB</p>}
+      <button type="button" className="shorts-create-button" disabled={!sourceFile || busy} onClick={startAnalysis}>
+        {busy ? "Menyimpan dan mengirim analisis..." : "Upload & Analisis 20 Short"}
+      </button>
+      <p style={{ fontSize: 12, opacity: .7, marginBottom: 0 }}>
+        Minimal 3 menit 20 detik, maksimal 60 menit. File sumber disimpan di Google Drive. Analisis lokal gratis melalui GitHub Actions; tidak memakai OpenAI API.
+      </p>
     </div>
-    <div style={panel}>
-      <h3 style={{ margin: "0 0 6px" }}>01 / Upload file musik</h3>
-      <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.opus" disabled={busy} onChange={e => { loadMusic(e.target.files?.[0]); e.target.value = ""; }} style={{ display: "block", marginTop: 12, maxWidth: "100%" }} />
-      {busy && <p>Memuat file musik...</p>}
-      {sourceFile && <p style={{ marginTop: 10 }}>♫ <strong>{sourceFile.name}</strong> · {buffer ? clock(buffer.duration) : ""}</p>}
+
+    <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16, marginBottom: 16 }}>
+      <h3 style={{ margin: "0 0 8px" }}>02 / Proyek tersimpan</h3>
+      {loadingProjects ? <p>Memuat proyek...</p> : projects.length ? <div style={{ display: "grid", gap: 8 }}>
+        {projects.map(row => <button key={row.id} type="button" className="video-result-download"
+          style={{ display: "flex", justifyContent: "space-between", textAlign: "left", gap: 12, padding: 12, border: project?.id === row.id ? "2px solid var(--accent)" : undefined }}
+          onClick={() => { setProject(row); setError(""); setMessage(""); }}>
+          <span><strong>{row.title}</strong><small style={{ display: "block", opacity: .7 }}>{clock(row.duration_seconds)} · {row.analysis_data?.short_video_analysis?.status || "belum dianalisis"}</small></span>
+          <span>{row.analysis_data?.shorts20?.packages?.length || 0}/20 paket</span>
+        </button>)}
+      </div> : <p style={{ opacity: .7 }}>Belum ada proyek video sumber.</p>}
     </div>
-    {buffer && <div style={panel}>
-      <h3 style={{ margin: "0 0 6px" }}>02 / Potong file musik</h3>
-      <p>Dengarkan musik terlebih dahulu, lalu atur titik mulai dan selesai untuk memilih bagian lagu.</p>
-      <div style={{ margin: "12px 0 18px", padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
-        <strong style={{ display: "block", marginBottom: 8 }}>♫ Dengarkan file musik</strong>
-        {previewUrl && <audio key={previewUrl} controls preload="metadata" src={previewUrl} style={{ display: "block", width: "100%" }}>Browser tidak mendukung pemutar audio.</audio>}
-        <p style={{ fontSize: 12, opacity: .7, margin: "7px 0 0" }}>Putar, jeda, dan geser posisi pemutaran untuk mendengarkan bagian lagu sebelum menentukan potongan.</p>
+
+    {project && <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div><h3 style={{ margin: 0 }}>{project.title}</h3><small style={{ opacity: .7 }}>{clock(project.duration_seconds)} · Analisis: {analysisStatus}</small></div>
+        <button type="button" className="video-result-download" onClick={() => refreshProject(project.id)}>Perbarui Status</button>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 16 }}>
-        <div style={{ padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
-          <label htmlFor="short-start-time" style={{ display: "block", fontWeight: 700, marginBottom: 8 }}>Waktu Mulai (MM:SS)</label>
-          <input id="short-start-time" type="text" inputMode="text" placeholder="Contoh: 00:30" value={startText} onChange={e => setStartText(e.target.value)} onBlur={() => { const parsed = parseClock(startText); if (parsed !== null) { const value = Math.min(parsed, Math.max(0, buffer.duration - 1)); setStart(value); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setStartText(clock(value)); setMusicFile(null); setContinueToCreate(false); } else setStartText(clock(start)); }} style={{ display: "block", boxSizing: "border-box", width: "100%", maxWidth: 220, minHeight: 44, padding: "10px 12px", border: "2px solid #64748b", borderRadius: 8, background: "#ffffff", color: "#111827", fontSize: 17, fontWeight: 700 }} />
+      {analysisStatus === "queued" || analysisStatus === "processing"
+        ? <p>GitHub Actions sedang menganalisis audio, lirik, adegan, objek, dan suasana visual. Proses ini dapat memerlukan waktu.</p>
+        : null}
+      {analysisStatus === "failed" && <p style={{ color: "var(--danger)" }}>{project.analysis_data?.short_video_analysis?.error || "Analisis gagal."}</p>}
+      {packages.length > 0 && <>
+        <p><strong>{packages.length}/20 paket siap · {doneCount}/20 Short selesai dirender</strong></p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 12 }}>
+          {packages.map(item => {
+            const child = children[item.child_project_id] || {};
+            return <article key={item.index} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, minWidth: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <strong>Short {String(item.index).padStart(2, "0")}</strong>
+                <small>{Number(item.duration_seconds).toFixed(1)} detik</small>
+              </div>
+              <h4 style={{ margin: "8px 0" }}>{item.title}</h4>
+              <p style={{ fontSize: 12, opacity: .8 }}>{item.lyric_excerpt}</p>
+              <p style={{ fontSize: 12 }}><strong>Visual sumber:</strong> {item.visual_summary}</p>
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700 }}>Prompt Google Flow
+                <textarea readOnly rows={5} value={item.flow_prompt} style={{ width: "100%", boxSizing: "border-box", marginTop: 5, fontSize: 12 }} />
+              </label>
+              <button type="button" className="video-result-download" onClick={() => navigator.clipboard.writeText(item.flow_prompt)}>Salin Prompt Flow</button>
+              <details style={{ marginTop: 8 }}>
+                <summary>Metadata YouTube</summary>
+                <p><strong>Judul:</strong> {item.title}</p>
+                <p><strong>Deskripsi:</strong> {item.description}</p>
+                <p><strong>Hashtag:</strong> {(item.hashtags || []).join(" ")}</p>
+                <p><strong>Tag:</strong> {(item.tags || []).join(", ")}</p>
+                <p><strong>Thumbnail:</strong> {item.thumbnail_suggestion}</p>
+                <p><strong>Komentar sematan:</strong> {item.pinned_comment}</p>
+              </details>
+              <label style={{ display: "block", marginTop: 10, fontSize: 12 }}>Upload video Flow (10 detik, 9:16)
+                <input type="file" accept="video/mp4,video/quicktime,.mp4,.mov"
+                  disabled={busy || uploadingIndex === item.index || Boolean(child.render_status === "queued" || child.render_status === "processing")}
+                  onChange={event => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) uploadFlowClip(item.index, file);
+                  }} />
+              </label>
+              <small style={{ display: "block", marginTop: 4, opacity: .7 }}>
+                {uploadingIndex === item.index ? "Mengunggah ke Google Drive..." : item.flow_clip_name || "Klip Flow belum diunggah"}
+              </small>
+              <button type="button" className="shorts-create-button"
+                disabled={!item.flow_clip_storage_path || Boolean(renderingIndex) || child.render_status === "queued" || child.render_status === "processing" || child.render_status === "completed"}
+                style={{ marginTop: 10, width: "100%" }}
+                onClick={() => renderOne(item)}>
+                {renderingIndex === item.index ? "Menyiapkan render..." : child.render_status === "completed" ? "Render Selesai" : child.render_status === "queued" || child.render_status === "processing" ? "Sedang Dirender di Railway" : "Buat Short"}
+              </button>
+              {child.render_status && <small style={{ display: "block", marginTop: 6 }}>Status: {child.render_status} · {Number(child.render_progress || 0)}%</small>}
+              {child.render_error && <small style={{ display: "block", color: "var(--danger)", marginTop: 4 }}>{child.render_error}</small>}
+              {child.render_output_path && <a href={child.render_output_path} target="_blank" rel="noreferrer">Buka hasil Short di Google Drive</a>}
+            </article>;
+          })}
         </div>
-        <div style={{ padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
-          <label htmlFor="short-end-time" style={{ display: "block", fontWeight: 700, marginBottom: 8 }}>Waktu Selesai (MM:SS)</label>
-          <input id="short-end-time" type="text" inputMode="text" placeholder="Contoh: 03:45" value={endText} onChange={e => setEndText(e.target.value)} onBlur={() => { const parsed = parseClock(endText); if (parsed !== null) { const value = Math.max(start + 1, Math.min(parsed, buffer.duration)); setEnd(value); setEndText(clock(value)); setMusicFile(null); setContinueToCreate(false); } else setEndText(clock(end)); }} style={{ display: "block", boxSizing: "border-box", width: "100%", maxWidth: 220, minHeight: 44, padding: "10px 12px", border: "2px solid #64748b", borderRadius: 8, background: "#ffffff", color: "#111827", fontSize: 17, fontWeight: 700 }} />
-        </div>
-      </div>
-      <label style={{ display: "block", marginTop: 16 }}>Geser titik mulai: {clock(start)}
-        <input aria-label="Geser titik mulai" type="range" min="0" max={Math.max(0, buffer.duration - 1)} step="0.1" value={Math.min(start, Math.max(0, buffer.duration - 1))} onChange={e => { const value = Number(e.target.value); setStart(value); setStartText(clock(value)); if (value >= end) { const nextEnd = Math.min(buffer.duration, value + 1); setEnd(nextEnd); setEndText(clock(nextEnd)); } setMusicFile(null); setContinueToCreate(false); }} style={{ width: "100%" }} />
-      </label>
-      <label style={{ display: "block", marginTop: 12 }}>Geser titik selesai: {clock(end)}
-        <input aria-label="Geser titik selesai" type="range" min={Math.min(buffer.duration, start + 1)} max={buffer.duration} step="0.1" value={end} onChange={e => { const value = Number(e.target.value); setEnd(value); setEndText(clock(value)); setMusicFile(null); setContinueToCreate(false); }} style={{ width: "100%" }} />
-      </label>
-      <p style={{ fontSize: 12, opacity: .7 }}>Masukkan waktu dengan format menit:detik (contoh: 01:25), atau gunakan slider.</p>
-      <p>Durasi potongan: <strong>{Math.max(0, end - start).toFixed(1)} detik</strong></p>
-      <button type="button" style={button} onClick={applyTrim}>Gunakan Potongan Musik</button>
-      {musicFile && <div style={{ marginTop: 14, padding: 14, border: "1px solid #16803d", borderRadius: 10 }}>
-        <strong style={{ color: "#16803d" }}>✓ Potongan musik siap</strong>
-        <p style={{ margin: "6px 0 10px", fontSize: 13 }}>{musicFile.name} · {clock(end - start)}</p>
-        {trimPreviewUrl && <audio key={trimPreviewUrl} controls preload="metadata" src={trimPreviewUrl} style={{ display: "block", width: "100%" }}>Browser tidak mendukung pemutar audio.</audio>}
-        <p style={{ fontSize: 12, opacity: .72, margin: "8px 0" }}>Langkah berikutnya: periksa audio, lalu buka alur produksi Short 9:16. File ini akan langsung dipakai tanpa upload ulang.</p>
-        <button type="button" style={{ ...button, marginTop: 4 }} onClick={() => { setContinueToCreate(true); setNotice("Potongan musik diteruskan ke alur pembuatan Short 9:16."); setError(""); }}>Lanjutkan Buat Short</button>
-      </div>}
+      </>}
     </div>}
-    {(notice || error) && <div role={error ? "alert" : "status"} style={{ ...panel, borderColor: error ? "#d92d20" : "#16803d" }}>{error || notice}</div>}
-    {selectedProjectId && <BuatVideo key={"saved-short-" + selectedProjectId} userId={userId} initialProjectId={selectedProjectId} renderAspectRatio="9:16" />}
-    {musicFile && continueToCreate && <BuatVideo key={musicFile.name + musicFile.size} userId={userId} initialMusicFile={musicFile} hideMusicPicker renderAspectRatio="9:16" />}
+
+    {message && <div className="music-message success" style={{ marginTop: 12 }}>{message}</div>}
+    {error && <div className="music-message error" style={{ marginTop: 12 }}>{error}</div>}
   </section>;
 }
