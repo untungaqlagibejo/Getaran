@@ -1142,7 +1142,6 @@ function MusicLibrary({ userId }) {
 
 function BackgroundLibrary({ userId }) {
   const [videos, setVideos] = useState([]);
-  const [youtubePublicationStatus, setYoutubePublicationStatus] = useState({});
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
@@ -1719,6 +1718,7 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   const isPortraitMusicResults = resultType === "portrait-music";
   const isFinishedVideoResults = isLandscapeResults || isPortraitMusicResults;
   const [videos, setVideos] = useState([]);
+  const [youtubePublicationStatus, setYoutubePublicationStatus] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
