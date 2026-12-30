@@ -9,7 +9,6 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-import cv2
 import numpy as np
 import requests
 import torch
@@ -125,41 +124,40 @@ def build_segments(duration, project_id):
         cursor = end + gap
     return result
 
-def caption_frames(video_path, segments):
+def caption_frames(video_path, segments, work_dir):
     processor = BlipProcessor.from_pretrained(BLIP_MODEL)
     model = BlipForConditionalGeneration.from_pretrained(BLIP_MODEL)
     model.eval()
-    capture = cv2.VideoCapture(str(video_path))
-    fps = capture.get(cv2.CAP_PROP_FPS) or 25.0
     captions = []
-    try:
-        for segment in segments:
-            frames = []
-            for fraction in (0.2, 0.65):
-                timestamp = segment["start_seconds"] + segment["duration_seconds"] * fraction
-                capture.set(cv2.CAP_PROP_POS_MSEC, timestamp * 1000)
-                ok, frame = capture.read()
-                if ok:
-                    frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                    image = Image.fromarray(frame)
-                    image.thumbnail((768, 768))
-                    frames.append(image)
-            if not frames:
-                captions.append([])
+    for segment in segments:
+        descriptions = []
+        for frame_index, fraction in enumerate((0.2, 0.65), start=1):
+            timestamp = segment["start_seconds"] + segment["duration_seconds"] * fraction
+            frame_path = Path(work_dir) / ("frame-" + str(segment["index"]) + "-" + str(frame_index) + ".jpg")
+            command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-ss", f"{timestamp:.3f}", "-i", str(video_path), "-map", "0:v:0",
+                "-frames:v", "1", "-vf", "scale=768:768:force_original_aspect_ratio=decrease",
+                "-q:v", "3", str(frame_path)]
+            extracted = subprocess.run(command, capture_output=True, text=True, timeout=120)
+            if extracted.returncode != 0 or not frame_path.exists() or frame_path.stat().st_size == 0:
                 continue
-            descriptions = []
-            for image in frames:
-                inputs = processor(images=image, return_tensors="pt")
-                with torch.inference_mode():
-                    output = model.generate(**inputs, max_new_tokens=40, num_beams=3)
-                text = processor.decode(output[0], skip_special_tokens=True).strip()
-                if text:
-                    descriptions.append(text)
-            captions.append(descriptions)
-    finally:
-        capture.release()
+            try:
+                with Image.open(frame_path) as source:
+                    image = source.convert("RGB")
+            except Exception:
+                continue
+            inputs = processor(images=image, return_tensors="pt")
+            with torch.inference_mode():
+                output = model.generate(**inputs, max_new_tokens=40, num_beams=3)
+            caption = processor.decode(output[0], skip_special_tokens=True).strip()
+            if caption:
+                descriptions.append(caption)
+        if not descriptions:
+            raise RuntimeError("Frame video sumber gagal dibaca atau tidak menghasilkan caption untuk Short " + str(segment["index"]) + ".")
+        captions.append(descriptions)
+    if len(captions) != len(segments):
+        raise RuntimeError("Jumlah hasil analisis visual tidak cocok dengan 20 segmen.")
     return captions
-
 STOP = {"yang","dan","di","ke","dari","aku","kamu","ini","itu","tak","tidak","ada","dengan","untuk","pada","dalam","the","and","you","are","to","of","a","i","me","my"}
 
 def words(text):
@@ -178,7 +176,9 @@ def title_for(index, lyric, captions):
 def create_package(segment, lyric, captions, emotion):
     index = segment["index"]
     title = title_for(index, lyric, captions)
-    visual = "; ".join(captions) if captions else "suasana visual mengikuti isi video sumber"
+    if not captions:
+        raise RuntimeError("Deskripsi visual kosong; paket Short tidak boleh dibuat.")
+    visual = "; ".join(captions)
     lyric_context = lyric or "Bagian instrumental; gunakan ekspresi dan suasana visual dari adegan sumber."
     prompt = (
         "BUAT KLIP GOOGLE FLOW UNTUK YOUTUBE SHORT. DURASI VISUAL 10 DETIK, RASIO 9:16 VERTIKAL, "
@@ -243,7 +243,7 @@ def run():
                 check=True, timeout=1800, capture_output=True, text=True)
             transcript, language, language_probability = transcribe(audio_path)
             segments = build_segments(duration, PROJECT_ID)
-            visual_captions = caption_frames(video_path, segments)
+            visual_captions = caption_frames(video_path, segments, folder)
             packages = []
             for segment, captions in zip(segments, visual_captions):
                 excerpt = " ".join(row["text"] for row in transcript
