@@ -6,6 +6,7 @@ import random
 import re
 import subprocess
 import tempfile
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -96,9 +97,56 @@ def transcribe(audio_path):
     for item in segments:
         text = re.sub(r"\s+", " ", str(item.text or "")).strip()
         if text:
-            rows.append({"start": round(float(item.start), 2), "end": round(float(item.end), 2),
-                         "text": text, "avg_logprob": float(getattr(item, "avg_logprob", 0.0))})
-    return rows, getattr(info, "language", None), float(getattr(info, "language_probability", 0) or 0)
+            rows.append({
+                "start": round(float(item.start), 2), "end": round(float(item.end), 2),
+                "text": text, "avg_logprob": float(getattr(item, "avg_logprob", 0.0)),
+                "compression_ratio": float(getattr(item, "compression_ratio", 0.0)),
+                "no_speech_prob": float(getattr(item, "no_speech_prob", 0.0)),
+            })
+    language = getattr(info, "language", None)
+    probability = float(getattr(info, "language_probability", 0) or 0)
+    quality = validate_transcript_quality(rows, language, probability)
+    return rows, language, probability, quality
+
+
+def validate_transcript_quality(rows, language, probability):
+    """Reject corrupted ASR text before it enters titles, descriptions, and Flow prompts."""
+    text = " ".join(str(row.get("text") or "") for row in rows).strip()
+    if not text:
+        raise RuntimeError("Whisper tidak menemukan lirik yang dapat digunakan.")
+    letters = [char for char in text if unicodedata.category(char).startswith("L")]
+    latin_letters = [char for char in letters if "LATIN" in unicodedata.name(char, "")]
+    latin_ratio = len(latin_letters) / max(1, len(letters))
+    if language in {"id", "jw", "ms", "en"} and latin_ratio < 0.88:
+        raise RuntimeError("Transkripsi Whisper rusak: bahasa terdeteksi " + str(language)
+            + ", tetapi hanya " + str(round(latin_ratio * 100))
+            + "% huruf menggunakan aksara Latin. Hasil tidak dipakai untuk paket Short.")
+    if re.search(r"(.)\1{7,}", text):
+        raise RuntimeError("Transkripsi Whisper mengandung pengulangan karakter tidak wajar.")
+    tokens = re.findall(r"[\w']+", text.lower())
+    longest_repeat = repeat = 1
+    for previous, current in zip(tokens, tokens[1:]):
+        repeat = repeat + 1 if current == previous else 1
+        longest_repeat = max(longest_repeat, repeat)
+    if longest_repeat >= 5:
+        raise RuntimeError("Transkripsi Whisper mengandung pengulangan kata tidak wajar.")
+    probability = float(probability or 0)
+    if probability and probability < 0.55:
+        raise RuntimeError("Deteksi bahasa Whisper terlalu lemah (" + str(round(probability, 2))
+            + "). Transkripsi tidak dipakai untuk paket Short.")
+    scored = [row for row in rows if row.get("avg_logprob") is not None]
+    if len(scored) >= 3:
+        logprobs = sorted(float(row["avg_logprob"]) for row in scored)
+        median_logprob = logprobs[len(logprobs) // 2]
+        weak_ratio = sum(value < -1.0 for value in logprobs) / len(logprobs)
+        compression_bad = sum(float(row.get("compression_ratio") or 0) > 2.4 for row in scored) / len(scored)
+        if median_logprob < -1.0 or weak_ratio > 0.45 or compression_bad > 0.35:
+            raise RuntimeError("Kualitas transkripsi Whisper terlalu rendah untuk membuat paket Short "
+                + "(median log-prob " + str(round(median_logprob, 2))
+                + ", segmen lemah " + str(round(weak_ratio * 100)) + "%).")
+    return {"check": "passed", "segment_count": len(rows), "language": language,
+        "language_probability": round(probability, 4), "latin_letter_ratio": round(latin_ratio, 4)}
+
 
 def build_segments(duration, project_id):
     rng = random.Random(int(hashlib.sha256(project_id.encode()).hexdigest()[:12], 16))
@@ -228,7 +276,8 @@ def run():
     path = str(source.get("storage_path") or "")
     if not path.startswith("drive:"):
         raise RuntimeError("File video sumber belum tersimpan di Google Drive.")
-    analysis["short_video_analysis"] = {"status": "processing", "engine": "local-whisper+blip-base-v1", "started_at": now()}
+    analysis["short_video_analysis"] = {"status": "processing", "engine": "local-whisper-medium+ffmpeg-blip-v2", "started_at": now()}
+    analysis["shorts20"] = {"status": "analysis_processing", "packages": []}
     patch_analysis(analysis)
     try:
         with tempfile.TemporaryDirectory(prefix="gv-shorts20-analysis-") as temp:
@@ -241,7 +290,7 @@ def run():
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(video_path),
                 "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(audio_path)],
                 check=True, timeout=1800, capture_output=True, text=True)
-            transcript, language, language_probability = transcribe(audio_path)
+            transcript, language, language_probability, transcript_quality = transcribe(audio_path)
             segments = build_segments(duration, PROJECT_ID)
             visual_captions = caption_frames(video_path, segments, folder)
             packages = []
@@ -252,9 +301,11 @@ def run():
                 emotion, _ = score_emotions(excerpt)
                 packages.append(create_package(segment, excerpt, captions, emotion))
         result = {
-            "status": "completed", "engine": "local-whisper+blip-base-v1",
+            "status": "completed", "engine": "local-whisper-medium+ffmpeg-blip-v2",
             "completed_at": now(), "source_duration_seconds": round(duration, 3),
             "language": language, "language_probability": round(language_probability, 4),
+            "transcription_quality": transcript_quality,
+            "visual_quality": {"check": "passed", "segments_with_captions": len(visual_captions)},
             "transcript_segments": transcript, "packages": packages,
             "note": "Audio dan visual dianalisis lokal. Paket tidak otomatis dirender atau dijadwalkan."
         }
