@@ -1887,6 +1887,10 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         .insert(publicationPayload).select("id").single();
       if (insertError || !publication?.id) throw new Error("Gagal menyiapkan data upload: " + (insertError?.message || "ID publikasi tidak diterima."));
       publicationId = publication.id;
+      setYoutubePublicationStatus(current => ({
+        ...current,
+        [sourceProjectId]: { source_type: "music_story", music_story_project_id: sourceProjectId, status: "uploading", youtube_video_id: null }
+      }));
       setYoutubeUploadProgress("Mengirim video ke antrean upload...");
       const { data: prepared, error: prepareError } = await supabase.functions.invoke("youtube-upload", {
         body: { action: "prepare", publication_id: publicationId }
@@ -1927,6 +1931,13 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         body: { action: "complete", publication_id: publicationId, youtube_video_id: youtubeVideoId }
       });
       if (completeError || !completed?.success) throw new Error(completed?.error || completeError?.message || "Video terunggah, tetapi status publikasi gagal diperbarui.");
+      setYoutubePublicationStatus(current => ({
+        ...current,
+        [sourceProjectId]: {
+          source_type: "music_story", music_story_project_id: sourceProjectId,
+          status: scheduledAt ? "scheduled" : "published", youtube_video_id: youtubeVideoId
+        }
+      }));
       setYoutubeUploadProgress("Video sudah terkirim. Memasang thumbnail...");
       let thumbnailMessage = "";
       try {
@@ -1972,6 +1983,14 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
         await supabase.functions.invoke("youtube-upload", {
           body: { action: "failed", publication_id: publicationId, error_message: uploadError instanceof Error ? uploadError.message : "Upload gagal." }
         }).catch(() => {});
+        setYoutubePublicationStatus(current => ({
+          ...current,
+          [sourceProjectId]: {
+            source_type: "music_story", music_story_project_id: sourceProjectId,
+            status: "failed", youtube_video_id: null,
+            error_message: uploadError instanceof Error ? uploadError.message : "Upload gagal."
+          }
+        }));
       }
       setYoutubeUploadProgress("");
       setYoutubeUploadError(uploadError instanceof Error ? uploadError.message : "Upload YouTube gagal.");
