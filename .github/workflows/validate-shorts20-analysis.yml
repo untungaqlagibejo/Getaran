@@ -6,6 +6,7 @@ on:
       - "render-worker/shorts20_video_analysis.py"
       - "render-worker/music_story_analysis.py"
       - "render-worker/test_music_story_analysis.py"
+      - "render-worker/test_shorts20_video_analysis.py"
       - ".github/workflows/validate-shorts20-analysis.yml"
   pull_request:
     paths:
@@ -34,4 +35,4 @@ jobs:
         run: python -m py_compile render-worker/music_story_analysis.py render-worker/shorts20_video_analysis.py
       - name: Run existing audio analysis tests
         working-directory: render-worker
-        run: python -m unittest test_music_story_analysis.py
+        run: python -m unittest test_music_story_analysis.py test_shorts20_video_analysis.py
