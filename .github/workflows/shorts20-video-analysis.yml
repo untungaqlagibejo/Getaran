@@ -1,0 +1,59 @@
+name: GETARAN VIRTUAL Shorts 20 Audio Visual Analysis
+
+on:
+  workflow_dispatch:
+    inputs:
+      music_story_project_id:
+        description: "ID proyek video sumber Shorts 20."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-shorts:
+    name: Analyze source video locally
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            render-worker/analysis-requirements.txt
+            render-worker/shorts20-analysis-requirements.txt
+      - name: Cache local AI models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: gv-shorts20-local-models-${{ runner.os }}-v1
+      - name: Install CPU PyTorch
+        run: pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+      - name: Install local analysis dependencies
+        run: |
+          pip install -r render-worker/analysis-requirements.txt
+          pip install -r render-worker/shorts20-analysis-requirements.txt
+      - name: Validate analysis worker
+        run: |
+          python -m py_compile render-worker/music_story_analysis.py render-worker/shorts20_video_analysis.py
+      - name: Analyze audio and video frames
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          MUSIC_STORY_PROJECT_ID: ${{ inputs.music_story_project_id }}
+          WHISPER_MODEL: small
+          WHISPER_LANGUAGE: auto
+          WHISPER_CACHE_DIR: /home/runner/.cache/huggingface
+          HF_HOME: /home/runner/.cache/huggingface
+        run: python render-worker/shorts20_video_analysis.py
