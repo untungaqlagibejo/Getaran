@@ -37,7 +37,7 @@ Deno.serve(async (req: Request) => {
 
     const settings = project.project_settings && typeof project.project_settings === "object" ? project.project_settings : {};
     const sourcePath = String(settings.short_video_source?.storage_path || "");
-    if (settings.short_video_analysis?.status !== "processing" || !/^drive:[A-Za-z0-9_-]+$/.test(sourcePath)) {
+    if (settings.project_type !== "shorts20_source" || settings.short_video_analysis?.status !== "processing" || !/^drive:[A-Za-z0-9_-]+$/.test(sourcePath)) {
       return json({ error: "Status analisis belum mengizinkan akses Google Drive." }, 409);
     }
 
