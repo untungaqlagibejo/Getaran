@@ -197,6 +197,14 @@ def create_package(segment, lyric, captions, emotion):
         hashtags += ["#LaguCinta", "#Romantis"]
     elif emotion == "joy":
         hashtags += ["#MusikBahagia", "#MomenSeru"]
+    hashtag_stop = {"getaran", "virtual", "momen", "shorts", "musik", "indonesia", "official", "video"}
+    for keyword in dict.fromkeys(words(title) + words(lyric_context) + words(visual)):
+        if len(keyword) > 3 and keyword not in hashtag_stop:
+            candidate = "#" + keyword.title()
+            if candidate not in hashtags:
+                hashtags.append(candidate)
+            if len(hashtags) >= 7:
+                break
     description = (lyric_context + "\n\n" + visual + "\n\n" + " ".join(hashtags))
     tag_candidates = list(dict.fromkeys(words(title + " " + lyric_context + " " + visual) +
         ["getaran virtual", "shorts indonesia", "musik indonesia", "video musik", "lagu indonesia", "short video"]))
