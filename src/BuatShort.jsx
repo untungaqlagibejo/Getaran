@@ -272,7 +272,7 @@ export default function BuatShort({ userId }) {
   }
 
   async function renderOne(item) {
-    if (!project || !item?.flow_clip_storage_path || renderingIndex) return;
+    if (!project || !item?.flow_clip_storage_path || renderingIndex || Object.values(children).some(row => ["queued", "processing"].includes(row.render_status))) return;
     setRenderingIndex(item.index); setError(""); setMessage("Menyiapkan Short " + item.index + " untuk dirender di Railway...");
     try {
       const childId = item.child_project_id || crypto.randomUUID();
@@ -341,6 +341,7 @@ export default function BuatShort({ userId }) {
   }
 
   const analysisStatus = project?.project_settings?.short_video_analysis?.status || "not_started";
+  const activeRender = Object.values(children).some(row => ["queued", "processing"].includes(row.render_status));
   const doneCount = packages.filter(item => {
     const row = children[item.child_project_id];
     return row?.render_status === "completed" && row?.render_output_path;
@@ -426,10 +427,10 @@ export default function BuatShort({ userId }) {
                 {uploadingIndex === item.index ? "Mengunggah ke Google Drive..." : item.flow_clip_name || "Klip Flow belum diunggah"}
               </small>
               <button type="button" className="shorts-create-button"
-                disabled={!item.flow_clip_storage_path || Boolean(renderingIndex) || child.render_status === "queued" || child.render_status === "processing" || child.render_status === "completed"}
+                disabled={!item.flow_clip_storage_path || Boolean(renderingIndex) || activeRender || child.render_status === "completed"}
                 style={{ marginTop: 10, width: "100%" }}
                 onClick={() => renderOne(item)}>
-                {renderingIndex === item.index ? "Menyiapkan render..." : child.render_status === "completed" ? "Render Selesai" : child.render_status === "queued" || child.render_status === "processing" ? "Sedang Dirender di Railway" : "Buat Short"}
+                {renderingIndex === item.index ? "Menyiapkan render..." : child.render_status === "completed" ? "Render Selesai" : child.render_status === "queued" || child.render_status === "processing" ? "Sedang Dirender di Railway" : activeRender ? "Tunggu Short sebelumnya selesai" : "Buat Short"}
               </button>
               {child.render_status && <small style={{ display: "block", marginTop: 6 }}>Status: {child.render_status} · {Number(child.render_progress || 0)}%</small>}
               {child.render_error && <small style={{ display: "block", color: "var(--danger)", marginTop: 4 }}>{child.render_error}</small>}
