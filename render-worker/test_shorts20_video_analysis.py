@@ -16,7 +16,7 @@ def stub_module(name, **attributes):
 class UnusedWhisperModel:
     pass
 
-stub_module("torch", inference_mode=lambda: None)
+stub_module("torch", inference_mode=lambda: None, Tensor=type)
 stub_module("PIL", Image=types.SimpleNamespace(open=None))
 stub_module("faster_whisper", WhisperModel=UnusedWhisperModel)
 stub_module("transformers", BlipForConditionalGeneration=object, BlipProcessor=object)
