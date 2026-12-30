@@ -82,7 +82,7 @@ Deno.serve(async (req: Request) => {
         ...queuedData,
         short_video_analysis: { status: "failed", error: "GitHub gagal memulai analisis: " + detail.slice(0, 600) },
       };
-      await client.from("gv_music_story_projects").update({ analysis_data: failedData })
+      await client.from("gv_video_projects").update({ project_settings: failedData })
         .eq("id", project.id).eq("user_id", user.id);
       return json({ error: "GitHub gagal memulai analisis: " + detail.slice(0, 500) }, 502);
     }
