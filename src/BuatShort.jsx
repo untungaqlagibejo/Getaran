@@ -53,7 +53,6 @@ function validateFlowClip(file) {
 
 export default function BuatShort({ userId }) {
   const [sourceFile, setSourceFile] = useState(null);
-  const [sourceDuration, setSourceDuration] = useState(0);
   const [project, setProject] = useState(null);
   const [projects, setProjects] = useState([]);
   const [children, setChildren] = useState({});
@@ -105,7 +104,7 @@ export default function BuatShort({ userId }) {
     return folder.id;
   }
 
-  async function uploadDriveFile(file, folderNames, projectId) {
+  async function uploadDriveFile(file, folderNames) {
     const token = await getDriveToken();
     let parentId = null;
     for (const name of ["GETARAN VIRTUAL", ...folderNames]) {
@@ -214,9 +213,8 @@ export default function BuatShort({ userId }) {
     setBusy(true); setError(""); setMessage("Memeriksa video dan menyimpan sumber ke Google Drive...");
     try {
       const media = await readVideo(sourceFile);
-      setSourceDuration(media.duration);
       const projectId = crypto.randomUUID();
-      const uploaded = await uploadDriveFile(sourceFile, ["Shorts 20", projectId, "Sumber"], projectId);
+      const uploaded = await uploadDriveFile(sourceFile, ["Shorts 20", projectId, "Sumber"]);
       const analysisData = {
         project_type: "shorts20_source",
         source_duration_seconds: media.duration,
@@ -262,7 +260,7 @@ export default function BuatShort({ userId }) {
     setUploadingIndex(index); setError(""); setMessage("");
     try {
       await validateFlowClip(file);
-      const uploaded = await uploadDriveFile(file, ["Shorts 20", project.id, "Flow"], project.id);
+      const uploaded = await uploadDriveFile(file, ["Shorts 20", project.id, "Flow"]);
       const next = packages.map(item => item.index === index
         ? { ...item, flow_clip_storage_path: uploaded.storage_path, flow_clip_name: file.name }
         : item);
