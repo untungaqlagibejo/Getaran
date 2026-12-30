@@ -252,8 +252,7 @@ def run():
         final_data["short_video_analysis"] = result
         final_data["shorts20"] = {"status": "packages_ready", "packages": packages}
         api("PATCH", "/rest/v1/gv_video_projects", params={"id": "eq." + PROJECT_ID},
-            json={"project_settings": final_data, "quote_text": "20 paket YouTube Shorts dari analisis audio dan visual video sumber.",
-                  "updated_at": now()},
+            json={"project_settings": final_data, "updated_at": now()},
             headers={**HEADERS, "Content-Type": "application/json", "Prefer": "return=minimal"})
         print(json.dumps({"success": True, "project_id": PROJECT_ID, "package_count": len(packages)}, ensure_ascii=False))
     except Exception as error:
