@@ -172,7 +172,7 @@ def title_for(index, lyric, captions):
     else:
         visual = words(" ".join(captions))
         phrase = " ".join(visual[:6]).title() if visual else "Momen Sinematik " + str(index)
-    phrase = re.sub(r"\s+", " ", phrase).strip()[: seventy := 68]
+    phrase = re.sub(r"\s+", " ", phrase).strip()[:68]
     return (phrase or "Cerita Dalam Musik") + " | Getaran Virtual"
 
 def create_package(segment, lyric, captions, emotion):
