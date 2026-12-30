@@ -65,9 +65,9 @@ export default function BuatShort({ userId }) {
   const [error, setError] = useState("");
 
   const packages = useMemo(() => {
-    const rows = project?.analysis_data?.shorts20?.packages;
+    const rows = project?.project_settings?.shorts20?.packages;
     return Array.isArray(rows) ? rows : [];
-  }, [project?.analysis_data]);
+  }, [project?.project_settings]);
 
   async function getDriveToken() {
     const { data, error: tokenError } = await supabase.functions.invoke("music-story-drive-worker-token", {
@@ -137,8 +137,8 @@ export default function BuatShort({ userId }) {
   }
 
   async function refreshProject(projectId) {
-    const { data, error: loadError } = await supabase.from("gv_music_story_projects")
-      .select("id,user_id,title,duration_seconds,status,analysis_data,created_at,updated_at")
+    const { data, error: loadError } = await supabase.from("gv_video_projects")
+      .select("id,user_id,title,aspect_ratio,status,project_settings,created_at,updated_at")
       .eq("id", projectId).eq("user_id", userId).maybeSingle();
     if (loadError) throw loadError;
     if (data) setProject(data);
@@ -147,13 +147,13 @@ export default function BuatShort({ userId }) {
 
   async function loadProjects() {
     setLoadingProjects(true);
-    const { data, error: loadError } = await supabase.from("gv_music_story_projects")
-      .select("id,title,duration_seconds,status,analysis_data,created_at,updated_at")
+    const { data, error: loadError } = await supabase.from("gv_video_projects")
+      .select("id,title,aspect_ratio,status,project_settings,created_at,updated_at")
       .eq("user_id", userId).order("updated_at", { ascending: false }).limit(30);
     if (loadError) {
       setError("Gagal memuat proyek Short: " + loadError.message);
     } else {
-      const filtered = (data || []).filter(row => row.analysis_data?.short_video_source?.storage_path);
+      const filtered = (data || []).filter(row => row.project_settings?.short_video_source?.storage_path);
       setProjects(filtered);
     }
     setLoadingProjects(false);
@@ -169,11 +169,11 @@ export default function BuatShort({ userId }) {
       if (inFlight) return;
       inFlight = true;
       try {
-        const { data } = await supabase.from("gv_music_story_projects")
-          .select("id,user_id,title,duration_seconds,status,analysis_data,created_at,updated_at")
+        const { data } = await supabase.from("gv_video_projects")
+          .select("id,user_id,title,aspect_ratio,status,project_settings,created_at,updated_at")
           .eq("id", project.id).eq("user_id", userId).maybeSingle();
         if (active && data) setProject(data);
-        const ids = (data?.analysis_data?.shorts20?.packages || [])
+        const ids = (data?.project_settings?.shorts20?.packages || [])
           .map(item => item.child_project_id).filter(Boolean);
         if (ids.length) {
           const { data: rows } = await supabase.from("gv_music_story_projects")
@@ -193,18 +193,18 @@ export default function BuatShort({ userId }) {
   }, [project?.id, userId]);
 
   async function savePackages(nextPackages) {
-    const { data: latest, error: readError } = await supabase.from("gv_music_story_projects")
-      .select("analysis_data").eq("id", project.id).eq("user_id", userId).single();
+    const { data: latest, error: readError } = await supabase.from("gv_video_projects")
+      .select("project_settings").eq("id", project.id).eq("user_id", userId).single();
     if (readError) throw readError;
     const nextAnalysis = {
-      ...(latest.analysis_data || {}),
-      shorts20: { ...(latest.analysis_data?.shorts20 || {}), packages: nextPackages }
+      ...(latest.project_settings || {}),
+      shorts20: { ...(latest.project_settings?.shorts20 || {}), packages: nextPackages }
     };
-    const { error: updateError } = await supabase.from("gv_music_story_projects")
-      .update({ analysis_data: nextAnalysis, updated_at: new Date().toISOString() })
+    const { error: updateError } = await supabase.from("gv_video_projects")
+      .update({ project_settings: nextAnalysis, updated_at: new Date().toISOString() })
       .eq("id", project.id).eq("user_id", userId);
     if (updateError) throw updateError;
-    setProject(current => ({ ...current, analysis_data: nextAnalysis }));
+    setProject(current => ({ ...current, project_settings: nextAnalysis }));
   }
 
   async function startAnalysis() {
@@ -216,6 +216,8 @@ export default function BuatShort({ userId }) {
       const projectId = crypto.randomUUID();
       const uploaded = await uploadDriveFile(sourceFile, ["Shorts 20", projectId, "Sumber"], projectId);
       const analysisData = {
+        project_type: "shorts20_source",
+        source_duration_seconds: media.duration,
         visual_aspect_ratio: "9:16",
         short_video_source: {
           storage_path: uploaded.storage_path,
@@ -231,19 +233,12 @@ export default function BuatShort({ userId }) {
       const payload = {
         id: projectId, user_id: userId,
         title: sourceFile.name.replace(/\.[^.]+$/, "").slice(0, 180) || "Sumber 20 Shorts",
-        audio_storage_path: uploaded.storage_path,
-        audio_file_name: sourceFile.name,
-        audio_mime_type: uploaded.mime_type,
-        audio_size_bytes: sourceFile.size,
-        duration_seconds: media.duration,
-        lyrics_text: "",
-        story_concept: "Analisis audio dan visual untuk menyiapkan 20 paket YouTube Shorts.",
-        analysis_data: analysisData,
-        storyboard_data: [],
-        status: "uploaded",
-        render_status: "not_started"
+        quote_text: "Sumber analisis audio-visual untuk 20 paket YouTube Shorts.",
+        aspect_ratio: "9:16",
+        project_settings: analysisData,
+        status: "draft"
       };
-      const { data: saved, error: saveError } = await supabase.from("gv_music_story_projects")
+      const { data: saved, error: saveError } = await supabase.from("gv_video_projects")
         .insert(payload).select("id").single();
       if (saveError || !saved?.id) throw new Error("Metadata proyek gagal disimpan: " + (saveError?.message || "tidak ada konfirmasi database."));
       const { data: dispatchData, error: dispatchError } = await supabase.functions.invoke(
@@ -296,7 +291,7 @@ export default function BuatShort({ userId }) {
         cursor += seconds;
         remaining -= seconds;
       }
-      const source = project.analysis_data?.short_video_source || {};
+      const source = project.project_settings?.short_video_source || {};
       const youtubeKit = {
         title: item.title, description: item.description, tags: item.tags || [],
         hashtags: item.hashtags || [], pinned_comment: item.pinned_comment || "",
@@ -314,7 +309,7 @@ export default function BuatShort({ userId }) {
         story_concept: item.visual_summary || "Short vertikal hasil analisis audio-visual.",
         analysis_data: {
           visual_aspect_ratio: "9:16",
-          shorts_parent_project_id: project.id,
+          shorts_parent_video_project_id: project.id,
           shorts_index: item.index,
           audio_segment_start_seconds: Number(item.start_seconds),
           audio_segment_duration_seconds: duration,
@@ -345,7 +340,7 @@ export default function BuatShort({ userId }) {
     } finally { setRenderingIndex(0); }
   }
 
-  const analysisStatus = project?.analysis_data?.short_video_analysis?.status || "not_started";
+  const analysisStatus = project?.project_settings?.short_video_analysis?.status || "not_started";
   const doneCount = packages.filter(item => {
     const row = children[item.child_project_id];
     return row?.render_status === "completed" && row?.render_output_path;
@@ -377,21 +372,21 @@ export default function BuatShort({ userId }) {
         {projects.map(row => <button key={row.id} type="button" className="video-result-download"
           style={{ display: "flex", justifyContent: "space-between", textAlign: "left", gap: 12, padding: 12, border: project?.id === row.id ? "2px solid var(--accent)" : undefined }}
           onClick={() => { setProject(row); setError(""); setMessage(""); }}>
-          <span><strong>{row.title}</strong><small style={{ display: "block", opacity: .7 }}>{clock(row.duration_seconds)} · {row.analysis_data?.short_video_analysis?.status || "belum dianalisis"}</small></span>
-          <span>{row.analysis_data?.shorts20?.packages?.length || 0}/20 paket</span>
+          <span><strong>{row.title}</strong><small style={{ display: "block", opacity: .7 }}>{clock(row.project_settings?.source_duration_seconds)} · {row.project_settings?.short_video_analysis?.status || "belum dianalisis"}</small></span>
+          <span>{row.project_settings?.shorts20?.packages?.length || 0}/20 paket</span>
         </button>)}
       </div> : <p style={{ opacity: .7 }}>Belum ada proyek video sumber.</p>}
     </div>
 
     {project && <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <div><h3 style={{ margin: 0 }}>{project.title}</h3><small style={{ opacity: .7 }}>{clock(project.duration_seconds)} · Analisis: {analysisStatus}</small></div>
+        <div><h3 style={{ margin: 0 }}>{project.title}</h3><small style={{ opacity: .7 }}>{clock(project.project_settings?.source_duration_seconds)} · Analisis: {analysisStatus}</small></div>
         <button type="button" className="video-result-download" onClick={() => refreshProject(project.id)}>Perbarui Status</button>
       </div>
       {analysisStatus === "queued" || analysisStatus === "processing"
         ? <p>GitHub Actions sedang menganalisis audio, lirik, adegan, objek, dan suasana visual. Proses ini dapat memerlukan waktu.</p>
         : null}
-      {analysisStatus === "failed" && <p style={{ color: "var(--danger)" }}>{project.analysis_data?.short_video_analysis?.error || "Analisis gagal."}</p>}
+      {analysisStatus === "failed" && <p style={{ color: "var(--danger)" }}>{project.project_settings?.short_video_analysis?.error || "Analisis gagal."}</p>}
       {packages.length > 0 && <>
         <p><strong>{packages.length}/20 paket siap · {doneCount}/20 Short selesai dirender</strong></p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 12 }}>
