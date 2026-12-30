@@ -182,9 +182,9 @@ def create_package(segment, lyric, captions, emotion):
     lyric_context = lyric or "Bagian instrumental; gunakan ekspresi dan suasana visual dari adegan sumber."
     prompt = (
         "BUAT KLIP GOOGLE FLOW UNTUK YOUTUBE SHORT. DURASI VISUAL 10 DETIK, RASIO 9:16 VERTIKAL, "
-        "360p, Omni 1.2 Flash, cinematic realistis.\\n"
-        "REFERENSI VISUAL DARI VIDEO SUMBER: " + visual + ".\\n"
-        "KONTEKS AUDIO/LIRIK PADA BAGIAN INI: " + lyric_context + ".\\n"
+        "360p, Omni 1.2 Flash, cinematic realistis.\n"
+        "REFERENSI VISUAL DARI VIDEO SUMBER: " + visual + ".\n"
+        "KONTEKS AUDIO/LIRIK PADA BAGIAN INI: " + lyric_context + ".\n"
         "ARAHAN: Buat satu adegan kontinu yang mengembangkan momen sumber secara kreatif dan relevan. "
         "Gunakan aksi nyata, komposisi vertikal yang kuat, detail ekspresi, gerakan kamera halus, "
         "dan pembuka visual yang menarik sejak detik pertama. Jangan tampilkan subtitle, teks lirik, "
@@ -197,7 +197,7 @@ def create_package(segment, lyric, captions, emotion):
         hashtags += ["#LaguCinta", "#Romantis"]
     elif emotion == "joy":
         hashtags += ["#MusikBahagia", "#MomenSeru"]
-    description = (lyric_context + "\\n\\n" + visual + "\\n\\n" + " ".join(hashtags))
+    description = (lyric_context + "\n\n" + visual + "\n\n" + " ".join(hashtags))
     tag_candidates = list(dict.fromkeys(words(title + " " + lyric_context + " " + visual) +
         ["getaran virtual", "shorts indonesia", "musik indonesia", "video musik", "lagu indonesia", "short video"]))
     tags = [tag[:30] for tag in tag_candidates if tag and tag not in {"320", "potongan"}][:25]
