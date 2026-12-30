@@ -332,6 +332,7 @@ export default function BuatShort({ userId }) {
         "dispatch-music-story-render", { body: { project_id: childId } }
       );
       if (dispatchError || !data?.success) throw new Error(data?.error || dispatchError?.message || "Railway belum menerima render.");
+      setChildren(current => ({ ...current, [childId]: { id: childId, render_status: "queued", render_progress: 0 } }));
       setMessage("Short " + item.index + " masuk antrean Railway. Short lain tidak ikut dirender.");
       await refreshProject(project.id);
     } catch (e) {
