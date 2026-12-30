@@ -214,6 +214,8 @@ def run():
         raise RuntimeError("SUPABASE_SECRET_KEY dan MUSIC_STORY_PROJECT_ID wajib tersedia.")
     project = get_project()
     analysis = dict(project.get("project_settings") or {})
+    if analysis.get("project_type") != "shorts20_source":
+        raise RuntimeError("Proyek ini bukan sumber analisis Shorts 20.")
     source = analysis.get("short_video_source") or {}
     path = str(source.get("storage_path") or "")
     if not path.startswith("drive:"):
