@@ -39,20 +39,20 @@ def api(method, path, **kwargs):
     return response.json() if response.content and "application/json" in response.headers.get("content-type", "") else response.content
 
 def get_project():
-    rows = api("GET", "/rest/v1/gv_music_story_projects",
+    rows = api("GET", "/rest/v1/gv_video_projects",
                params={"id": "eq." + PROJECT_ID, "select": "*", "limit": "1"})
     if not rows:
         raise RuntimeError("Proyek Short tidak ditemukan.")
     return rows[0]
 
 def patch_analysis(data):
-    api("PATCH", "/rest/v1/gv_music_story_projects",
+    api("PATCH", "/rest/v1/gv_video_projects",
         params={"id": "eq." + PROJECT_ID},
-        json={"analysis_data": data, "updated_at": now()},
+        json={"project_settings": data, "updated_at": now()},
         headers={**HEADERS, "Content-Type": "application/json", "Prefer": "return=minimal"})
 
 def get_drive_token():
-    response = HTTP.post(SUPABASE_URL + "/functions/v1/music-story-drive-worker-token",
+    response = HTTP.post(SUPABASE_URL + "/functions/v1/shorts20-drive-worker-token",
         headers={**HEADERS, "Authorization": "Bearer " + SERVICE_KEY},
         json={"project_id": PROJECT_ID}, timeout=90)
     if not response.ok:
@@ -213,7 +213,7 @@ def run():
     if not SERVICE_KEY or not PROJECT_ID:
         raise RuntimeError("SUPABASE_SECRET_KEY dan MUSIC_STORY_PROJECT_ID wajib tersedia.")
     project = get_project()
-    analysis = dict(project.get("analysis_data") or {})
+    analysis = dict(project.get("project_settings") or {})
     source = analysis.get("short_video_source") or {}
     path = str(source.get("storage_path") or "")
     if not path.startswith("drive:"):
@@ -248,11 +248,11 @@ def run():
             "transcript_segments": transcript, "packages": packages,
             "note": "Audio dan visual dianalisis lokal. Paket tidak otomatis dirender atau dijadwalkan."
         }
-        final_data = dict(project.get("analysis_data") or {})
+        final_data = dict(project.get("project_settings") or {})
         final_data["short_video_analysis"] = result
         final_data["shorts20"] = {"status": "packages_ready", "packages": packages}
-        api("PATCH", "/rest/v1/gv_music_story_projects", params={"id": "eq." + PROJECT_ID},
-            json={"analysis_data": final_data, "story_concept": "20 paket YouTube Shorts dari analisis audio dan visual video sumber.",
+        api("PATCH", "/rest/v1/gv_video_projects", params={"id": "eq." + PROJECT_ID},
+            json={"project_settings": final_data, "quote_text": "20 paket YouTube Shorts dari analisis audio dan visual video sumber.",
                   "updated_at": now()},
             headers={**HEADERS, "Content-Type": "application/json", "Prefer": "return=minimal"})
         print(json.dumps({"success": True, "project_id": PROJECT_ID, "package_count": len(packages)}, ensure_ascii=False))
