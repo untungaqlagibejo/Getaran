@@ -319,8 +319,9 @@ def run():
         print(json.dumps({"success": True, "project_id": PROJECT_ID, "package_count": len(packages)}, ensure_ascii=False))
     except Exception as error:
         failed = dict(project.get("project_settings") or {})
-        failed["short_video_analysis"] = {"status": "failed", "engine": "local-whisper+blip-base-v1",
+        failed["short_video_analysis"] = {"status": "failed", "engine": "local-whisper-medium+ffmpeg-blip-v2",
             "error": str(error)[:1500], "failed_at": now()}
+        failed["shorts20"] = {"status": "analysis_failed", "packages": []}
         patch_analysis(failed)
         raise
 
