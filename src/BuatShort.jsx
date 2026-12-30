@@ -75,12 +75,17 @@ function flowClipsReady(item) {
 
 function flowPromptForClip(item, clipIndex, totalClips) {
   const base = String(item?.flow_prompt || "");
-  if (totalClips <= 1) return base;
+  const characterReference =
+    "REFERENSI KARAKTER UTAMA WAJIB: gunakan karakter tersimpan Google Flow @Karakter tanpa judul. " +
+    "Pilih/lampirkan karakter tersebut sebagai referensi karakter di Flow. Pertahankan identitas, wajah, rambut, " +
+    "dan ciri fisiknya secara konsisten; jangan membuat wajah atau karakter utama baru.\n\n";
+  const prompt = characterReference + base;
+  if (totalClips <= 1) return prompt;
   if (clipIndex === 0) {
-    return base + "\n\nBAGIAN 1/" + totalClips + ": Bangun pembuka adegan dan aksi awal. Sisakan perkembangan cerita untuk klip lanjutan.";
+    return prompt + "\n\nBAGIAN 1/" + totalClips + ": Bangun pembuka adegan dan aksi awal. Sisakan perkembangan cerita untuk klip lanjutan. Gunakan karakter utama @Karakter tanpa judul yang sama.";
   }
-  return base + "\n\nBAGIAN " + (clipIndex + 1) + "/" + totalClips +
-    ": Ini lanjutan langsung dari klip sebelumnya. Pertahankan karakter, wajah, pakaian, lokasi, waktu, cuaca, dan gaya sinematografi yang sama. Lanjutkan aksi dari keadaan terakhir secara alami; jangan mengulang pembuka atau memulai cerita baru.";
+  return prompt + "\n\nBAGIAN " + (clipIndex + 1) + "/" + totalClips +
+    ": Ini lanjutan langsung dari klip sebelumnya. Gunakan karakter utama @Karakter tanpa judul yang sama. Pertahankan identitas, wajah, rambut, pakaian, lokasi, waktu, cuaca, dan gaya sinematografi; jangan mengganti atau menciptakan ulang karakter utama. Lanjutkan aksi dari keadaan terakhir secara alami; jangan mengulang pembuka atau memulai cerita baru.";
 }
 
 export default function BuatShort({ userId }) {
