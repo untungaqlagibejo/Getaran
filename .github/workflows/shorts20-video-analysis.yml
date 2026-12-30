@@ -39,7 +39,7 @@ jobs:
           path: ~/.cache/huggingface
           key: gv-shorts20-local-models-${{ runner.os }}-v1
       - name: Install CPU PyTorch
-        run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+        run: pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
       - name: Install local analysis dependencies
         run: |
           pip install -r render-worker/analysis-requirements.txt
