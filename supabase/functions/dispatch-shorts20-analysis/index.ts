@@ -62,8 +62,9 @@ Deno.serve(async (req: Request) => {
     const queuedData = {
       ...analysisData,
       short_video_analysis: {
-        status: "queued", engine: "local-whisper+blip-base-v1", queued_at: new Date().toISOString(),
+        status: "queued", engine: "local-whisper-medium+ffmpeg-blip-v2", queued_at: new Date().toISOString(),
       },
+      shorts20: { status: "analysis_queued", packages: [] },
     };
     const { error: queueError } = await client.from("gv_video_projects")
       .update({ project_settings: queuedData, updated_at: new Date().toISOString() })
