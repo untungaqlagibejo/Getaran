@@ -259,6 +259,25 @@ export default function BuatShort({ userId }) {
     } finally { setBusy(false); }
   }
 
+  async function rerunAnalysis() {
+    if (!project || busy || ["queued", "processing"].includes(project.project_settings?.short_video_analysis?.status)) return;
+    setBusy(true); setError(""); setMessage("Mengirim ulang analisis dari video yang sudah tersimpan di Google Drive...");
+    try {
+      const { data, error: dispatchError } = await supabase.functions.invoke(
+        "dispatch-shorts20-analysis", { body: { project_id: project.id } }
+      );
+      if (dispatchError || !data?.success) {
+        throw new Error(data?.error || dispatchError?.message || "GitHub belum menerima analisis ulang.");
+      }
+      await refreshProject(project.id);
+      await loadProjects();
+      setMessage("Analisis ulang 20 Short berhasil masuk antrean. Video sumber tetap memakai file Google Drive yang sama.");
+    } catch (e) {
+      setError(e?.message || "Gagal mengirim analisis ulang.");
+      setMessage("");
+    } finally { setBusy(false); }
+  }
+
   async function uploadFlowClip(index, file) {
     if (!project || !file || uploadingIndex) return;
     setUploadingIndex(index); setError(""); setMessage("");
@@ -392,7 +411,13 @@ export default function BuatShort({ userId }) {
     {project && <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div><h3 style={{ margin: 0 }}>{project.title}</h3><small style={{ opacity: .7 }}>{clock(project.project_settings?.source_duration_seconds)} · Analisis: {analysisStatus}</small></div>
-        <button type="button" className="video-result-download" onClick={() => refreshProject(project.id)}>Perbarui Status</button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" className="video-result-download" onClick={() => refreshProject(project.id)}>Perbarui Status</button>
+          {analysisStatus === "completed" || analysisStatus === "failed" ? (
+            <button type="button" className="shorts-create-button" disabled={busy}
+              onClick={rerunAnalysis}>{busy ? "Mengirim analisis..." : "Analisis Ulang 20 Short"}</button>
+          ) : null}
+        </div>
       </div>
       {analysisStatus === "queued" || analysisStatus === "processing"
         ? <p>GitHub Actions sedang menganalisis audio, lirik, adegan, objek, dan suasana visual. Proses ini dapat memerlukan waktu.</p>
