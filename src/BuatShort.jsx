@@ -358,7 +358,7 @@ export default function BuatShort({ userId }) {
     <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16, marginBottom: 16 }}>
       <h3 style={{ margin: "0 0 8px" }}>01 / Upload video sumber</h3>
       <input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.mkv"
-        disabled={busy} onChange={event => setSourceFile(event.target.files?.[0] || null)} />
+        disabled={busy} onChange={event => { setSourceFile(event.target.files?.[0] || null); event.target.value = ""; }} />
       {sourceFile && <p style={{ margin: "8px 0" }}>{sourceFile.name} · {(sourceFile.size / (1024 * 1024)).toFixed(1)} MB</p>}
       <button type="button" className="shorts-create-button" disabled={!sourceFile || busy} onClick={startAnalysis}>
         {busy ? "Menyimpan dan mengirim analisis..." : "Upload & Analisis 20 Short"}
