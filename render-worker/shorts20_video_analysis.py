@@ -91,7 +91,8 @@ def transcribe(audio_path):
     segments, info = model.transcribe(str(audio_path),
         language=WHISPER_LANGUAGE if WHISPER_LANGUAGE != "auto" else None,
         beam_size=5, vad_filter=False, condition_on_previous_text=False,
-        temperature=0, no_speech_threshold=0.6,
+        temperature=0, no_speech_threshold=0.6, log_prob_threshold=-1.0,
+        compression_ratio_threshold=2.4,
         initial_prompt="Lirik lagu dan percakapan berbahasa Indonesia atau Jawa. Pertahankan kata sesuai audio.")
     rows = []
     for item in segments:
