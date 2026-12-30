@@ -41,7 +41,7 @@ function validateFlowClip(file) {
       const ratio = video.videoWidth / Math.max(1, video.videoHeight);
       URL.revokeObjectURL(url);
       if (!Number.isFinite(duration) || Math.abs(duration - 10) > 0.15) {
-        reject(new Error("Klip Flow harus berdurasi 10 detik (toleransi 0,15 detik)."));
+        reject(new Error("Setiap klip Flow harus berdurasi 10 detik (toleransi 0,15 detik)."));
       } else if (!video.videoWidth || !video.videoHeight || Math.abs(ratio - 9 / 16) > 0.01) {
         reject(new Error("Klip Flow harus vertikal 9:16."));
       } else resolve({ duration, width: video.videoWidth, height: video.videoHeight });
@@ -49,6 +49,38 @@ function validateFlowClip(file) {
     video.onerror = () => { URL.revokeObjectURL(url); reject(new Error("File video Flow tidak dapat dibaca.")); };
     video.src = url;
   });
+}
+
+function flowClipCount(item) {
+  return Math.max(1, Math.ceil(Number(item?.duration_seconds || 0) / 10));
+}
+
+function getFlowClips(item) {
+  const count = flowClipCount(item);
+  const stored = Array.isArray(item?.flow_clips) ? item.flow_clips : [];
+  return Array.from({ length: count }, (_, index) => {
+    const clip = stored[index];
+    if (clip?.storage_path) return clip;
+    if (index === 0 && item?.flow_clip_storage_path) {
+      return { storage_path: item.flow_clip_storage_path, file_name: item.flow_clip_name || "Klip Flow lama" };
+    }
+    return null;
+  });
+}
+
+function flowClipsReady(item) {
+  const clips = getFlowClips(item);
+  return clips.length === flowClipCount(item) && clips.every(clip => Boolean(clip?.storage_path));
+}
+
+function flowPromptForClip(item, clipIndex, totalClips) {
+  const base = String(item?.flow_prompt || "");
+  if (totalClips <= 1) return base;
+  if (clipIndex === 0) {
+    return base + "\n\nBAGIAN 1/" + totalClips + ": Bangun pembuka adegan dan aksi awal. Sisakan perkembangan cerita untuk klip lanjutan.";
+  }
+  return base + "\n\nBAGIAN " + (clipIndex + 1) + "/" + totalClips +
+    ": Ini lanjutan langsung dari klip sebelumnya. Pertahankan karakter, wajah, pakaian, lokasi, waktu, cuaca, dan gaya sinematografi yang sama. Lanjutkan aksi dari keadaan terakhir secara alami; jangan mengulang pembuka atau memulai cerita baru.";
 }
 
 export default function BuatShort({ userId }) {
@@ -59,7 +91,7 @@ export default function BuatShort({ userId }) {
   const [globalRenderActive, setGlobalRenderActive] = useState(false);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [uploadingIndex, setUploadingIndex] = useState(0);
+  const [uploadingSlot, setUploadingSlot] = useState("");
   const [renderingIndex, setRenderingIndex] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -278,24 +310,35 @@ export default function BuatShort({ userId }) {
     } finally { setBusy(false); }
   }
 
-  async function uploadFlowClip(index, file) {
-    if (!project || !file || uploadingIndex) return;
-    setUploadingIndex(index); setError(""); setMessage("");
+  async function uploadFlowClip(index, clipIndex, file) {
+    const slotKey = String(index) + "-" + String(clipIndex + 1);
+    if (!project || !file || uploadingSlot) return;
+    setUploadingSlot(slotKey); setError(""); setMessage("");
     try {
       await validateFlowClip(file);
       const uploaded = await uploadDriveFile(file, ["Shorts 20", project.id, "Flow"]);
-      const next = packages.map(item => item.index === index
-        ? { ...item, flow_clip_storage_path: uploaded.storage_path, flow_clip_name: file.name }
-        : item);
+      const next = packages.map(item => {
+        if (item.index !== index) return item;
+        const clips = getFlowClips(item);
+        clips[clipIndex] = { storage_path: uploaded.storage_path, file_name: file.name };
+        return {
+          ...item,
+          flow_clips: clips,
+          ...(clipIndex === 0 ? {
+            flow_clip_storage_path: uploaded.storage_path,
+            flow_clip_name: file.name
+          } : {})
+        };
+      });
       await savePackages(next);
-      setMessage("Klip Flow untuk Short " + index + " tersimpan di Google Drive.");
+      setMessage("Klip Flow " + (clipIndex + 1) + " untuk Short " + index + " tersimpan di Google Drive.");
     } catch (e) {
-      setError("Upload Flow Short " + index + " gagal: " + (e?.message || String(e)));
-    } finally { setUploadingIndex(0); }
+      setError("Upload Flow " + (clipIndex + 1) + " Short " + index + " gagal: " + (e?.message || String(e)));
+    } finally { setUploadingSlot(""); }
   }
 
   async function renderOne(item) {
-    if (!project || !item?.flow_clip_storage_path || renderingIndex || globalRenderActive || Object.values(children).some(row => ["queued", "processing"].includes(row.render_status))) return;
+    if (!project || !flowClipsReady(item) || renderingIndex || globalRenderActive || Object.values(children).some(row => ["queued", "processing"].includes(row.render_status))) return;
     setRenderingIndex(item.index); setError(""); setMessage("Menyiapkan Short " + item.index + " untuk dirender di Railway...");
     try {
       const { data: activeRows, error: activeError } = await supabase.from("gv_music_story_projects")
@@ -304,17 +347,23 @@ export default function BuatShort({ userId }) {
       if (activeRows?.length) throw new Error("Tunggu render yang sedang berjalan selesai sebelum memulai Short berikutnya.");
       const childId = item.child_project_id || crypto.randomUUID();
       const duration = Number(item.duration_seconds);
+      const flowClips = getFlowClips(item);
       const sceneRows = [];
       let remaining = duration;
       let cursor = 0;
       let sceneNumber = 1;
       while (remaining > 0.001) {
         const seconds = Math.min(10, remaining);
+        const clipIndex = sceneNumber - 1;
+        const clip = flowClips[clipIndex];
+        if (!clip?.storage_path) throw new Error("Video Flow bagian " + sceneNumber + " belum diunggah.");
         sceneRows.push({
-          number: sceneNumber++, start_seconds: Number(cursor.toFixed(3)),
+          number: sceneNumber, start_seconds: Number(cursor.toFixed(3)),
           seconds: Number(seconds.toFixed(3)), end_seconds: Number((cursor + seconds).toFixed(3)),
-          prompt: item.flow_prompt, clip_storage_path: item.flow_clip_storage_path
+          prompt: flowPromptForClip(item, clipIndex, flowClips.length),
+          clip_storage_path: clip.storage_path
         });
+        sceneNumber += 1;
         cursor += seconds;
         remaining -= seconds;
       }
@@ -436,10 +485,6 @@ export default function BuatShort({ userId }) {
               <h4 style={{ margin: "8px 0" }}>{item.title}</h4>
               <p style={{ fontSize: 12, opacity: .8 }}>{item.lyric_excerpt}</p>
               <p style={{ fontSize: 12 }}><strong>Visual sumber:</strong> {item.visual_summary}</p>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700 }}>Prompt Google Flow
-                <textarea readOnly rows={5} value={item.flow_prompt} style={{ width: "100%", boxSizing: "border-box", marginTop: 5, fontSize: 12 }} />
-              </label>
-              <button type="button" className="video-result-download" onClick={() => navigator.clipboard.writeText(item.flow_prompt)}>Salin Prompt Flow</button>
               <details style={{ marginTop: 8 }}>
                 <summary>Metadata YouTube</summary>
                 <p><strong>Judul:</strong> {item.title}</p>
@@ -449,20 +494,36 @@ export default function BuatShort({ userId }) {
                 <p><strong>Thumbnail:</strong> {item.thumbnail_suggestion}</p>
                 <p><strong>Komentar sematan:</strong> {item.pinned_comment}</p>
               </details>
-              <label style={{ display: "block", marginTop: 10, fontSize: 12 }}>Upload video Flow (10 detik, 9:16)
-                <input type="file" accept="video/mp4,video/quicktime,.mp4,.mov"
-                  disabled={busy || uploadingIndex === item.index || Boolean(child.render_status === "queued" || child.render_status === "processing")}
-                  onChange={event => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (file) uploadFlowClip(item.index, file);
-                  }} />
-              </label>
-              <small style={{ display: "block", marginTop: 4, opacity: .7 }}>
-                {uploadingIndex === item.index ? "Mengunggah ke Google Drive..." : item.flow_clip_name || "Klip Flow belum diunggah"}
-              </small>
+              <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
+                {Array.from({ length: flowClipCount(item) }, (_, clipIndex) => {
+                  const clips = getFlowClips(item);
+                  const clip = clips[clipIndex];
+                  const slotKey = String(item.index) + "-" + String(clipIndex + 1);
+                  const prompt = flowPromptForClip(item, clipIndex, clips.length);
+                  const isUploading = uploadingSlot === slotKey;
+                  return <div key={slotKey} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 9 }}>
+                    <strong style={{ fontSize: 12 }}>Video latar {clipIndex + 1}/{clips.length} · {Math.min(10, Number(item.duration_seconds) - clipIndex * 10).toFixed(1)} detik terpakai</strong>
+                    <label style={{ display: "block", fontSize: 12, fontWeight: 700, marginTop: 6 }}>Prompt Google Flow
+                      <textarea readOnly rows={5} value={prompt} style={{ width: "100%", boxSizing: "border-box", marginTop: 5, fontSize: 12 }} />
+                    </label>
+                    <button type="button" className="video-result-download" onClick={() => navigator.clipboard.writeText(prompt)}>Salin Prompt Flow {clipIndex + 1}</button>
+                    <label style={{ display: "block", marginTop: 8, fontSize: 12 }}>Upload klip Flow {clipIndex + 1} (10 detik, 9:16)
+                      <input type="file" accept="video/mp4,video/quicktime,.mp4,.mov"
+                        disabled={busy || Boolean(uploadingSlot) || Boolean(child.render_status === "queued" || child.render_status === "processing")}
+                        onChange={event => {
+                          const file = event.target.files?.[0];
+                          event.target.value = "";
+                          if (file) uploadFlowClip(item.index, clipIndex, file);
+                        }} />
+                    </label>
+                    <small style={{ display: "block", marginTop: 4, opacity: .7 }}>
+                      {isUploading ? "Mengunggah ke Google Drive..." : clip?.file_name || "Klip Flow belum diunggah"}
+                    </small>
+                  </div>;
+                })}
+              </div>
               <button type="button" className="shorts-create-button"
-                disabled={!item.flow_clip_storage_path || Boolean(renderingIndex) || activeRender || child.render_status === "completed"}
+                disabled={!flowClipsReady(item) || Boolean(renderingIndex) || activeRender || child.render_status === "completed"}
                 style={{ marginTop: 10, width: "100%" }}
                 onClick={() => renderOne(item)}>
                 {renderingIndex === item.index ? "Menyiapkan render..." : child.render_status === "completed" ? "Render Selesai" : child.render_status === "queued" || child.render_status === "processing" ? "Sedang Dirender di Railway" : activeRender ? "Tunggu Short sebelumnya selesai" : "Buat Short"}
