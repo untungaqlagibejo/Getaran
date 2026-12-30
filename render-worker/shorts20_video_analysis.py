@@ -173,7 +173,7 @@ def title_for(index, lyric, captions):
         visual = words(" ".join(captions))
         phrase = " ".join(visual[:6]).title() if visual else "Momen Sinematik " + str(index)
     phrase = re.sub(r"\s+", " ", phrase).strip()[:68]
-    return (phrase or "Cerita Dalam Musik") + " | Getaran Virtual"
+    return (phrase or "Cerita Dalam Musik") + " · Momen " + str(index).zfill(2) + " | Getaran Virtual"
 
 def create_package(segment, lyric, captions, emotion):
     index = segment["index"]
@@ -205,7 +205,7 @@ def create_package(segment, lyric, captions, emotion):
         **segment, "title": title, "description": description,
         "hashtags": hashtags, "tags": tags, "flow_prompt": prompt,
         "thumbnail_suggestion": "Ambil frame dengan ekspresi atau aksi paling jelas dari adegan: " + visual[:240],
-        "pinned_comment": "Bagian mana dari momen ini yang paling berkesan buat kamu? Ceritakan di komentar ❤️",
+        "pinned_comment": "Apa yang paling kamu rasakan dari momen " + title + "? Ceritakan di komentar ❤️",
         "lyric_excerpt": lyric_context, "visual_summary": visual, "emotion": emotion
     }
 
