@@ -1142,6 +1142,7 @@ function MusicLibrary({ userId }) {
 
 function BackgroundLibrary({ userId }) {
   const [videos, setVideos] = useState([]);
+  const [youtubePublicationStatus, setYoutubePublicationStatus] = useState({});
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
@@ -2034,6 +2035,22 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
   async function loadVideos(isRefresh = false) {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError("");
+    const { data: publicationRows, error: publicationStatusError } = await supabase.from("gv_video_publications")
+      .select("source_type,project_id,music_story_project_id,status,youtube_video_id,created_at,error_message")
+      .eq("user_id", userId).order("created_at", { ascending: false });
+    if (!publicationStatusError) {
+      const statusMap = {};
+      for (const publication of publicationRows || []) {
+        const projectId = publication.source_type === "music_story"
+          ? publication.music_story_project_id : publication.project_id;
+        if (!projectId) continue;
+        const current = statusMap[projectId];
+        const isConfirmedUpload = ["published", "scheduled"].includes(publication.status) && Boolean(publication.youtube_video_id);
+        const currentIsConfirmed = current && ["published", "scheduled"].includes(current.status) && Boolean(current.youtube_video_id);
+        if (!current || (isConfirmedUpload && !currentIsConfirmed)) statusMap[projectId] = publication;
+      }
+      setYoutubePublicationStatus(statusMap);
+    }
 
     // Video Jadi dan Short Jadi hanya membaca proyek dari alur produksi Music Story baru.
     // Keduanya tidak mengambil atau mencampur data dari arsip Studio Video lama.
@@ -3141,6 +3158,24 @@ function VideoResults({ userId, onEdit, onPublish, resultType = "studio" }) {
             <button type="button" className="primary-button" onClick={() => saveYoutubeKit(video.id)} disabled={youtubeKitSaving}>
               {youtubeKitSaving ? "Menyimpan..." : "💾 Simpan Perubahan"}
             </button>
+            {(() => {
+              const publication = youtubePublicationStatus[video.source_project_id || video.id];
+              const confirmed = publication && ["published", "scheduled"].includes(publication.status) && publication.youtube_video_id;
+              const failed = publication?.status === "failed";
+              const uploading = publication?.status === "uploading";
+              return <small className="youtube-upload-status" role="status" style={{
+                display: "block", marginTop: 8, fontWeight: 600,
+                color: confirmed ? "#15803d" : failed ? "#b91c1c" : uploading ? "#1d4ed8" : "#a16207"
+              }}>
+                {confirmed
+                  ? (publication.status === "scheduled" ? "✓ SUDAH DI-UPLOAD — Video sudah dikirim dan dijadwalkan di YouTube." : "✓ SUDAH DI-UPLOAD — Video sudah berhasil dipublikasikan di YouTube.")
+                  : failed
+                    ? "✕ UPLOAD GAGAL — Video belum berhasil dikirim ke YouTube. Periksa pesan kesalahan dan coba kembali."
+                    : uploading
+                      ? "↻ SEDANG DI-UPLOAD — Proses pengiriman video ke YouTube sedang berlangsung."
+                      : "○ BELUM DI-UPLOAD — Video masih tersimpan di Getaran Virtual dan belum dikirim ke YouTube."}
+              </small>;
+            })()}
             {youtubeKitNotice && <div className="music-message success">{youtubeKitNotice}</div>}
             {youtubeKitError && <div className="music-message error">{youtubeKitError}</div>}
             {youtubeUploadBusyId === video.id && <div className="music-message" role="status" aria-live="polite">{youtubeUploadProgress || "Upload sedang berjalan..."}</div>}
