@@ -56,6 +56,7 @@ export default function BuatShort({ userId }) {
   const [project, setProject] = useState(null);
   const [projects, setProjects] = useState([]);
   const [children, setChildren] = useState({});
+  const [globalRenderActive, setGlobalRenderActive] = useState(false);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [busy, setBusy] = useState(false);
   const [uploadingIndex, setUploadingIndex] = useState(0);
@@ -174,6 +175,9 @@ export default function BuatShort({ userId }) {
         if (active && data) setProject(data);
         const ids = (data?.project_settings?.shorts20?.packages || [])
           .map(item => item.child_project_id).filter(Boolean);
+        const { data: activeRows } = await supabase.from("gv_music_story_projects")
+          .select("id").eq("user_id", userId).in("render_status", ["queued", "processing"]).limit(1);
+        if (active && activeRows) setGlobalRenderActive(activeRows.length > 0);
         if (ids.length) {
           const { data: rows } = await supabase.from("gv_music_story_projects")
             .select("id,render_status,render_progress,render_output_path,render_error")
@@ -272,9 +276,13 @@ export default function BuatShort({ userId }) {
   }
 
   async function renderOne(item) {
-    if (!project || !item?.flow_clip_storage_path || renderingIndex || Object.values(children).some(row => ["queued", "processing"].includes(row.render_status))) return;
+    if (!project || !item?.flow_clip_storage_path || renderingIndex || globalRenderActive || Object.values(children).some(row => ["queued", "processing"].includes(row.render_status))) return;
     setRenderingIndex(item.index); setError(""); setMessage("Menyiapkan Short " + item.index + " untuk dirender di Railway...");
     try {
+      const { data: activeRows, error: activeError } = await supabase.from("gv_music_story_projects")
+        .select("id").eq("user_id", userId).in("render_status", ["queued", "processing"]).limit(1);
+      if (activeError) throw activeError;
+      if (activeRows?.length) throw new Error("Tunggu render yang sedang berjalan selesai sebelum memulai Short berikutnya.");
       const childId = item.child_project_id || crypto.randomUUID();
       const duration = Number(item.duration_seconds);
       const sceneRows = [];
@@ -333,6 +341,7 @@ export default function BuatShort({ userId }) {
       );
       if (dispatchError || !data?.success) throw new Error(data?.error || dispatchError?.message || "Railway belum menerima render.");
       setChildren(current => ({ ...current, [childId]: { id: childId, render_status: "queued", render_progress: 0 } }));
+      setGlobalRenderActive(true);
       setMessage("Short " + item.index + " masuk antrean Railway. Short lain tidak ikut dirender.");
       await refreshProject(project.id);
     } catch (e) {
@@ -342,7 +351,7 @@ export default function BuatShort({ userId }) {
   }
 
   const analysisStatus = project?.project_settings?.short_video_analysis?.status || "not_started";
-  const activeRender = Object.values(children).some(row => ["queued", "processing"].includes(row.render_status));
+  const activeRender = globalRenderActive || Object.values(children).some(row => ["queued", "processing"].includes(row.render_status));
   const doneCount = packages.filter(item => {
     const row = children[item.child_project_id];
     return row?.render_status === "completed" && row?.render_output_path;
